@@ -23,10 +23,16 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
          flutter-version: '3.29.3'
+      
 
+      
+    
       - name: Create Android platform files
         run: flutter create --platforms=android .
 
+      - name: Add Maven Central repository
+        run: |
+          sed -i '/repositories {/a\        mavenCentral()' android/settings.gradle.kts
       - name: Install dependencies
         run: flutter pub get
 
