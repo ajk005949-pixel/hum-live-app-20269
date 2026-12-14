@@ -478,8 +478,12 @@ class _HumLiveAppState extends State<HumLiveApp> {
             t('Premium Membership', 'پریمیم ممبرشپ'), () => showMessage(
               t('Premium demo', 'پریمیم ڈیمو'),
             )),
-        profileOption(Icons.settings, t('Settings', 'ترتیبات'),
-            () => showMessage(t('Coming soon', 'جلد دستیاب ہوگا'))),
+        profileOption(
+  Icons.settings,
+  t('Settings', 'ترتیبات'),
+  openSettings,
+),
+      
         profileOption(Icons.logout, t('Log Out', 'لاگ آؤٹ'), () {
           setState(() {
             loggedIn = false;
