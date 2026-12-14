@@ -556,7 +556,55 @@ class _HumLiveAppState extends State<HumLiveApp> {
       ),
     );
   }
-
+void openSettings() {
+  Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (context) => Scaffold(
+        appBar: AppBar(
+          title: Text(t('HUM LIVE Settings', 'HUM LIVE ترتیبات')),
+        ),
+        body: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            ListTile(
+              leading: const Icon(Icons.shield, color: deepPink),
+              title: Text(t('Super Owner Control', 'سپر اونر کنٹرول')),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () {
+                showMessage('Super Owner setup coming next');
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.admin_panel_settings, color: deepPink),
+              title: Text(t('Admin Management', 'ایڈمن مینجمنٹ')),
+            ),
+            ListTile(
+              leading: const Icon(Icons.people, color: deepPink),
+              title: Text(t('User Management', 'یوزر مینجمنٹ')),
+            ),
+            ListTile(
+              leading: const Icon(Icons.account_balance_wallet, color: deepPink),
+              title: Text(t('Wallet Settings', 'والٹ سیٹنگز')),
+            ),
+            ListTile(
+              leading: const Icon(Icons.card_giftcard, color: deepPink),
+              title: Text(t('Gifts & Premium', 'گفٹس اور پریمیم')),
+            ),
+            ListTile(
+              leading: const Icon(Icons.video_call, color: deepPink),
+              title: Text(t('Live Settings', 'لائیو سیٹنگز')),
+            ),
+            ListTile(
+              leading: const Icon(Icons.lock, color: deepPink),
+              title: Text(t('Security Settings', 'سکیورٹی سیٹنگز')),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
   void showMessage(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message)),
