@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "178812860855",
+    "project_id": "hum-live-41aa8",
+    "storage_bucket": "hum-live-41aa8.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:178812860855:android:c7a45338f359e2dda25032",
+        "android_client_info": {
+          "package_name": "com.humlive.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBRtjeqw2xxJw4ud91YHfOds0j_jDht-bc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
