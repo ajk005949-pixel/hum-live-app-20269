@@ -5,17 +5,8 @@ void main() {
   runApp(const HumLiveApp());
 }
 
-const pink = Color(0xFFD94391);
-const lightPink = Color(0xFFFFF5FA);
-const ownerId = 'HUM-OWNER-001';
-
-const roles = [
-  'Admin',
-  'Streamer',
-  'User',
-  'Agency Owner',
-  'Branch Owner',
-];
+const Color pink = Color(0xFFD94391);
+const String ownerCode = 'HUM-OWNER-001';
 
 class HumLiveApp extends StatelessWidget {
   const HumLiveApp({super.key});
@@ -27,12 +18,7 @@ class HumLiveApp extends StatelessWidget {
       title: 'HUM LIVE',
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: pink),
-        scaffoldBackgroundColor: lightPink,
-        appBarTheme: const AppBarTheme(
-          backgroundColor: pink,
-          foregroundColor: Colors.white,
-          centerTitle: true,
-        ),
+        useMaterial3: true,
       ),
       home: const LoginPage(),
     );
@@ -48,17 +34,25 @@ class LoginPage extends StatefulWidget {
 
 class _LoginPageState extends State<LoginPage> {
   final nameController = TextEditingController();
-  final idController = TextEditingController();
-  String selectedRole = 'User';
+  final codeController = TextEditingController();
+  String role = 'User';
 
   void login() {
     final name = nameController.text.trim();
-    final id = idController.text.trim();
-    final isOwner = id == ownerId;
+    final code = codeController.text.trim();
 
-    if (!isOwner && name.isEmpty) {
+    if (name.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter your name')),
+        const SnackBar(content: Text('Enter your name')),
+      );
+      return;
+    }
+
+    final isOwner = code == ownerCode;
+
+    if (code.isNotEmpty && !isOwner) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Invalid owner code')),
       );
       return;
     }
@@ -67,90 +61,94 @@ class _LoginPageState extends State<LoginPage> {
       context,
       MaterialPageRoute(
         builder: (_) => HomePage(
-          userName: isOwner ? 'Super Owner' : name,
-          userRole: isOwner ? 'Super Owner' : selectedRole,
+          name: name,
+          role: isOwner ? 'Super Owner' : role,
         ),
       ),
     );
   }
 
   @override
-  void dispose() {
-    nameController.dispose();
-    idController.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              children: [
-                const Icon(Icons.live_tv, size: 85, color: pink),
-                const SizedBox(height: 12),
-                const Text(
-                  'HUM LIVE',
-                  style: TextStyle(
-                    fontSize: 32,
-                    fontWeight: FontWeight.bold,
-                    color: pink,
+      backgroundColor: const Color(0xFFFFF5FA),
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            children: [
+              const Icon(Icons.live_tv, color: pink, size: 75),
+              const SizedBox(height: 12),
+              const Text(
+                'HUM LIVE',
+                style: TextStyle(
+                  fontSize: 32,
+                  fontWeight: FontWeight.bold,
+                  color: pink,
+                ),
+              ),
+              const Text('Welcome to HUM LIVE'),
+              const SizedBox(height: 30),
+              TextField(
+                controller: nameController,
+                decoration: const InputDecoration(
+                  labelText: 'Your Name',
+                  border: OutlineInputBorder(),
+                  prefixIcon: Icon(Icons.person),
+                ),
+              ),
+              const SizedBox(height: 15),
+              DropdownButtonFormField<String>(
+                value: role,
+                decoration: const InputDecoration(
+                  labelText: 'Account Type',
+                  border: OutlineInputBorder(),
+                ),
+                items: const [
+                  DropdownMenuItem(
+                    value: 'User',
+                    child: Text('User'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'Agency Owner',
+                    child: Text('Agency Owner'),
+                  ),
+                ],
+                onChanged: (value) {
+                  if (value != null) setState(() => role = value);
+                },
+              ),
+              const SizedBox(height: 15),
+              TextField(
+                controller: codeController,
+                decoration: const InputDecoration(
+                  labelText: 'Super Owner Code (Owner only)',
+                  border: OutlineInputBorder(),
+                  prefixIcon: Icon(Icons.lock),
+                ),
+              ),
+              const SizedBox(height: 25),
+              SizedBox(
+                width: double.infinity,
+                height: 52,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: pink,
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: login,
+                  child: const Text(
+                    'LOGIN',
+                    style: TextStyle(fontSize: 17),
                   ),
                 ),
-                const Text('Welcome to HUM LIVE'),
-                const SizedBox(height: 30),
-                TextField(
-                  controller: nameController,
-                  decoration: const InputDecoration(
-                    labelText: 'Your Name',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 15),
-                TextField(
-                  controller: idController,
-                  decoration: const InputDecoration(
-                    labelText: 'Owner ID',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 15),
-                DropdownButtonFormField<String>(
-                  value: selectedRole,
-                  decoration: const InputDecoration(
-                    labelText: 'Account Type',
-                    border: OutlineInputBorder(),
-                  ),
-                  items: roles.map((role) {
-                    return DropdownMenuItem(
-                      value: role,
-                      child: Text(role),
-                    );
-                  }).toList(),
-                  onChanged: (value) {
-                    if (value != null) {
-                      setState(() => selectedRole = value);
-                    }
-                  },
-                ),
-                const SizedBox(height: 25),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    onPressed: login,
-                    child: const Text('LOGIN DEMO'),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                const Text(
-                  'Demo login only - not secure authentication',
-                  style: TextStyle(color: Colors.red),
-                ),
-              ],
-            ),
+              ),
+              const SizedBox(height: 15),
+              const Text(
+                'Demo Owner Code: HUM-OWNER-001',
+                style: TextStyle(color: Colors.grey),
+              ),
+            ],
           ),
         ),
       ),
@@ -159,13 +157,13 @@ class _LoginPageState extends State<LoginPage> {
 }
 
 class HomePage extends StatefulWidget {
-  final String userName;
-  final String userRole;
+  final String name;
+  final String role;
 
   const HomePage({
     super.key,
-    required this.userName,
-    required this.userRole,
+    required this.name,
+    required this.role,
   });
 
   @override
@@ -173,17 +171,12 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
-  int index = 0;
-
-  final Map<String, bool> permissions = {
-    'Admin': true,
-    'Streamer': true,
-    'User': true,
-    'Agency Owner': true,
-    'Branch Owner': true,
-  };
-
-  bool get isOwner => widget.userRole == 'Super Owner';
+  int selectedIndex = 0;
+  int coins = 1000;
+  bool liveEnabled = true;
+  bool chatEnabled = true;
+  bool giftsEnabled = true;
+  bool isLive = false;
 
   void message(String text) {
     ScaffoldMessenger.of(context).showSnackBar(
@@ -191,230 +184,317 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  void openOwnerPanel() {
-    if (!isOwner) {
-      message('Only Super Owner can manage permissions');
-      return;
-    }
-
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => OwnerPanel(
-          permissions: permissions,
-          onChanged: (role, value) {
-            setState(() => permissions[role] = value);
-          },
-        ),
-      ),
-    );
-  }
-
-  Widget homeContent() {
+  Widget dashboard() {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        Text(
+          'Welcome, ${widget.name}',
+          style: const TextStyle(
+            fontSize: 24,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        Text('Account: ${widget.role}'),
+        const SizedBox(height: 20),
+        if (widget.role == 'Super Owner') ...[
+          const Text(
+            'SUPER OWNER CONTROL PANEL',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              color: pink,
+            ),
+          ),
+          const SizedBox(height: 10),
+          controlTile('Live System', liveEnabled, (v) {
+            setState(() => liveEnabled = v);
+          }),
+          controlTile('Chat System', chatEnabled, (v) {
+            setState(() => chatEnabled = v);
+          }),
+          controlTile('Gifts System', giftsEnabled, (v) {
+            setState(() => giftsEnabled = v);
+          }),
+          const SizedBox(height: 20),
+        ],
+        if (widget.role == 'Agency Owner') ...[
+          const Text(
+            'AGENCY DASHBOARD',
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+              color: pink,
+            ),
+          ),
+          const Card(
+            child: ListTile(
+              leading: Icon(Icons.groups, color: pink),
+              title: Text('Agency Members'),
+              subtitle: Text('Demo agency dashboard'),
+            ),
+          ),
+          const Card(
+            child: ListTile(
+              leading: Icon(Icons.bar_chart, color: pink),
+              title: Text('Agency Reports'),
+              subtitle: Text('Demo reports'),
+            ),
+          ),
+        ],
         Card(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              children: [
-                const Icon(Icons.live_tv, size: 55, color: pink),
-                const Text(
-                  'Welcome to HUM LIVE',
-                  style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                Text('Name: ${widget.userName}'),
-                Text('Role: ${widget.userRole}'),
-              ],
+          child: ListTile(
+            leading: const Icon(Icons.account_balance_wallet, color: pink),
+            title: const Text('My Wallet'),
+            subtitle: Text('$coins Demo Coins'),
+            trailing: const Icon(Icons.arrow_forward_ios),
+            onTap: () => setState(() => selectedIndex = 4),
+          ),
+        ),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.live_tv, color: pink),
+            title: const Text('Live Streaming'),
+            subtitle: Text(isLive ? 'You are live (demo)' : 'Start a demo live'),
+            trailing: ElevatedButton(
+              onPressed: liveEnabled
+                  ? () {
+                      setState(() => isLive = !isLive);
+                      message(isLive ? 'Demo Live Started' : 'Demo Live Ended');
+                    }
+                  : null,
+              child: Text(isLive ? 'End' : 'Start'),
             ),
           ),
         ),
-        if (isOwner)
-          ListTile(
-            leading: const Icon(Icons.admin_panel_settings, color: pink),
-            title: const Text('Super Owner Control'),
-            subtitle: const Text('Manage account permissions'),
-            onTap: openOwnerPanel,
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.card_giftcard, color: pink),
+            title: const Text('Send Gift'),
+            subtitle: const Text('Send a demo gift for 100 coins'),
+            trailing: ElevatedButton(
+              onPressed: giftsEnabled
+                  ? () {
+                      if (coins >= 100) {
+                        setState(() => coins -= 100);
+                        message('Demo gift sent!');
+                      } else {
+                        message('Not enough coins');
+                      }
+                    }
+                  : null,
+              child: const Text('Send'),
+            ),
           ),
-        feature(Icons.explore, 'Explore', 'Discover people'),
-        feature(Icons.video_call, 'Live', 'Live streaming'),
-        feature(Icons.chat, 'Chat', 'Messages'),
-        feature(Icons.person, 'Profile', 'Your profile'),
+        ),
       ],
     );
   }
 
-  Widget feature(IconData icon, String title, String subtitle) {
+  Widget controlTile(
+    String title,
+    bool value,
+    ValueChanged<bool> onChanged,
+  ) {
     return Card(
-      child: ListTile(
-        leading: Icon(icon, color: pink),
+      child: SwitchListTile(
         title: Text(title),
-        subtitle: Text(subtitle),
-        onTap: () {
-          if (title == 'Live' && !allowed('Live')) {
-            message('Live permission not granted');
-          } else if (title == 'Chat' && !allowed('Chat')) {
-            message('Chat permission not granted');
-          } else {
-            message('$title demo is ready');
-          }
-        },
+        value: value,
+        activeColor: pink,
+        onChanged: onChanged,
       ),
     );
   }
 
-  bool allowed(String featureName) {
-    if (isOwner) return true;
-    if (featureName == 'Live') {
-      return widget.userRole == 'Streamer' ||
-          widget.userRole == 'Admin' ||
-          widget.userRole == 'Agency Owner' ||
-          widget.userRole == 'Branch Owner';
-    }
-    return true;
+  Widget explorePage() {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: const [
+        Text(
+          'Explore',
+          style: TextStyle(fontSize: 25, fontWeight: FontWeight.bold),
+        ),
+        SizedBox(height: 15),
+        Card(
+          child: ListTile(
+            leading: Icon(Icons.video_library, color: pink),
+            title: Text('Popular Live Rooms'),
+            subtitle: Text('Live rooms will appear here'),
+          ),
+        ),
+        Card(
+          child: ListTile(
+            leading: Icon(Icons.people, color: pink),
+            title: Text('Discover Users'),
+            subtitle: Text('Find people on HUM LIVE'),
+          ),
+        ),
+      ],
+    );
   }
 
-  Widget pageContent() {
-    if (index == 0) return homeContent();
-
-    final names = ['Home', 'Explore', 'Live', 'Chat', 'Profile'];
-
-    if (index == 2 && !allowed('Live')) {
-      return const Center(child: Text('Live permission not granted'));
-    }
-
+  Widget livePage() {
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(
-            [
-              Icons.home,
-              Icons.explore,
-              Icons.video_call,
-              Icons.chat,
-              Icons.person,
-            ][index],
-            size: 65,
+          const Icon(Icons.live_tv, size: 80, color: pink),
+          const SizedBox(height: 15),
+          const Text(
+            'HUM LIVE',
+            style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold),
+          ),
+          const Text('Live streaming demo'),
+          const SizedBox(height: 20),
+          ElevatedButton(
+            onPressed: liveEnabled
+                ? () {
+                    setState(() => isLive = !isLive);
+                    message(isLive ? 'Demo Live Started' : 'Demo Live Ended');
+                  }
+                : null,
+            child: Text(isLive ? 'End Live' : 'Start Live'),
+          ),
+          Text(isLive ? 'You are LIVE (Demo)' : 'You are offline'),
+        ],
+      ),
+    );
+  }
+
+  Widget chatPage() {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const Icon(Icons.chat, size: 75, color: pink),
+          const SizedBox(height: 15),
+          const Text(
+            'HUM LIVE CHAT',
+            style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+          ),
+          const Text('Chat feature demo - server not connected'),
+        ],
+      ),
+    );
+  }
+
+  Widget walletPage() {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const Icon(
+            Icons.account_balance_wallet,
+            size: 75,
             color: pink,
           ),
-          const SizedBox(height: 12),
-          Text(
-            names[index],
-            style: const TextStyle(fontSize: 25),
-          ),
-          Text('${names[index]} service will be connected next'),
-        ],
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('HUM LIVE'),
-        actions: [
-          if (isOwner)
-            IconButton(
-              onPressed: openOwnerPanel,
-              icon: const Icon(Icons.admin_panel_settings),
-            ),
-        ],
-      ),
-      body: pageContent(),
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: index,
-        type: BottomNavigationBarType.fixed,
-        selectedItemColor: pink,
-        onTap: (value) => setState(() => index = value),
-        items: const [
-          BottomNavigationBarItem(
-            icon: Icon(Icons.home),
-            label: 'Home',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.explore),
-            label: 'Explore',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.video_call),
-            label: 'Live',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.chat),
-            label: 'Chat',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.person),
-            label: 'Profile',
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class OwnerPanel extends StatefulWidget {
-  final Map<String, bool> permissions;
-  final Function(String, bool) onChanged;
-
-  const OwnerPanel({
-    super.key,
-    required this.permissions,
-    required this.onChanged,
-  });
-
-  @override
-  State<OwnerPanel> createState() => _OwnerPanelState();
-}
-
-class _OwnerPanelState extends State<OwnerPanel> {
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Super Owner Control')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          const Card(
-            child: ListTile(
-              leading: Icon(Icons.verified_user, color: pink),
-              title: Text('Super Owner'),
-              subtitle: Text('HUM-OWNER-001'),
-            ),
-          ),
-          const SizedBox(height: 12),
           const Text(
-            'Manage Role Access',
-            style: TextStyle(
-              fontSize: 21,
+            'MY WALLET',
+            style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+          ),
+          Text(
+            '$coins Coins',
+            style: const TextStyle(fontSize: 25, color: pink),
+          ),
+          const SizedBox(height: 20),
+          ElevatedButton(
+            onPressed: () {
+              setState(() => coins += 500);
+              message('500 demo coins added');
+            },
+            child: const Text('Add 500 Demo Coins'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget profilePage() {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const CircleAvatar(
+            radius: 45,
+            backgroundColor: pink,
+            child: Icon(Icons.person, size: 50, color: Colors.white),
+          ),
+          const SizedBox(height: 15),
+          Text(
+            widget.name,
+            style: const TextStyle(
+              fontSize: 24,
               fontWeight: FontWeight.bold,
             ),
           ),
-          const SizedBox(height: 8),
-          ...roles.map((role) {
-            return Card(
-              child: SwitchListTile(
-                title: Text(role),
-                subtitle: const Text('Account access'),
-                value: widget.permissions[role] ?? false,
-                activeColor: pink,
-                onChanged: (value) {
-                  widget.onChanged(role, value);
-                  setState(() {});
-                },
-              ),
-            );
-          }),
-          const SizedBox(height: 12),
-          const Text(
-            'Only the Super Owner can change these demo permissions.',
-            textAlign: TextAlign.center,
+          Text(widget.role),
+          const SizedBox(height: 15),
+          const Text('HUM LIVE Profile'),
+          const Text('Streamer is a User capability.'),
+          const Text('Stream moderators only manage their own stream.'),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pages = [
+      dashboard(),
+      explorePage(),
+      livePage(),
+      chatPage(),
+      walletPage(),
+      profilePage(),
+    ];
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text(
+          'HUM LIVE',
+          style: TextStyle(
+            color: pink,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        backgroundColor: Colors.white,
+        actions: [
+          IconButton(
+            onPressed: () => setState(() => selectedIndex = 4),
+            icon: const Icon(Icons.account_balance_wallet, color: pink),
+          ),
+        ],
+      ),
+      body: pages[selectedIndex],
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: selectedIndex,
+        onDestinationSelected: (index) {
+          setState(() => selectedIndex = index);
+        },
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.home),
+            label: 'Home',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.explore),
+            label: 'Explore',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.live_tv),
+            label: 'Live',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.chat),
+            label: 'Chat',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.wallet),
+            label: 'Wallet',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.person),
+            label: 'Profile',
           ),
         ],
       ),
