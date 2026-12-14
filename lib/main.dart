@@ -1,31 +1,24 @@
 
 import 'package:flutter/material.dart';
 
-import 'package:flutter/material.dart';
-
 void main() {
   runApp(const HumLiveApp());
 }
 
-const Color softWhite = Color(0xFFFFF5FA);
-const Color rosePink = Color(0xFFF5A6CC);
-const Color deepPink = Color(0xFFD94391);
-const Color blackText = Color(0xFF171717);
+const pink = Color(0xFFD94391);
+const lightPink = Color(0xFFFFF5FA);
+const ownerId = 'HUM-OWNER-001';
 
-class HumLiveApp extends StatefulWidget {
+const roles = [
+  'Admin',
+  'Streamer',
+  'User',
+  'Agency Owner',
+  'Branch Owner',
+];
+
+class HumLiveApp extends StatelessWidget {
   const HumLiveApp({super.key});
-
-  @override
-  State<HumLiveApp> createState() => _HumLiveAppState();
-}
-
-class _HumLiveAppState extends State<HumLiveApp> {
-  bool urdu = false;
-  bool loggedIn = false;
-  int selectedTab = 0;
-  String userName = 'HUM LIVE User';
-
-  String t(String en, String ur) => urdu ? ur : en;
 
   @override
   Widget build(BuildContext context) {
@@ -33,581 +26,398 @@ class _HumLiveAppState extends State<HumLiveApp> {
       debugShowCheckedModeBanner: false,
       title: 'HUM LIVE',
       theme: ThemeData(
-        useMaterial3: true,
-        scaffoldBackgroundColor: softWhite,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: deepPink,
-          surface: softWhite,
-        ),
+        colorScheme: ColorScheme.fromSeed(seedColor: pink),
+        scaffoldBackgroundColor: lightPink,
         appBarTheme: const AppBarTheme(
-          backgroundColor: softWhite,
-          foregroundColor: blackText,
-          elevation: 0,
+          backgroundColor: pink,
+          foregroundColor: Colors.white,
+          centerTitle: true,
         ),
       ),
-      home: Directionality(
-        textDirection: urdu ? TextDirection.rtl : TextDirection.ltr,
-        child: loggedIn ? homePage() : loginPage(),
+      home: const LoginPage(),
+    );
+  }
+}
+
+class LoginPage extends StatefulWidget {
+  const LoginPage({super.key});
+
+  @override
+  State<LoginPage> createState() => _LoginPageState();
+}
+
+class _LoginPageState extends State<LoginPage> {
+  final nameController = TextEditingController();
+  final idController = TextEditingController();
+  String selectedRole = 'User';
+
+  void login() {
+    final name = nameController.text.trim();
+    final id = idController.text.trim();
+    final isOwner = id == ownerId;
+
+    if (!isOwner && name.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter your name')),
+      );
+      return;
+    }
+
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(
+        builder: (_) => HomePage(
+          userName: isOwner ? 'Super Owner' : name,
+          userRole: isOwner ? 'Super Owner' : selectedRole,
+        ),
       ),
     );
   }
 
-  Widget loginPage() {
-    final nameController = TextEditingController();
+  @override
+  void dispose() {
+    nameController.dispose();
+    idController.dispose();
+    super.dispose();
+  }
 
+  @override
+  Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text(
-          'HUM LIVE',
-          style: TextStyle(
-            color: deepPink,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => setState(() => urdu = !urdu),
-            child: Text(urdu ? 'English' : 'اردو'),
-          ),
-        ],
-      ),
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            children: [
-              const Icon(
-                Icons.live_tv_rounded,
-                size: 90,
-                color: deepPink,
-              ),
-              const SizedBox(height: 15),
-              const Text(
-                'HUM LIVE',
-                style: TextStyle(
-                  fontSize: 32,
-                  fontWeight: FontWeight.bold,
-                  color: deepPink,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                t('Connect with the world',
-                    'دنیا بھر کے لوگوں سے جڑیں'),
-                style: const TextStyle(fontSize: 17),
-              ),
-              const SizedBox(height: 35),
-              TextField(
-                controller: nameController,
-                decoration: InputDecoration(
-                  labelText: t('Your Name', 'آپ کا نام'),
-                  prefixIcon: const Icon(Icons.person),
-                  filled: true,
-                  fillColor: Colors.white,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(16),
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              children: [
+                const Icon(Icons.live_tv, size: 85, color: pink),
+                const SizedBox(height: 12),
+                const Text(
+                  'HUM LIVE',
+                  style: TextStyle(
+                    fontSize: 32,
+                    fontWeight: FontWeight.bold,
+                    color: pink,
                   ),
                 ),
-              ),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                height: 52,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: deepPink,
-                    foregroundColor: Colors.white,
+                const Text('Welcome to HUM LIVE'),
+                const SizedBox(height: 30),
+                TextField(
+                  controller: nameController,
+                  decoration: const InputDecoration(
+                    labelText: 'Your Name',
+                    border: OutlineInputBorder(),
                   ),
-                  onPressed: () {
-                    if (nameController.text.trim().isNotEmpty) {
-                      setState(() {
-                        userName = nameController.text.trim();
-                        loggedIn = true;
-                      });
+                ),
+                const SizedBox(height: 15),
+                TextField(
+                  controller: idController,
+                  decoration: const InputDecoration(
+                    labelText: 'Owner ID',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 15),
+                DropdownButtonFormField<String>(
+                  value: selectedRole,
+                  decoration: const InputDecoration(
+                    labelText: 'Account Type',
+                    border: OutlineInputBorder(),
+                  ),
+                  items: roles.map((role) {
+                    return DropdownMenuItem(
+                      value: role,
+                      child: Text(role),
+                    );
+                  }).toList(),
+                  onChanged: (value) {
+                    if (value != null) {
+                      setState(() => selectedRole = value);
                     }
                   },
-                  child: Text(
-                    t('Continue', 'جاری رکھیں'),
-                    style: const TextStyle(fontSize: 18),
+                ),
+                const SizedBox(height: 25),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: login,
+                    child: const Text('LOGIN DEMO'),
                   ),
                 ),
-              ),
-              const SizedBox(height: 18),
-              Text(
-                t('Welcome to HUM LIVE!',
-                    'HUM LIVE میں خوش آمدید!'),
-                style: const TextStyle(
-                  color: deepPink,
-                  fontWeight: FontWeight.bold,
+                const SizedBox(height: 12),
+                const Text(
+                  'Demo login only - not secure authentication',
+                  style: TextStyle(color: Colors.red),
                 ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget homePage() {
-    final pages = [
-      homeTab(),
-      exploreTab(),
-      liveTab(),
-      chatTab(),
-      profileTab(),
-    ];
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text(
-          'HUM LIVE',
-          style: TextStyle(
-            color: deepPink,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        actions: [
-          IconButton(
-            onPressed: () => setState(() => urdu = !urdu),
-            icon: const Icon(Icons.language, color: deepPink),
-            tooltip: 'Language',
-          ),
-          IconButton(
-            onPressed: () => showMessage(
-              t('Notifications coming soon',
-                  'نوٹیفکیشن جلد دستیاب ہوں گے'),
+              ],
             ),
-            icon: const Icon(Icons.notifications_none),
           ),
-        ],
+        ),
       ),
-      body: pages[selectedTab],
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: selectedTab,
-        backgroundColor: Colors.white,
-        indicatorColor: rosePink.withOpacity(0.35),
-        onDestinationSelected: (index) {
-          setState(() => selectedTab = index);
-        },
-        destinations: [
-          NavigationDestination(
-            icon: const Icon(Icons.home_outlined),
-            selectedIcon: const Icon(Icons.home, color: deepPink),
-            label: t('Home', 'ہوم'),
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.explore_outlined),
-            label: t('Explore', 'دریافت'),
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.video_call_outlined),
-            selectedIcon: const Icon(Icons.video_call, color: deepPink),
-            label: t('Go Live', 'لائیو'),
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.chat_bubble_outline),
-            label: t('Chat', 'چیٹ'),
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.person_outline),
-            label: t('Profile', 'پروفائل'),
-          ),
-        ],
+    );
+  }
+}
+
+class HomePage extends StatefulWidget {
+  final String userName;
+  final String userRole;
+
+  const HomePage({
+    super.key,
+    required this.userName,
+    required this.userRole,
+  });
+
+  @override
+  State<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends State<HomePage> {
+  int index = 0;
+
+  final Map<String, bool> permissions = {
+    'Admin': true,
+    'Streamer': true,
+    'User': true,
+    'Agency Owner': true,
+    'Branch Owner': true,
+  };
+
+  bool get isOwner => widget.userRole == 'Super Owner';
+
+  void message(String text) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(text)),
+    );
+  }
+
+  void openOwnerPanel() {
+    if (!isOwner) {
+      message('Only Super Owner can manage permissions');
+      return;
+    }
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => OwnerPanel(
+          permissions: permissions,
+          onChanged: (role, value) {
+            setState(() => permissions[role] = value);
+          },
+        ),
       ),
     );
   }
 
-  Widget homeTab() {
+  Widget homeContent() {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Container(
-          padding: const EdgeInsets.all(22),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [rosePink, deepPink],
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              children: [
+                const Icon(Icons.live_tv, size: 55, color: pink),
+                const Text(
+                  'Welcome to HUM LIVE',
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                Text('Name: ${widget.userName}'),
+                Text('Role: ${widget.userRole}'),
+              ],
             ),
-            borderRadius: BorderRadius.circular(22),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                t('Hello, $userName!', 'خوش آمدید، $userName!'),
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 23,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                t('Share your moments with the world',
-                    'اپنے لمحات دنیا کے ساتھ شیئر کریں'),
-                style: const TextStyle(color: Colors.white),
-              ),
-              const SizedBox(height: 18),
-              ElevatedButton.icon(
-                onPressed: () => setState(() => selectedTab = 2),
-                icon: const Icon(Icons.videocam),
-                label: Text(t('Start Live', 'لائیو شروع کریں')),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.white,
-                  foregroundColor: deepPink,
-                ),
-              ),
-            ],
           ),
         ),
-        const SizedBox(height: 24),
-        sectionTitle(t('Live Rooms', 'لائیو رومز')),
-        const SizedBox(height: 12),
-        liveRoom('Music & Fun', '2.4K', Icons.music_note),
-        liveRoom('Friends Hangout', '1.8K', Icons.people),
-        liveRoom('Talk & Share', '950', Icons.mic),
-        const SizedBox(height: 22),
-        sectionTitle(t('Your Features', 'آپ کی سہولیات')),
-        const SizedBox(height: 12),
-        featureGrid(),
+        if (isOwner)
+          ListTile(
+            leading: const Icon(Icons.admin_panel_settings, color: pink),
+            title: const Text('Super Owner Control'),
+            subtitle: const Text('Manage account permissions'),
+            onTap: openOwnerPanel,
+          ),
+        feature(Icons.explore, 'Explore', 'Discover people'),
+        feature(Icons.video_call, 'Live', 'Live streaming'),
+        feature(Icons.chat, 'Chat', 'Messages'),
+        feature(Icons.person, 'Profile', 'Your profile'),
       ],
     );
   }
 
-  Widget sectionTitle(String title) {
-    return Text(
-      title,
-      style: const TextStyle(
-        fontSize: 20,
-        fontWeight: FontWeight.bold,
-        color: blackText,
-      ),
-    );
-  }
-
-  Widget liveRoom(String title, String viewers, IconData icon) {
+  Widget feature(IconData icon, String title, String subtitle) {
     return Card(
-      color: Colors.white,
-      margin: const EdgeInsets.only(bottom: 12),
       child: ListTile(
-        leading: CircleAvatar(
-          backgroundColor: rosePink.withOpacity(0.35),
-          child: Icon(icon, color: deepPink),
-        ),
-        title: Text(
-          title,
-          style: const TextStyle(fontWeight: FontWeight.bold),
-        ),
-        subtitle: Text('$viewers ${t('viewers', 'ناظرین')}'),
-        trailing: const Icon(Icons.play_circle_fill, color: deepPink),
-        onTap: () => showMessage(
-          t('Live room demo only', 'لائیو روم ابھی ڈیمو ہے'),
-        ),
+        leading: Icon(icon, color: pink),
+        title: Text(title),
+        subtitle: Text(subtitle),
+        onTap: () {
+          if (title == 'Live' && !allowed('Live')) {
+            message('Live permission not granted');
+          } else if (title == 'Chat' && !allowed('Chat')) {
+            message('Chat permission not granted');
+          } else {
+            message('$title demo is ready');
+          }
+        },
       ),
     );
   }
 
-  Widget featureGrid() {
-    final items = [
-      [Icons.account_balance_wallet, t('Wallet', 'والٹ')],
-      [Icons.workspace_premium, t('Premium', 'پریمیم')],
-      [Icons.card_giftcard, t('Gifts', 'گفٹس')],
-      [Icons.people, t('Followers', 'فالوورز')],
-    ];
-
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      itemCount: items.length,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        childAspectRatio: 1.7,
-        crossAxisSpacing: 12,
-        mainAxisSpacing: 12,
-      ),
-      itemBuilder: (context, index) {
-        return Card(
-          color: Colors.white,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(items[index][0] as IconData,
-                  color: deepPink, size: 30),
-              const SizedBox(height: 8),
-              Text(
-                items[index][1] as String,
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
-            ],
-          ),
-        );
-      },
-    );
+  bool allowed(String featureName) {
+    if (isOwner) return true;
+    if (featureName == 'Live') {
+      return widget.userRole == 'Streamer' ||
+          widget.userRole == 'Admin' ||
+          widget.userRole == 'Agency Owner' ||
+          widget.userRole == 'Branch Owner';
+    }
+    return true;
   }
 
-  Widget exploreTab() {
-    return ListView(
-      padding: const EdgeInsets.all(18),
-      children: [
-        sectionTitle(t('Explore HUM LIVE', 'HUM LIVE دریافت کریں')),
-        const SizedBox(height: 16),
-        const TextField(
-          decoration: InputDecoration(
-            hintText: 'Search people and live rooms',
-            prefixIcon: Icon(Icons.search),
-            filled: true,
-            fillColor: Colors.white,
-            border: OutlineInputBorder(),
-          ),
-        ),
-        const SizedBox(height: 20),
-        liveRoom('Trending Live', '3.2K', Icons.trending_up),
-        liveRoom('New Creators', '780', Icons.star),
-        liveRoom('Global Community', '1.5K', Icons.public),
-      ],
-    );
-  }
+  Widget pageContent() {
+    if (index == 0) return homeContent();
 
-  Widget liveTab() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(25),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(
-              Icons.video_camera_front,
-              size: 85,
-              color: deepPink,
-            ),
-            const SizedBox(height: 18),
-            sectionTitle(t('Go Live', 'لائیو جائیں')),
-            const SizedBox(height: 10),
-            Text(
-              t('Share your world with your followers.',
-                  'اپنی دنیا فالوورز کے ساتھ شیئر کریں۔'),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 25),
-            ElevatedButton.icon(
-              onPressed: () => showMessage(
-                t('Live streaming service will be connected next.',
-                    'اصل لائیو سروس اگلے مرحلے میں جوڑی جائے گی۔'),
-              ),
-              icon: const Icon(Icons.videocam),
-              label: Text(t('Start Broadcasting', 'براڈکاسٹ شروع کریں')),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: deepPink,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 25,
-                  vertical: 15,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+    final names = ['Home', 'Explore', 'Live', 'Chat', 'Profile'];
 
-  Widget chatTab() {
+    if (index == 2 && !allowed('Live')) {
+      return const Center(child: Text('Live permission not granted'));
+    }
+
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const Icon(Icons.chat, size: 75, color: deepPink),
-          const SizedBox(height: 15),
-          sectionTitle(t('Messages', 'پیغامات')),
-          const SizedBox(height: 8),
-          Text(t('Your chats will appear here.',
-              'آپ کی چیٹس یہاں نظر آئیں گی۔')),
-          const SizedBox(height: 15),
-          Text(
-            t('Chat service will be connected later.',
-                'چیٹ سروس بعد میں جوڑی جائے گی۔'),
-            style: const TextStyle(color: Colors.grey),
+          Icon(
+            [
+              Icons.home,
+              Icons.explore,
+              Icons.video_call,
+              Icons.chat,
+              Icons.person,
+            ][index],
+            size: 65,
+            color: pink,
           ),
+          const SizedBox(height: 12),
+          Text(
+            names[index],
+            style: const TextStyle(fontSize: 25),
+          ),
+          Text('${names[index]} service will be connected next'),
         ],
       ),
     );
   }
 
-  Widget profileTab() {
-    return ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
-        const SizedBox(height: 12),
-        const CircleAvatar(
-          radius: 48,
-          backgroundColor: rosePink,
-          child: Icon(Icons.person, size: 55, color: Colors.white),
-        ),
-        const SizedBox(height: 12),
-        Center(
-          child: Text(
-            userName,
-            style: const TextStyle(
-              fontSize: 22,
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('HUM LIVE'),
+        actions: [
+          if (isOwner)
+            IconButton(
+              onPressed: openOwnerPanel,
+              icon: const Icon(Icons.admin_panel_settings),
+            ),
+        ],
+      ),
+      body: pageContent(),
+      bottomNavigationBar: BottomNavigationBar(
+        currentIndex: index,
+        type: BottomNavigationBarType.fixed,
+        selectedItemColor: pink,
+        onTap: (value) => setState(() => index = value),
+        items: const [
+          BottomNavigationBarItem(
+            icon: Icon(Icons.home),
+            label: 'Home',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.explore),
+            label: 'Explore',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.video_call),
+            label: 'Live',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.chat),
+            label: 'Chat',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.person),
+            label: 'Profile',
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class OwnerPanel extends StatefulWidget {
+  final Map<String, bool> permissions;
+  final Function(String, bool) onChanged;
+
+  const OwnerPanel({
+    super.key,
+    required this.permissions,
+    required this.onChanged,
+  });
+
+  @override
+  State<OwnerPanel> createState() => _OwnerPanelState();
+}
+
+class _OwnerPanelState extends State<OwnerPanel> {
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Super Owner Control')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          const Card(
+            child: ListTile(
+              leading: Icon(Icons.verified_user, color: pink),
+              title: Text('Super Owner'),
+              subtitle: Text('HUM-OWNER-001'),
+            ),
+          ),
+          const SizedBox(height: 12),
+          const Text(
+            'Manage Role Access',
+            style: TextStyle(
+              fontSize: 21,
               fontWeight: FontWeight.bold,
             ),
           ),
-        ),
-        const Center(
-          child: Text(
-            'HUM ID: 100001',
-            style: TextStyle(color: Colors.grey),
-          ),
-        ),
-        const SizedBox(height: 22),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-          children: [
-            stat(t('Posts', 'پوسٹس'), '0'),
-            stat(t('Followers', 'فالوورز'), '0'),
-            stat(t('Following', 'فالوونگ'), '0'),
-          ],
-        ),
-        const SizedBox(height: 25),
-        profileOption(Icons.edit, t('Edit Profile', 'پروفائل تبدیل کریں'),
-            editProfile),
-        profileOption(Icons.account_balance_wallet,
-            t('My Wallet', 'میرا والٹ'), () => showMessage(
-              t('Wallet demo', 'والٹ ڈیمو'),
-            )),
-        profileOption(Icons.workspace_premium,
-            t('Premium Membership', 'پریمیم ممبرشپ'), () => showMessage(
-              t('Premium demo', 'پریمیم ڈیمو'),
-            )),
-        profileOption(
-  Icons.settings,
-  t('Settings', 'ترتیبات'),
-  openSettings,
-),
-      
-        profileOption(Icons.logout, t('Log Out', 'لاگ آؤٹ'), () {
-          setState(() {
-            loggedIn = false;
-            selectedTab = 0;
-          });
-        }),
-      ],
-    );
-  }
-
-  Widget stat(String label, String value) {
-    return Column(
-      children: [
-        Text(
-          value,
-          style: const TextStyle(
-            fontSize: 21,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        Text(label, style: const TextStyle(color: Colors.grey)),
-      ],
-    );
-  }
-
-  Widget profileOption(
-    IconData icon,
-    String title,
-    VoidCallback action,
-  ) {
-    return Card(
-      color: Colors.white,
-      child: ListTile(
-        leading: Icon(icon, color: deepPink),
-        title: Text(title),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: action,
-      ),
-    );
-  }
-
-  void editProfile() {
-    final controller = TextEditingController(text: userName);
-
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(t('Edit Profile', 'پروفائل تبدیل کریں')),
-        content: TextField(
-          controller: controller,
-          decoration: InputDecoration(
-            labelText: t('Your Name', 'آپ کا نام'),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(t('Cancel', 'منسوخ')),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              if (controller.text.trim().isNotEmpty) {
-                setState(() => userName = controller.text.trim());
-              }
-              Navigator.pop(context);
-            },
-            child: Text(t('Save', 'محفوظ کریں')),
+          const SizedBox(height: 8),
+          ...roles.map((role) {
+            return Card(
+              child: SwitchListTile(
+                title: Text(role),
+                subtitle: const Text('Account access'),
+                value: widget.permissions[role] ?? false,
+                activeColor: pink,
+                onChanged: (value) {
+                  widget.onChanged(role, value);
+                  setState(() {});
+                },
+              ),
+            );
+          }),
+          const SizedBox(height: 12),
+          const Text(
+            'Only the Super Owner can change these demo permissions.',
+            textAlign: TextAlign.center,
           ),
         ],
       ),
-    );
-  }
-void openSettings() {
-  Navigator.push(
-    context,
-    MaterialPageRoute(
-      builder: (context) => Scaffold(
-        appBar: AppBar(
-          title: Text(t('HUM LIVE Settings', 'HUM LIVE ترتیبات')),
-        ),
-        body: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            ListTile(
-              leading: const Icon(Icons.shield, color: deepPink),
-              title: Text(t('Super Owner Control', 'سپر اونر کنٹرول')),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () {
-                showMessage('Super Owner setup coming next');
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.admin_panel_settings, color: deepPink),
-              title: Text(t('Admin Management', 'ایڈمن مینجمنٹ')),
-            ),
-            ListTile(
-              leading: const Icon(Icons.people, color: deepPink),
-              title: Text(t('User Management', 'یوزر مینجمنٹ')),
-            ),
-            ListTile(
-              leading: const Icon(Icons.account_balance_wallet, color: deepPink),
-              title: Text(t('Wallet Settings', 'والٹ سیٹنگز')),
-            ),
-            ListTile(
-              leading: const Icon(Icons.card_giftcard, color: deepPink),
-              title: Text(t('Gifts & Premium', 'گفٹس اور پریمیم')),
-            ),
-            ListTile(
-              leading: const Icon(Icons.video_call, color: deepPink),
-              title: Text(t('Live Settings', 'لائیو سیٹنگز')),
-            ),
-            ListTile(
-              leading: const Icon(Icons.lock, color: deepPink),
-              title: Text(t('Security Settings', 'سکیورٹی سیٹنگز')),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-  void showMessage(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
     );
   }
 }
