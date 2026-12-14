@@ -1,1 +1,328 @@
 
+
+import 'package:flutter/material.dart';
+import '../main.dart';
+
+class PremiumEntryPage extends StatefulWidget {
+  const PremiumEntryPage({super.key});
+
+  @override
+  State<PremiumEntryPage> createState() => _PremiumEntryPageState();
+}
+
+class _PremiumEntryPageState extends State<PremiumEntryPage> {
+  final TextEditingController nameController =
+      TextEditingController(text: 'Premium Room');
+
+  final TextEditingController descriptionController =
+      TextEditingController(
+    text: 'Send a gift to enter this premium room.',
+  );
+
+  final List<int> giftPrices = [
+    10,
+    20,
+    30,
+    50,
+    100,
+    200,
+    300,
+    400,
+    500,
+    700,
+    800,
+    900,
+    1000,
+  ];
+
+  int selectedPrice = 100;
+  bool premiumEnabled = true;
+
+  @override
+  void dispose() {
+    nameController.dispose();
+    descriptionController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: humLightPink,
+      appBar: AppBar(
+        title: const Text(
+          'Premium Gift Entry',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+        backgroundColor: Colors.black,
+        foregroundColor: Colors.white,
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(22),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [Colors.black, humPink, humGold],
+                ),
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: const Column(
+                children: [
+                  Icon(
+                    Icons.workspace_premium,
+                    color: humGold,
+                    size: 55,
+                  ),
+                  SizedBox(height: 12),
+                  Text(
+                    'PREMIUM ROOM',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 23,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  SizedBox(height: 6),
+                  Text(
+                    'Gift Required For Entry',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 22),
+
+            const Text(
+              'Room Name',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+
+            TextField(
+              controller: nameController,
+              decoration: InputDecoration(
+                hintText: 'Enter room name',
+                filled: true,
+                fillColor: Colors.white,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+
+            const SizedBox(height: 18),
+
+            const Text(
+              'Room Description',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+
+            TextField(
+              controller: descriptionController,
+              maxLines: 3,
+              decoration: InputDecoration(
+                hintText: 'Describe your premium room',
+                filled: true,
+                fillColor: Colors.white,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+
+            const SizedBox(height: 22),
+
+            const Text(
+              'Select Entry Gift Price',
+              style: TextStyle(
+                fontSize: 19,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 6),
+
+            const Text(
+              'Choose how many coins a visitor must gift to enter.',
+              style: TextStyle(color: Colors.black54),
+            ),
+
+            const SizedBox(height: 14),
+
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: giftPrices.length,
+              gridDelegate:
+                  const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 3,
+                crossAxisSpacing: 10,
+                mainAxisSpacing: 10,
+                childAspectRatio: 1.35,
+              ),
+              itemBuilder: (context, index) {
+                final price = giftPrices[index];
+                final selected = selectedPrice == price;
+
+                return InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () {
+                    setState(() {
+                      selectedPrice = price;
+                    });
+                  },
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: selected ? humPink : Colors.white,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: selected ? humGold : Colors.black12,
+                        width: selected ? 2 : 1,
+                      ),
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.card_giftcard,
+                          color: selected ? Colors.white : humPink,
+                        ),
+                        const SizedBox(height: 5),
+                        Text(
+                          '$price Coins',
+                          style: TextStyle(
+                            color: selected ? Colors.white : Colors.black,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+
+            const SizedBox(height: 18),
+
+            Card(
+              child: SwitchListTile(
+                activeThumbColor: humPink,
+                title: const Text(
+                  'Enable Premium Entry',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+                subtitle: const Text(
+                  'Turn gift entry on or off for your room.',
+                ),
+                value: premiumEnabled,
+                onChanged: (value) {
+                  setState(() {
+                    premiumEnabled = value;
+                  });
+                },
+              ),
+            ),
+
+            const SizedBox(height: 15),
+
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Column(
+                children: [
+                  const Text(
+                    'Selected Entry Gift',
+                    style: TextStyle(color: Colors.black54),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '$selectedPrice Coins',
+                    style: const TextStyle(
+                      color: humPink,
+                      fontSize: 27,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    premiumEnabled
+                        ? 'Premium entry is enabled'
+                        : 'Premium entry is disabled',
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 20),
+
+            SizedBox(
+              width: double.infinity,
+              height: 52,
+              child: ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: humPink,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                onPressed: () {
+                  if (nameController.text.trim().isEmpty) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Please enter a room name'),
+                      ),
+                    );
+                    return;
+                  }
+
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        premiumEnabled
+                            ? 'Demo saved: ${nameController.text} - '
+                                '$selectedPrice coins'
+                            : 'Premium entry disabled in demo',
+                      ),
+                    ),
+                  );
+                },
+                child: const Text(
+                  'Save Premium Entry Settings',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ),
+
+            const SizedBox(height: 14),
+
+            const Text(
+              'Important: This is a local demo. Real entry requires '
+              'server-confirmed gift payment. Coins must be deducted '
+              'from the visitor and credited to the host securely. '
+              'Room access must be granted only after successful '
+              'payment verification.',
+              style: TextStyle(
+                fontSize: 12,
+                color: Colors.black54,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
