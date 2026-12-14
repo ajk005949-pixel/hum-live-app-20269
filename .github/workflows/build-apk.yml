@@ -22,7 +22,7 @@ jobs:
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
-          channel: stable
+          channel: flutter-version: '3.29.3'
 
       - name: Create Android platform files
         run: flutter create --platforms=android .
