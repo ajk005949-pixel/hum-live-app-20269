@@ -1,7 +1,11 @@
 
-
 import 'package:flutter/material.dart';
-import '../main.dart';
+
+// HUM LIVE Theme Colors
+const Color humPink = Color(0xFFD94391);
+const Color humLightPink = Color(0xFFFFF5FA);
+const Color humGold = Color(0xFFD4AF37);
+const Color humBlack = Color(0xFF222222);
 
 class HomePage extends StatefulWidget {
   final String name;
@@ -24,6 +28,7 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   int selectedIndex = 0;
   int coins = 1000;
+
   bool isLive = false;
   bool liveEnabled = true;
   bool chatEnabled = true;
@@ -32,6 +37,60 @@ class _HomePageState extends State<HomePage> {
   void showMessage(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message)),
+    );
+  }
+
+  void changePage(int index) {
+    setState(() {
+      selectedIndex = index;
+    });
+  }
+
+  void toggleLive() {
+    if (!liveEnabled) {
+      showMessage('Live System is disabled');
+      return;
+    }
+
+    setState(() {
+      isLive = !isLive;
+    });
+
+    showMessage(
+      isLive ? 'Demo Live Started' : 'Demo Live Ended',
+    );
+  }
+
+  void sendGift() {
+    if (!giftsEnabled) {
+      showMessage('Gifts System is disabled');
+      return;
+    }
+
+    if (coins < 100) {
+      showMessage('Not enough coins');
+      return;
+    }
+
+    setState(() {
+      coins -= 100;
+    });
+
+    showMessage('Demo gift sent!');
+  }
+
+  Widget controlTile(
+    String title,
+    bool value,
+    ValueChanged<bool> onChanged,
+  ) {
+    return Card(
+      child: SwitchListTile(
+        title: Text(title),
+        value: value,
+        activeColor: humPink,
+        onChanged: onChanged,
+      ),
     );
   }
 
@@ -59,14 +118,18 @@ class _HomePageState extends State<HomePage> {
               color: humPink,
             ),
           ),
-          controlTile('Live System', liveEnabled, (v) {
-            setState(() => liveEnabled = v);
+          const SizedBox(height: 10),
+          controlTile('Live System', liveEnabled, (value) {
+            setState(() {
+              liveEnabled = value;
+              if (!value) isLive = false;
+            });
           }),
-          controlTile('Chat System', chatEnabled, (v) {
-            setState(() => chatEnabled = v);
+          controlTile('Chat System', chatEnabled, (value) {
+            setState(() => chatEnabled = value);
           }),
-          controlTile('Gifts System', giftsEnabled, (v) {
-            setState(() => giftsEnabled = v);
+          controlTile('Gifts System', giftsEnabled, (value) {
+            setState(() => giftsEnabled = value);
           }),
         ],
 
@@ -104,7 +167,7 @@ class _HomePageState extends State<HomePage> {
             title: const Text('My Wallet'),
             subtitle: Text('$coins Demo Coins'),
             trailing: const Icon(Icons.arrow_forward_ios),
-            onTap: () => setState(() => selectedIndex = 4),
+            onTap: () => changePage(4),
           ),
         ),
 
@@ -116,14 +179,7 @@ class _HomePageState extends State<HomePage> {
               isLive ? 'You are live (Demo)' : 'Start a demo live',
             ),
             trailing: ElevatedButton(
-              onPressed: liveEnabled
-                  ? () {
-                      setState(() => isLive = !isLive);
-                      showMessage(
-                        isLive ? 'Demo Live Started' : 'Demo Live Ended',
-                      );
-                    }
-                  : null,
+              onPressed: toggleLive,
               child: Text(isLive ? 'End' : 'Start'),
             ),
           ),
@@ -135,36 +191,12 @@ class _HomePageState extends State<HomePage> {
             title: const Text('Send Gift'),
             subtitle: const Text('Demo gift costs 100 coins'),
             trailing: ElevatedButton(
-              onPressed: giftsEnabled
-                  ? () {
-                      if (coins >= 100) {
-                        setState(() => coins -= 100);
-                        showMessage('Demo gift sent!');
-                      } else {
-                        showMessage('Not enough coins');
-                      }
-                    }
-                  : null,
+              onPressed: sendGift,
               child: const Text('Send'),
             ),
           ),
         ),
       ],
-    );
-  }
-
-  Widget controlTile(
-    String title,
-    bool value,
-    ValueChanged<bool> onChanged,
-  ) {
-    return Card(
-      child: SwitchListTile(
-        title: Text(title),
-        value: value,
-        activeColor: humPink,
-        onChanged: onChanged,
-      ),
     );
   }
 
@@ -180,6 +212,7 @@ class _HomePageState extends State<HomePage> {
             color: humPink,
           ),
         ),
+        SizedBox(height: 15),
         Card(
           child: ListTile(
             leading: Icon(Icons.video_library, color: humPink),
@@ -198,7 +231,7 @@ class _HomePageState extends State<HomePage> {
           child: ListTile(
             leading: Icon(Icons.star, color: humGold),
             title: Text('Premium Rooms'),
-            subtitle: Text('Gift entry demo - backend pending'),
+            subtitle: Text('Premium room feature planned'),
           ),
         ),
       ],
@@ -222,17 +255,13 @@ class _HomePageState extends State<HomePage> {
           const Text('Live Streaming Demo'),
           const SizedBox(height: 20),
           ElevatedButton(
-            onPressed: liveEnabled
-                ? () {
-                    setState(() => isLive = !isLive);
-                    showMessage(
-                      isLive ? 'Demo Live Started' : 'Demo Live Ended',
-                    );
-                  }
-                : null,
+            onPressed: toggleLive,
             child: Text(isLive ? 'End Live' : 'Start Live'),
           ),
-          Text(isLive ? 'You are LIVE (Demo)' : 'You are offline'),
+          const SizedBox(height: 10),
+          Text(
+            isLive ? 'You are LIVE (Demo)' : 'You are offline',
+          ),
           const SizedBox(height: 15),
           const Text('Multi Guest: Up to 6 guests planned'),
         ],
@@ -249,9 +278,16 @@ class _HomePageState extends State<HomePage> {
           const SizedBox(height: 15),
           const Text(
             'HUM LIVE CHAT',
-            style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold),
+            style: TextStyle(
+              fontSize: 23,
+              fontWeight: FontWeight.bold,
+            ),
           ),
-          const Text('Chat demo - server not connected'),
+          Text(
+            chatEnabled
+                ? 'Chat demo - server not connected'
+                : 'Chat System is disabled',
+          ),
         ],
       ),
     );
@@ -267,13 +303,20 @@ class _HomePageState extends State<HomePage> {
             size: 75,
             color: humPink,
           ),
+          const SizedBox(height: 10),
           const Text(
             'MY WALLET',
-            style: TextStyle(fontSize: 25, fontWeight: FontWeight.bold),
+            style: TextStyle(
+              fontSize: 25,
+              fontWeight: FontWeight.bold,
+            ),
           ),
           Text(
             '$coins Demo Coins',
-            style: const TextStyle(fontSize: 25, color: humPink),
+            style: const TextStyle(
+              fontSize: 25,
+              color: humPink,
+            ),
           ),
           const SizedBox(height: 20),
           ElevatedButton(
@@ -330,7 +373,9 @@ class _HomePageState extends State<HomePage> {
           child: ListTile(
             leading: const Icon(Icons.flag, color: humPink),
             title: const Text('Country'),
-            subtitle: Text('${widget.country} (${widget.callingCode})'),
+            subtitle: Text(
+              '${widget.country} (${widget.callingCode})',
+            ),
           ),
         ),
         const Card(
@@ -359,7 +404,7 @@ class _HomePageState extends State<HomePage> {
             leading: const Icon(Icons.settings, color: humPink),
             title: const Text('Profile Settings'),
             trailing: const Icon(Icons.arrow_forward_ios),
-            onTap: () => setState(() => selectedIndex = 6),
+            onTap: () => changePage(6),
           ),
         ),
       ],
@@ -389,7 +434,9 @@ class _HomePageState extends State<HomePage> {
           child: ListTile(
             leading: const Icon(Icons.flag, color: humPink),
             title: const Text('Country Selection'),
-            subtitle: Text('${widget.country} ${widget.callingCode}'),
+            subtitle: Text(
+              '${widget.country} ${widget.callingCode}',
+            ),
           ),
         ),
         const Card(
@@ -449,7 +496,9 @@ class _HomePageState extends State<HomePage> {
     ];
 
     return Scaffold(
+      backgroundColor: humLightPink,
       appBar: AppBar(
+        backgroundColor: Colors.white,
         title: const Text(
           'HUM LIVE',
           style: TextStyle(
@@ -459,7 +508,7 @@ class _HomePageState extends State<HomePage> {
         ),
         actions: [
           IconButton(
-            onPressed: () => setState(() => selectedIndex = 4),
+            onPressed: () => changePage(4),
             icon: const Icon(
               Icons.account_balance_wallet,
               color: humPink,
@@ -467,11 +516,16 @@ class _HomePageState extends State<HomePage> {
           ),
         ],
       ),
-      body: pages[selectedIndex],
+      body: IndexedStack(
+        index: selectedIndex,
+        children: pages,
+      ),
       bottomNavigationBar: NavigationBar(
+        backgroundColor: Colors.white,
+        indicatorColor: humPink.withValues(alpha: 0.15),
         selectedIndex: selectedIndex > 5 ? 5 : selectedIndex,
         onDestinationSelected: (index) {
-          setState(() => selectedIndex = index);
+          changePage(index);
         },
         destinations: const [
           NavigationDestination(
