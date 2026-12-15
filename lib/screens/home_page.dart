@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'login_page.dart';
 
 // HUM LIVE Theme
 const Color humPink = Color(0xFFD94391);
@@ -29,6 +30,7 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   int selectedIndex = 0;
+  bool loggingOut = false;
 
   final db = FirebaseFirestore.instance;
   final auth = FirebaseAuth.instance;
@@ -36,9 +38,35 @@ class _HomePageState extends State<HomePage> {
   User? get currentUser => auth.currentUser;
 
   void message(String value) {
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(value)),
     );
+  }
+
+  // FIXED LOGOUT: Clear all old screens and open LoginPage.
+  Future<void> logout() async {
+    if (loggingOut) return;
+
+    setState(() => loggingOut = true);
+
+    try {
+      await auth.signOut();
+
+      if (!mounted) return;
+
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(
+          builder: (_) => const LoginPage(),
+        ),
+        (route) => false,
+      );
+    } catch (e) {
+      if (mounted) {
+        setState(() => loggingOut = false);
+        message('Logout failed. Please try again.');
+      }
+    }
   }
 
   Future<void> createLiveRoom() async {
@@ -83,7 +111,7 @@ class _HomePageState extends State<HomePage> {
 
     controller.dispose();
 
-    if (title == null || title.isEmpty) return;
+    if (title == null || title.isEmpty || !mounted) return;
 
     try {
       final room = db.collection('live_rooms').doc();
@@ -165,7 +193,9 @@ class _HomePageState extends State<HomePage> {
             final room = rooms[index];
             final data = room.data();
 
-            final seats = data['seats'] as Map<String, dynamic>? ?? {};
+            final seats =
+                data['seats'] as Map<String, dynamic>? ?? {};
+
             final occupied = seats.values
                 .where((seat) => seat != null)
                 .length;
@@ -218,7 +248,7 @@ class _HomePageState extends State<HomePage> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Text(
+        const Text(
           'Welcome to HUM LIVE',
           style: TextStyle(
             fontSize: 25,
@@ -232,7 +262,6 @@ class _HomePageState extends State<HomePage> {
           style: const TextStyle(color: humBlack),
         ),
         const SizedBox(height: 20),
-
         Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
@@ -266,9 +295,7 @@ class _HomePageState extends State<HomePage> {
             ],
           ),
         ),
-
         const SizedBox(height: 22),
-
         const Text(
           'LIVE NOW',
           style: TextStyle(
@@ -312,9 +339,7 @@ class _HomePageState extends State<HomePage> {
       stream: db.collection('users').doc(user.uid).snapshots(),
       builder: (context, snapshot) {
         final data = snapshot.data?.data() ?? {};
-
-        final displayName =
-            data['name'] ?? widget.name;
+        final displayName = data['name'] ?? widget.name;
 
         return ListView(
           padding: const EdgeInsets.all(20),
@@ -348,7 +373,6 @@ class _HomePageState extends State<HomePage> {
             ),
             Center(child: Text(widget.role)),
             const SizedBox(height: 20),
-
             profileTile(
               Icons.badge,
               'User ID',
@@ -387,7 +411,7 @@ class _HomePageState extends State<HomePage> {
             const SizedBox(height: 15),
             ElevatedButton.icon(
               onPressed: () {
-                setState(() => selectedIndex = 4);
+                setState(() => selectedIndex = 5);
               },
               icon: const Icon(Icons.settings),
               label: const Text('Open Settings'),
@@ -475,14 +499,21 @@ class _HomePageState extends State<HomePage> {
               Icons.logout,
               color: Colors.red,
             ),
-            title: const Text('Logout'),
-            onTap: () async {
-              await FirebaseAuth.instance.signOut();
-
-              if (mounted) {
-                Navigator.of(context).pop();
-              }
-            },
+            title: Text(
+              loggingOut ? 'Logging out...' : 'Logout',
+            ),
+            enabled: !loggingOut,
+            trailing: loggingOut
+                ? const SizedBox(
+                    height: 20,
+                    width: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: humPink,
+                    ),
+                  )
+                : null,
+            onTap: loggingOut ? null : logout,
           ),
         ),
       ],
@@ -502,70 +533,75 @@ class _HomePageState extends State<HomePage> {
       settingsTab(),
     ];
 
-    return Scaffold(
-      backgroundColor: humLightPink,
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        title: const Text(
-          'HUM LIVE ♥',
-          style: TextStyle(
-            color: humPink,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        actions: [
-          IconButton(
-            onPressed: () => setState(() => selectedIndex = 5),
-            icon: const Icon(
-              Icons.settings,
+    return PopScope(
+      canPop: false,
+      child: Scaffold(
+        backgroundColor: humLightPink,
+        appBar: AppBar(
+          backgroundColor: Colors.white,
+          title: const Text(
+            'HUM LIVE ♥',
+            style: TextStyle(
               color: humPink,
+              fontWeight: FontWeight.bold,
             ),
           ),
-        ],
-      ),
-      body: IndexedStack(
-        index: selectedIndex,
-        children: pages,
-      ),
-      bottomNavigationBar: NavigationBar(
-        backgroundColor: Colors.white,
-        indicatorColor: humPink.withValues(alpha: 0.15),
-        selectedIndex: selectedIndex,
-        onDestinationSelected: (index) {
-          setState(() => selectedIndex = index);
-        },
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.home),
-            label: 'Home',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.explore),
-            label: 'Discover',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.live_tv),
-            label: 'Live',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.chat),
-            label: 'Messages',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.person),
-            label: 'Profile',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.settings),
-            label: 'Settings',
-          ),
-        ],
+          actions: [
+            IconButton(
+              onPressed: () {
+                setState(() => selectedIndex = 5);
+              },
+              icon: const Icon(
+                Icons.settings,
+                color: humPink,
+              ),
+            ),
+          ],
+        ),
+        body: IndexedStack(
+          index: selectedIndex,
+          children: pages,
+        ),
+        bottomNavigationBar: NavigationBar(
+          backgroundColor: Colors.white,
+          indicatorColor: humPink.withValues(alpha: 0.15),
+          selectedIndex: selectedIndex,
+          onDestinationSelected: (index) {
+            setState(() => selectedIndex = index);
+          },
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(Icons.home),
+              label: 'Home',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.explore),
+              label: 'Discover',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.live_tv),
+              label: 'Live',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.chat),
+              label: 'Messages',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.person),
+              label: 'Profile',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.settings),
+              label: 'Settings',
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
-// HUM LIVE Room: 1 Host + 6 Guest Seats
+// HUM LIVE ROOM: 1 HOST + 6 GUEST SEATS
 
 class LiveRoomPage extends StatefulWidget {
   final String roomId;
@@ -600,6 +636,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
         }
 
         final data = snapshot.data()!;
+
         if (data['status'] != 'live') {
           throw Exception('Room has ended');
         }
@@ -803,7 +840,6 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
                 ),
               ),
               const SizedBox(height: 18),
-
               const Text(
                 'HOST',
                 style: TextStyle(
@@ -813,11 +849,8 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
               ),
               guestSeat(
                 data['hostName'] ?? 'Host',
-                {
-                  'name': data['hostName'] ?? 'Host',
-                },
+                {'name': data['hostName'] ?? 'Host'},
               ),
-
               const SizedBox(height: 12),
               const Text(
                 'GUEST SEATS (6)',
@@ -826,28 +859,23 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
                   fontWeight: FontWeight.bold,
                 ),
               ),
-
               for (int i = 1; i <= 6; i++)
                 guestSeat(
                   'Guest Seat $i',
                   seats['seat$i'],
                 ),
-
               const SizedBox(height: 15),
-
               if (isLive && !isHost && !isGuest)
                 ElevatedButton.icon(
                   onPressed: joinSeat,
                   icon: const Icon(Icons.person_add),
                   label: const Text('Join as Guest'),
                 ),
-
               if (isGuest)
                 ElevatedButton(
                   onPressed: leaveSeat,
                   child: const Text('Leave Guest Seat'),
                 ),
-
               if (isHost)
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(
@@ -857,12 +885,10 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
                   onPressed: endRoom,
                   child: const Text('End Live Room'),
                 ),
-
               if (!isLive)
                 const Center(
                   child: Text('This room has ended'),
                 ),
-
               const SizedBox(height: 15),
               const Text(
                 'Video and audio streaming integration '
