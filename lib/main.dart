@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'screens/login_page.dart';
 
@@ -32,7 +31,6 @@ class HumLiveApp extends StatelessWidget {
           backgroundColor: Colors.white,
           foregroundColor: humPink,
           elevation: 0,
-          centerTitle: false,
         ),
         elevatedButtonTheme: ElevatedButtonThemeData(
           style: ElevatedButton.styleFrom(
