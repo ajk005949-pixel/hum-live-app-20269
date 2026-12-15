@@ -138,6 +138,12 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Get SHA-1 and SHA-256 fingerprints
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew signingReport
+
       - name: Build release APK
         run: flutter build apk --release
 
