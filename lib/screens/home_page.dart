@@ -4,7 +4,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'login_page.dart';
 
-// HUM LIVE Theme
 const Color humPink = Color(0xFFD94391);
 const Color humLightPink = Color(0xFFFFF5FA);
 const Color humGold = Color(0xFFD4AF37);
@@ -30,53 +29,102 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   int selectedIndex = 0;
-  bool loggingOut = false;
+  bool loading = true;
+  String currentRole = 'User';
+  String userName = '';
+  String country = 'Not set';
 
-  final db = FirebaseFirestore.instance;
-  final auth = FirebaseAuth.instance;
+  final FirebaseAuth auth = FirebaseAuth.instance;
+  final FirebaseFirestore db = FirebaseFirestore.instance;
 
-  User? get currentUser => auth.currentUser;
-
-  void message(String value) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(value)),
-    );
+  @override
+  void initState() {
+    super.initState();
+    loadUserProfile();
   }
 
-  // FIXED LOGOUT: Clear all old screens and open LoginPage.
+  Future<void> loadUserProfile() async {
+    final user = auth.currentUser;
+    if (user == null) return;
+
+    try {
+      final ref = db.collection('users').doc(user.uid);
+      final snapshot = await ref.get();
+
+      if (!snapshot.exists) {
+        await ref.set({
+          'uid': user.uid,
+          'name': widget.name.isNotEmpty
+              ? widget.name
+              : (user.displayName ?? 'User'),
+          'email': user.email ?? '',
+          'photoUrl': user.photoURL ?? '',
+          'country': widget.country,
+          'role': 'User',
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+
+        currentRole = 'User';
+        userName = widget.name.isNotEmpty
+            ? widget.name
+            : (user.displayName ?? 'User');
+      } else {
+        final data = snapshot.data() ?? {};
+
+        final savedRole = data['role']?.toString() ?? 'User';
+
+        if (savedRole == 'Super Owner' ||
+            savedRole == 'Agency Owner') {
+          currentRole = savedRole;
+        } else {
+          currentRole = 'User';
+        }
+
+        userName = data['name']?.toString() ??
+            user.displayName ??
+            'User';
+
+        country = data['country']?.toString() ?? 'Not set';
+      }
+    } catch (e) {
+      currentRole = 'User';
+      userName = widget.name;
+    }
+
+    if (mounted) {
+      setState(() {
+        loading = false;
+      });
+    }
+  }
+
   Future<void> logout() async {
-    if (loggingOut) return;
-
-    setState(() => loggingOut = true);
-
     try {
       await auth.signOut();
 
       if (!mounted) return;
 
-      Navigator.of(context).pushAndRemoveUntil(
+      Navigator.pushAndRemoveUntil(
+        context,
         MaterialPageRoute(
           builder: (_) => const LoginPage(),
         ),
         (route) => false,
       );
     } catch (e) {
-      if (mounted) {
-        setState(() => loggingOut = false);
-        message('Logout failed. Please try again.');
-      }
+      showMessage('Logout failed: $e');
     }
   }
 
+  void showMessage(String message) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
   Future<void> createLiveRoom() async {
-    final user = currentUser;
-
-    if (user == null) {
-      message('Please login first');
-      return;
-    }
-
     final controller = TextEditingController();
 
     final title = await showDialog<String>(
@@ -96,12 +144,7 @@ class _HomePageState extends State<HomePage> {
           ),
           ElevatedButton(
             onPressed: () {
-              if (controller.text.trim().isNotEmpty) {
-                Navigator.pop(
-                  context,
-                  controller.text.trim(),
-                );
-              }
+              Navigator.pop(context, controller.text.trim());
             },
             child: const Text('Create'),
           ),
@@ -109,9 +152,10 @@ class _HomePageState extends State<HomePage> {
       ),
     );
 
-    controller.dispose();
+    if (title == null || title.isEmpty) return;
 
-    if (title == null || title.isEmpty || !mounted) return;
+    final user = auth.currentUser;
+    if (user == null) return;
 
     try {
       final room = db.collection('live_rooms').doc();
@@ -120,17 +164,35 @@ class _HomePageState extends State<HomePage> {
         'roomId': room.id,
         'title': title,
         'hostUid': user.uid,
-        'hostName': widget.name,
-        'country': widget.country,
+        'hostName': userName,
+        'country': country,
         'status': 'live',
         'createdAt': FieldValue.serverTimestamp(),
         'seats': {
-          'seat1': null,
-          'seat2': null,
-          'seat3': null,
-          'seat4': null,
-          'seat5': null,
-          'seat6': null,
+          'seat1': {
+            'uid': '',
+            'name': '',
+          },
+          'seat2': {
+            'uid': '',
+            'name': '',
+          },
+          'seat3': {
+            'uid': '',
+            'name': '',
+          },
+          'seat4': {
+            'uid': '',
+            'name': '',
+          },
+          'seat5': {
+            'uid': '',
+            'name': '',
+          },
+          'seat6': {
+            'uid': '',
+            'name': '',
+          },
         },
       });
 
@@ -141,476 +203,659 @@ class _HomePageState extends State<HomePage> {
         MaterialPageRoute(
           builder: (_) => LiveRoomPage(
             roomId: room.id,
-            currentName: widget.name,
+            roomTitle: title,
+            hostUid: user.uid,
+            hostName: userName,
           ),
         ),
       );
     } catch (e) {
-      message('Room creation failed: $e');
+      showMessage('Room creation failed: $e');
     }
   }
 
-  Widget liveRooms() {
-    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-      stream: db
-          .collection('live_rooms')
-          .where('status', isEqualTo: 'live')
-          .snapshots(),
-      builder: (context, snapshot) {
-        if (snapshot.hasError) {
-          return const Center(
-            child: Text('Unable to load live rooms'),
-          );
-        }
-
-        if (!snapshot.hasData) {
-          return const Center(
-            child: CircularProgressIndicator(
-              color: humPink,
-            ),
-          );
-        }
-
-        final rooms = snapshot.data!.docs;
-
-        if (rooms.isEmpty) {
-          return const Center(
-            child: Padding(
-              padding: EdgeInsets.all(30),
-              child: Text(
-                'No live rooms right now.\nStart your own live room!',
-                textAlign: TextAlign.center,
-              ),
-            ),
-          );
-        }
-
-        return ListView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: rooms.length,
-          itemBuilder: (context, index) {
-            final room = rooms[index];
-            final data = room.data();
-
-            final seats =
-                data['seats'] as Map<String, dynamic>? ?? {};
-
-            final occupied = seats.values
-                .where((seat) => seat != null)
-                .length;
-
-            return Card(
-              margin: const EdgeInsets.only(bottom: 12),
-              child: ListTile(
-                leading: const CircleAvatar(
-                  backgroundColor: humPink,
-                  child: Icon(
-                    Icons.live_tv,
-                    color: Colors.white,
-                  ),
-                ),
-                title: Text(
-                  data['title'] ?? 'Live Room',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                subtitle: Text(
-                  'Host: ${data['hostName'] ?? 'Host'}'
-                  '\nGuests: $occupied / 6',
-                ),
-                isThreeLine: true,
-                trailing: const Icon(
-                  Icons.arrow_forward_ios,
-                  color: humPink,
-                ),
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => LiveRoomPage(
-                        roomId: room.id,
-                        currentName: widget.name,
-                      ),
-                    ),
-                  );
-                },
-              ),
-            );
-          },
-        );
-      },
-    );
+  Stream<QuerySnapshot<Map<String, dynamic>>> liveRooms() {
+    return db
+        .collection('live_rooms')
+        .where('status', isEqualTo: 'live')
+        .snapshots();
   }
 
-  Widget homeTab() {
-    return ListView(
+  Widget buildHome() {
+    return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
-      children: [
-        const Text(
-          'Welcome to HUM LIVE',
-          style: TextStyle(
-            fontSize: 25,
-            fontWeight: FontWeight.bold,
-            color: humPink,
-          ),
-        ),
-        const SizedBox(height: 5),
-        Text(
-          'Hello, ${widget.name}',
-          style: const TextStyle(color: humBlack),
-        ),
-        const SizedBox(height: 20),
-        Container(
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [humPink, Color(0xFFFF91C5)],
-            ),
-            borderRadius: BorderRadius.circular(18),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              const Text(
-                'Go LIVE with your friends!',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 21,
-                  fontWeight: FontWeight.bold,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Welcome to',
+                      style: TextStyle(color: Colors.grey),
+                    ),
+                    const Text(
+                      'HUM LIVE',
+                      style: TextStyle(
+                        fontSize: 28,
+                        fontWeight: FontWeight.bold,
+                        color: humPink,
+                      ),
+                    ),
+                    Text(
+                      userName,
+                      style: const TextStyle(
+                        fontSize: 17,
+                        color: humBlack,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 8),
-              const Text(
-                'One Host and up to 6 Guest Seats',
-                style: TextStyle(color: Colors.white),
-              ),
-              const SizedBox(height: 15),
-              ElevatedButton.icon(
-                onPressed: createLiveRoom,
-                icon: const Icon(Icons.videocam),
-                label: const Text('Start Live'),
+              const CircleAvatar(
+                radius: 27,
+                backgroundColor: humPink,
+                child: Icon(
+                  Icons.favorite,
+                  color: Colors.white,
+                  size: 30,
+                ),
               ),
             ],
           ),
-        ),
-        const SizedBox(height: 22),
-        const Text(
-          'LIVE NOW',
-          style: TextStyle(
-            fontSize: 20,
-            fontWeight: FontWeight.bold,
-            color: humBlack,
-          ),
-        ),
-        const SizedBox(height: 12),
-        liveRooms(),
-      ],
-    );
-  }
-
-  Widget discoverTab() {
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        const Text(
-          'Discover HUM LIVE',
-          style: TextStyle(
-            fontSize: 25,
-            fontWeight: FontWeight.bold,
-            color: humPink,
-          ),
-        ),
-        const SizedBox(height: 15),
-        liveRooms(),
-      ],
-    );
-  }
-
-  Widget profileTab() {
-    final user = currentUser;
-
-    if (user == null) {
-      return const Center(child: Text('Please login'));
-    }
-
-    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-      stream: db.collection('users').doc(user.uid).snapshots(),
-      builder: (context, snapshot) {
-        final data = snapshot.data?.data() ?? {};
-        final displayName = data['name'] ?? widget.name;
-
-        return ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            const SizedBox(height: 15),
-            Center(
-              child: CircleAvatar(
-                radius: 52,
-                backgroundColor: humPink,
-                backgroundImage: data['photoUrl'] != null
-                    ? NetworkImage(data['photoUrl'])
-                    : null,
-                child: data['photoUrl'] == null
-                    ? const Icon(
-                        Icons.person,
-                        color: Colors.white,
-                        size: 55,
-                      )
-                    : null,
+          const SizedBox(height: 22),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: [humPink, Color(0xFFFF8ABF)],
               ),
+              borderRadius: BorderRadius.circular(18),
             ),
-            const SizedBox(height: 15),
-            Center(
-              child: Text(
-                displayName,
-                style: const TextStyle(
-                  fontSize: 25,
-                  fontWeight: FontWeight.bold,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Welcome to HUM LIVE',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 21,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
-              ),
+                const SizedBox(height: 7),
+                const Text(
+                  'Connect, enjoy and share your moments.',
+                  style: TextStyle(color: Colors.white),
+                ),
+                const SizedBox(height: 15),
+                ElevatedButton.icon(
+                  onPressed: createLiveRoom,
+                  icon: const Icon(Icons.video_call),
+                  label: const Text('Start Live'),
+                  style: ElevatedButton.styleFrom(
+                    foregroundColor: humPink,
+                    backgroundColor: Colors.white,
+                  ),
+                ),
+              ],
             ),
-            Center(child: Text(widget.role)),
-            const SizedBox(height: 20),
-            profileTile(
-              Icons.badge,
-              'User ID',
-              data['userId'] ?? user.uid,
-            ),
-            profileTile(
-              Icons.flag,
-              'Country',
-              '${widget.country} (${widget.callingCode})',
-            ),
-            profileTile(
-              Icons.people,
-              'Followers',
-              '${data['followersCount'] ?? 0}',
-            ),
-            profileTile(
-              Icons.person_add,
-              'Following',
-              '${data['followingCount'] ?? 0}',
-            ),
-            profileTile(
-              Icons.star,
-              'VIP Level',
-              '${data['vipLevel'] ?? 0}',
-            ),
-            profileTile(
-              Icons.card_giftcard,
-              'Received Gifts',
-              'Gift history',
-            ),
-            profileTile(
-              Icons.settings,
-              'Settings',
-              'Account and privacy settings',
-            ),
-            const SizedBox(height: 15),
-            ElevatedButton.icon(
-              onPressed: () {
-                setState(() => selectedIndex = 5);
-              },
-              icon: const Icon(Icons.settings),
-              label: const Text('Open Settings'),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget profileTile(
-    IconData icon,
-    String title,
-    String subtitle,
-  ) {
-    return Card(
-      child: ListTile(
-        leading: Icon(icon, color: humPink),
-        title: Text(title),
-        subtitle: Text(subtitle),
-      ),
-    );
-  }
-
-  Widget messagesTab() {
-    return const Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.chat, size: 65, color: humPink),
-          SizedBox(height: 12),
-          Text(
-            'HUM LIVE Messages',
+          ),
+          const SizedBox(height: 25),
+          const Text(
+            'Live Rooms',
             style: TextStyle(
-              fontSize: 23,
+              fontSize: 20,
               fontWeight: FontWeight.bold,
             ),
           ),
-          Text('Messaging service integration is next'),
+          const SizedBox(height: 12),
+          StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+            stream: liveRooms(),
+            builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return const Text('Unable to load live rooms.');
+              }
+
+              if (!snapshot.hasData) {
+                return const Center(
+                  child: CircularProgressIndicator(
+                    color: humPink,
+                  ),
+                );
+              }
+
+              final rooms = snapshot.data!.docs;
+
+              if (rooms.isEmpty) {
+                return Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(22),
+                  decoration: BoxDecoration(
+                    color: humLightPink,
+                    borderRadius: BorderRadius.circular(15),
+                  ),
+                  child: const Text(
+                    'No live rooms right now. Be the first to go live!',
+                    textAlign: TextAlign.center,
+                  ),
+                );
+              }
+
+              return Column(
+                children: rooms.map((room) {
+                  final data = room.data();
+
+                  return Card(
+                    margin: const EdgeInsets.only(bottom: 10),
+                    child: ListTile(
+                      leading: const CircleAvatar(
+                        backgroundColor: humPink,
+                        child: Icon(
+                          Icons.live_tv,
+                          color: Colors.white,
+                        ),
+                      ),
+                      title: Text(
+                        data['title']?.toString() ?? 'Live Room',
+                      ),
+                      subtitle: Text(
+                        'Host: ${data['hostName'] ?? 'Host'}',
+                      ),
+                      trailing: const Icon(
+                        Icons.arrow_forward_ios,
+                        size: 17,
+                        color: humPink,
+                      ),
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => LiveRoomPage(
+                              roomId: room.id,
+                              roomTitle:
+                                  data['title']?.toString() ?? 'Live Room',
+                              hostUid:
+                                  data['hostUid']?.toString() ?? '',
+                              hostName:
+                                  data['hostName']?.toString() ?? 'Host',
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  );
+                }).toList(),
+              );
+            },
+          ),
         ],
       ),
     );
   }
 
-  Widget settingsTab() {
+  Widget buildDiscover() {
+    return const Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.explore, size: 65, color: humPink),
+          SizedBox(height: 12),
+          Text(
+            'Discover HUM LIVE',
+            style: TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          SizedBox(height: 7),
+          Text('Discover hosts and live rooms.'),
+        ],
+      ),
+    );
+  }
+
+  Widget buildLive() {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const Icon(
+            Icons.video_call,
+            color: humPink,
+            size: 70,
+          ),
+          const SizedBox(height: 15),
+          const Text(
+            'Go Live on HUM LIVE',
+            style: TextStyle(
+              fontSize: 21,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 15),
+          ElevatedButton.icon(
+            onPressed: createLiveRoom,
+            icon: const Icon(Icons.add),
+            label: const Text('Create Live Room'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: humPink,
+              foregroundColor: Colors.white,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget buildMessages() {
+    return const Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.chat_bubble_outline, size: 65, color: humPink),
+          SizedBox(height: 12),
+          Text(
+            'Messages',
+            style: TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          SizedBox(height: 7),
+          Text('Your conversations will appear here.'),
+        ],
+      ),
+    );
+  }
+
+  Widget buildProfile() {
+    final user = auth.currentUser;
+
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: user == null
+          ? null
+          : db.collection('users').doc(user.uid).snapshots(),
+      builder: (context, snapshot) {
+        final data = snapshot.data?.data() ?? {};
+
+        final photo = data['photoUrl']?.toString() ?? '';
+        final displayName =
+            data['name']?.toString() ?? userName;
+        final email = data['email']?.toString() ??
+            user?.email ??
+            '';
+
+        return SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            children: [
+              CircleAvatar(
+                radius: 48,
+                backgroundColor: humLightPink,
+                backgroundImage:
+                    photo.isNotEmpty ? NetworkImage(photo) : null,
+                child: photo.isEmpty
+                    ? const Icon(
+                        Icons.person,
+                        size: 48,
+                        color: humPink,
+                      )
+                    : null,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                displayName,
+                style: const TextStyle(
+                  fontSize: 23,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              Text(email, style: const TextStyle(color: Colors.grey)),
+              const SizedBox(height: 15),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(17),
+                decoration: BoxDecoration(
+                  color: humLightPink,
+                  borderRadius: BorderRadius.circular(15),
+                ),
+                child: Column(
+                  children: [
+                    profileRow('Account Role', currentRole),
+                    profileRow('Country', country),
+                    profileRow(
+                      'VIP Level',
+                      '${data['vipLevel'] ?? 0}',
+                    ),
+                    profileRow(
+                      'Followers',
+                      '${data['followersCount'] ?? 0}',
+                    ),
+                    profileRow(
+                      'Following',
+                      '${data['followingCount'] ?? 0}',
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget profileRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          Text(value),
+        ],
+      ),
+    );
+  }
+
+  Widget buildSettings() {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
         const Text(
           'Settings',
           style: TextStyle(
-            fontSize: 25,
+            fontSize: 23,
             fontWeight: FontWeight.bold,
-            color: humPink,
           ),
         ),
-        profileTile(
-          Icons.person,
-          'Account',
-          widget.name,
+        const SizedBox(height: 15),
+        ListTile(
+          leading: const Icon(Icons.person, color: humPink),
+          title: const Text('My Profile'),
+          onTap: () {
+            setState(() => selectedIndex = 4);
+          },
         ),
-        profileTile(
-          Icons.flag,
-          'Country',
-          widget.country,
+        ListTile(
+          leading: const Icon(Icons.notifications, color: humPink),
+          title: const Text('Notifications'),
+          onTap: () => showMessage('Notifications settings coming soon.'),
         ),
-        profileTile(
-          Icons.language,
-          'Language',
-          'Urdu / English',
+        ListTile(
+          leading: const Icon(Icons.security, color: humPink),
+          title: const Text('Security'),
+          onTap: () => showMessage('Security settings coming soon.'),
         ),
-        profileTile(
-          Icons.lock,
-          'Privacy',
-          'Privacy and security',
+        ListTile(
+          leading: const Icon(Icons.info_outline, color: humPink),
+          title: const Text('About HUM LIVE'),
+          onTap: () => showMessage('HUM LIVE'),
         ),
-        profileTile(
-          Icons.notifications,
-          'Notifications',
-          'Notification preferences',
-        ),
-        Card(
-          child: ListTile(
-            leading: const Icon(
-              Icons.logout,
-              color: Colors.red,
-            ),
-            title: Text(
-              loggingOut ? 'Logging out...' : 'Logout',
-            ),
-            enabled: !loggingOut,
-            trailing: loggingOut
-                ? const SizedBox(
-                    height: 20,
-                    width: 20,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: humPink,
-                    ),
-                  )
-                : null,
-            onTap: loggingOut ? null : logout,
+        const Divider(),
+        ListTile(
+          leading: const Icon(Icons.logout, color: Colors.red),
+          title: const Text(
+            'Logout',
+            style: TextStyle(color: Colors.red),
           ),
+          onTap: logout,
         ),
       ],
     );
   }
 
+  Widget buildSuperOwnerDashboard() {
+    return const RoleDashboard(
+      title: 'Super Owner Dashboard',
+      subtitle: 'Complete HUM LIVE overview',
+      icon: Icons.admin_panel_settings,
+      descriptions: [
+        'User and Host Overview',
+        'Agency Overview',
+        'Wallet and Transaction Overview',
+        'Live Room Overview',
+        'Reports and Audit Overview',
+        'App Settings Overview',
+      ],
+    );
+  }
+
+  Widget buildAgencyDashboard() {
+    return const RoleDashboard(
+      title: 'Agency Owner Dashboard',
+      subtitle: 'Your agency overview',
+      icon: Icons.business,
+      descriptions: [
+        'My Agency',
+        'My Hosts',
+        'Agency Earnings Overview',
+        'Agency Reports',
+      ],
+    );
+  }
+
+  Widget selectedPage() {
+    if (loading) {
+      return const Center(
+        child: CircularProgressIndicator(color: humPink),
+      );
+    }
+
+    switch (selectedIndex) {
+      case 0:
+        return buildHome();
+      case 1:
+        return buildDiscover();
+      case 2:
+        return buildLive();
+      case 3:
+        return buildMessages();
+      case 4:
+        return buildProfile();
+      case 5:
+        return buildSettings();
+      default:
+        return buildHome();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final pages = [
-      homeTab(),
-      discoverTab(),
-      const Center(
-        child: Text('Use Start Live to create a room'),
-      ),
-      messagesTab(),
-      profileTab(),
-      settingsTab(),
-    ];
-
-    return PopScope(
-      canPop: false,
-      child: Scaffold(
-        backgroundColor: humLightPink,
-        appBar: AppBar(
-          backgroundColor: Colors.white,
-          title: const Text(
-            'HUM LIVE ♥',
-            style: TextStyle(
-              color: humPink,
-              fontWeight: FontWeight.bold,
-            ),
+    return Scaffold(
+      backgroundColor: Colors.white,
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        elevation: 0,
+        title: const Text(
+          'HUM LIVE',
+          style: TextStyle(
+            color: humPink,
+            fontWeight: FontWeight.bold,
           ),
-          actions: [
+        ),
+        actions: [
+          if (currentRole == 'Super Owner')
             IconButton(
-              onPressed: () {
-                setState(() => selectedIndex = 5);
-              },
+              tooltip: 'Super Owner Dashboard',
               icon: const Icon(
-                Icons.settings,
+                Icons.admin_panel_settings,
                 color: humPink,
               ),
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => buildSuperOwnerDashboard(),
+                  ),
+                );
+              },
             ),
-          ],
-        ),
-        body: IndexedStack(
-          index: selectedIndex,
-          children: pages,
-        ),
-        bottomNavigationBar: NavigationBar(
-          backgroundColor: Colors.white,
-          indicatorColor: humPink.withValues(alpha: 0.15),
-          selectedIndex: selectedIndex,
-          onDestinationSelected: (index) {
-            setState(() => selectedIndex = index);
-          },
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.home),
-              label: 'Home',
+          if (currentRole == 'Agency Owner')
+            IconButton(
+              tooltip: 'Agency Dashboard',
+              icon: const Icon(
+                Icons.business,
+                color: humPink,
+              ),
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => buildAgencyDashboard(),
+                  ),
+                );
+              },
             ),
-            NavigationDestination(
-              icon: Icon(Icons.explore),
-              label: 'Discover',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.live_tv),
-              label: 'Live',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.chat),
-              label: 'Messages',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.person),
-              label: 'Profile',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.settings),
-              label: 'Settings',
-            ),
-          ],
-        ),
+        ],
+      ),
+      body: selectedPage(),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: selectedIndex,
+        onDestinationSelected: (index) {
+          setState(() {
+            selectedIndex = index;
+          });
+        },
+        indicatorColor: humPink.withOpacity(0.15),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home, color: humPink),
+            label: 'Home',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.explore_outlined),
+            selectedIcon: Icon(Icons.explore, color: humPink),
+            label: 'Discover',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.live_tv_outlined),
+            selectedIcon: Icon(Icons.live_tv, color: humPink),
+            label: 'On Live',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.message_outlined),
+            selectedIcon: Icon(Icons.message, color: humPink),
+            label: 'Message',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline),
+            selectedIcon: Icon(Icons.person, color: humPink),
+            label: 'Profile',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.settings_outlined),
+            selectedIcon: Icon(Icons.settings, color: humPink),
+            label: 'Setting',
+          ),
+        ],
       ),
     );
   }
 }
 
-// HUM LIVE ROOM: 1 HOST + 6 GUEST SEATS
+class RoleDashboard extends StatelessWidget {
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final List<String> descriptions;
+
+  const RoleDashboard({
+    super.key,
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.descriptions,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: humLightPink,
+      appBar: AppBar(
+        title: Text(title),
+        backgroundColor: humPink,
+        foregroundColor: Colors.white,
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(22),
+            decoration: BoxDecoration(
+              color: humPink,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Column(
+              children: [
+                Icon(icon, color: Colors.white, size: 55),
+                const SizedBox(height: 10),
+                Text(
+                  title,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 21,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  subtitle,
+                  style: const TextStyle(color: Colors.white),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 15),
+          ...descriptions.map(
+            (item) => Card(
+              child: ListTile(
+                leading: const Icon(
+                  Icons.dashboard_outlined,
+                  color: humPink,
+                ),
+                title: Text(item),
+                trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+                onTap: () {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'This module will be connected to the secure backend.',
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 class LiveRoomPage extends StatefulWidget {
   final String roomId;
-  final String currentName;
+  final String roomTitle;
+  final String hostUid;
+  final String hostName;
 
   const LiveRoomPage({
     super.key,
     required this.roomId,
-    required this.currentName,
+    required this.roomTitle,
+    required this.hostUid,
+    required this.hostName,
   });
 
   @override
@@ -618,56 +863,104 @@ class LiveRoomPage extends StatefulWidget {
 }
 
 class _LiveRoomPageState extends State<LiveRoomPage> {
-  final db = FirebaseFirestore.instance;
-  final auth = FirebaseAuth.instance;
+  final FirebaseAuth auth = FirebaseAuth.instance;
+  final FirebaseFirestore db = FirebaseFirestore.instance;
 
-  Future<void> joinSeat() async {
+  Future<void> joinSeat(String seatName) async {
     final user = auth.currentUser;
     if (user == null) return;
 
-    final ref = db.collection('live_rooms').doc(widget.roomId);
+    final roomRef =
+        db.collection('live_rooms').doc(widget.roomId);
 
     try {
       await db.runTransaction((transaction) async {
-        final snapshot = await transaction.get(ref);
+        final snapshot = await transaction.get(roomRef);
 
         if (!snapshot.exists) {
-          throw Exception('Room not found');
+          throw Exception('Room does not exist.');
         }
 
-        final data = snapshot.data()!;
-
-        if (data['status'] != 'live') {
-          throw Exception('Room has ended');
-        }
-
-        if (data['hostUid'] == user.uid) return;
-
+        final data = snapshot.data() ?? {};
         final seats = Map<String, dynamic>.from(
           data['seats'] ?? {},
         );
 
-        final alreadyJoined = seats.values.any(
-          (seat) => seat != null && seat['uid'] == user.uid,
-        );
+        final currentSeat =
+            Map<String, dynamic>.from(seats[seatName] ?? {});
 
-        if (alreadyJoined) return;
-
-        final emptySeat = seats.keys.firstWhere(
-          (key) => seats[key] == null,
-          orElse: () => '',
-        );
-
-        if (emptySeat.isEmpty) {
-          throw Exception('All six guest seats are full');
+        if ((currentSeat['uid'] ?? '').toString().isNotEmpty) {
+          throw Exception('This seat is already occupied.');
         }
 
-        seats[emptySeat] = {
+        for (final entry in seats.entries) {
+          final seat = Map<String, dynamic>.from(
+            entry.value ?? {},
+          );
+
+          if (seat['uid'] == user.uid) {
+            throw Exception('You already joined a seat.');
+          }
+        }
+
+        if (widget.hostUid == user.uid) {
+          throw Exception('Host cannot join a guest seat.');
+        }
+
+        seats[seatName] = {
           'uid': user.uid,
-          'name': widget.currentName,
+          'name': user.displayName ?? 'Guest',
         };
 
-        transaction.update(ref, {'seats': seats});
+        transaction.update(roomRef, {'seats': seats});
+      });
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('You joined the seat.')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString())),
+        );
+      }
+    }
+  }
+
+  Future<void> leaveSeat(String seatName) async {
+    final user = auth.currentUser;
+    if (user == null) return;
+
+    final roomRef =
+        db.collection('live_rooms').doc(widget.roomId);
+
+    try {
+      await db.runTransaction((transaction) async {
+        final snapshot = await transaction.get(roomRef);
+
+        if (!snapshot.exists) return;
+
+        final data = snapshot.data() ?? {};
+        final seats = Map<String, dynamic>.from(
+          data['seats'] ?? {},
+        );
+
+        final seat = Map<String, dynamic>.from(
+          seats[seatName] ?? {},
+        );
+
+        if (seat['uid'] != user.uid) {
+          throw Exception('You cannot leave another user seat.');
+        }
+
+        seats[seatName] = {
+          'uid': '',
+          'name': '',
+        };
+
+        transaction.update(roomRef, {'seats': seats});
       });
     } catch (e) {
       if (mounted) {
@@ -678,90 +971,90 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
     }
   }
 
-  Future<void> leaveSeat() async {
-    final user = auth.currentUser;
-    if (user == null) return;
-
-    final ref = db.collection('live_rooms').doc(widget.roomId);
-
-    await db.runTransaction((transaction) async {
-      final snapshot = await transaction.get(ref);
-      if (!snapshot.exists) return;
-
-      final data = snapshot.data()!;
-      final seats = Map<String, dynamic>.from(
-        data['seats'] ?? {},
-      );
-
-      for (final key in seats.keys.toList()) {
-        final seat = seats[key];
-
-        if (seat != null && seat['uid'] == user.uid) {
-          seats[key] = null;
-        }
-      }
-
-      transaction.update(ref, {'seats': seats});
-    });
-  }
-
   Future<void> endRoom() async {
     final user = auth.currentUser;
-    if (user == null) return;
 
-    final ref = db.collection('live_rooms').doc(widget.roomId);
+    if (user == null || user.uid != widget.hostUid) {
+      return;
+    }
 
-    await db.runTransaction((transaction) async {
-      final snapshot = await transaction.get(ref);
-      if (!snapshot.exists) return;
-
-      if (snapshot.data()!['hostUid'] != user.uid) {
-        throw Exception('Only the host can end this room');
-      }
-
-      transaction.update(ref, {
+    try {
+      await db.collection('live_rooms').doc(widget.roomId).update({
         'status': 'ended',
         'endedAt': FieldValue.serverTimestamp(),
       });
-    });
 
-    if (mounted) Navigator.pop(context);
+      if (mounted) {
+        Navigator.pop(context);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Unable to end room: $e')),
+        );
+      }
+    }
   }
 
-  Widget guestSeat(String title, dynamic seat) {
-    final occupied = seat != null;
+  Widget seatCard(
+    String seatName,
+    Map<String, dynamic> seat,
+  ) {
+    final uid = (seat['uid'] ?? '').toString();
+    final name = (seat['name'] ?? '').toString();
+    final myUid = auth.currentUser?.uid ?? '';
 
     return Card(
       child: ListTile(
         leading: CircleAvatar(
-          backgroundColor: occupied ? humPink : humLightPink,
-          child: Icon(
-            occupied ? Icons.person : Icons.add,
-            color: occupied ? Colors.white : humPink,
-          ),
+          backgroundColor: humLightPink,
+          child: const Icon(Icons.person, color: humPink),
         ),
         title: Text(
-          occupied ? seat['name'] ?? 'Guest' : title,
+          uid.isEmpty ? 'Guest Seat' : name,
         ),
         subtitle: Text(
-          occupied ? 'Joined the room' : 'Available seat',
+          uid.isEmpty ? 'Available' : 'Occupied',
         ),
+        trailing: uid.isEmpty
+            ? ElevatedButton(
+                onPressed: () => joinSeat(seatName),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: humPink,
+                  foregroundColor: Colors.white,
+                ),
+                child: const Text('Join'),
+              )
+            : uid == myUid
+                ? TextButton(
+                    onPressed: () => leaveSeat(seatName),
+                    child: const Text('Leave'),
+                  )
+                : const Icon(
+                    Icons.check_circle,
+                    color: Colors.green,
+                  ),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final user = auth.currentUser;
+    final isHost = auth.currentUser?.uid == widget.hostUid;
 
     return Scaffold(
-      backgroundColor: humLightPink,
       appBar: AppBar(
-        title: const Text(
-          'HUM LIVE ROOM',
-          style: TextStyle(color: humPink),
-        ),
-        backgroundColor: Colors.white,
+        backgroundColor: humPink,
+        foregroundColor: Colors.white,
+        title: Text(widget.roomTitle),
+        actions: [
+          if (isHost)
+            IconButton(
+              onPressed: endRoom,
+              icon: const Icon(Icons.call_end),
+              tooltip: 'End Room',
+            ),
+        ],
       ),
       body: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
         stream: db
@@ -769,132 +1062,80 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
             .doc(widget.roomId)
             .snapshots(),
         builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return const Center(
-              child: Text('Unable to load room'),
-            );
-          }
-
           if (!snapshot.hasData) {
             return const Center(
               child: CircularProgressIndicator(color: humPink),
             );
           }
 
-          final document = snapshot.data!;
-
-          if (!document.exists) {
-            return const Center(child: Text('Room not found'));
+          if (!snapshot.data!.exists) {
+            return const Center(child: Text('Room not found.'));
           }
 
-          final data = document.data()!;
+          final data = snapshot.data!.data() ?? {};
+
+          if (data['status'] != 'live') {
+            return const Center(child: Text('This room has ended.'));
+          }
+
           final seats = Map<String, dynamic>.from(
             data['seats'] ?? {},
-          );
-
-          final isHost = data['hostUid'] == user?.uid;
-          final isLive = data['status'] == 'live';
-
-          final isGuest = seats.values.any(
-            (seat) => seat != null && seat['uid'] == user?.uid,
           );
 
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
               Container(
-                padding: const EdgeInsets.all(22),
+                padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
-                  color: humPink,
+                  color: humLightPink,
                   borderRadius: BorderRadius.circular(18),
                 ),
                 child: Column(
                   children: [
                     const Icon(
-                      Icons.live_tv,
-                      size: 65,
-                      color: Colors.white,
+                      Icons.favorite,
+                      color: humPink,
+                      size: 45,
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 8),
                     Text(
-                      data['title'] ?? 'Live Room',
+                      widget.roomTitle,
                       style: const TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
-                      ),
-                    ),
-                    Text(
-                      'Host: ${data['hostName'] ?? 'Host'}',
-                      style: const TextStyle(color: Colors.white),
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      isLive ? 'ROOM LIVE' : 'ROOM ENDED',
-                      style: const TextStyle(
-                        color: Colors.white,
+                        fontSize: 21,
                         fontWeight: FontWeight.bold,
                       ),
+                    ),
+                    Text('Host: ${widget.hostName}'),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'One Host + Six Guest Seats',
+                      style: TextStyle(color: humPink),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 20),
               const Text(
-                'HOST',
+                'Guest Seats',
                 style: TextStyle(
-                  fontSize: 19,
+                  fontSize: 20,
                   fontWeight: FontWeight.bold,
                 ),
               ),
-              guestSeat(
-                data['hostName'] ?? 'Host',
-                {'name': data['hostName'] ?? 'Host'},
-              ),
-              const SizedBox(height: 12),
-              const Text(
-                'GUEST SEATS (6)',
-                style: TextStyle(
-                  fontSize: 19,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
+              const SizedBox(height: 10),
               for (int i = 1; i <= 6; i++)
-                guestSeat(
-                  'Guest Seat $i',
-                  seats['seat$i'],
-                ),
-              const SizedBox(height: 15),
-              if (isLive && !isHost && !isGuest)
-                ElevatedButton.icon(
-                  onPressed: joinSeat,
-                  icon: const Icon(Icons.person_add),
-                  label: const Text('Join as Guest'),
-                ),
-              if (isGuest)
-                ElevatedButton(
-                  onPressed: leaveSeat,
-                  child: const Text('Leave Guest Seat'),
-                ),
-              if (isHost)
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.red,
-                    foregroundColor: Colors.white,
+                seatCard(
+                  'seat$i',
+                  Map<String, dynamic>.from(
+                    seats['seat$i'] ?? {},
                   ),
-                  onPressed: endRoom,
-                  child: const Text('End Live Room'),
-                ),
-              if (!isLive)
-                const Center(
-                  child: Text('This room has ended'),
                 ),
               const SizedBox(height: 15),
               const Text(
-                'Video and audio streaming integration '
-                'is a separate required service.',
+                'Audio/video streaming is not connected yet.',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.black54),
+                style: TextStyle(color: Colors.grey),
               ),
             ],
           );
