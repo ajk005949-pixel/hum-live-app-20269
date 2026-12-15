@@ -9,6 +9,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -22,17 +23,49 @@ jobs:
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
-         flutter-version: '3.29.3'
-      
+          flutter-version: '3.29.3'
 
-      
-    
       - name: Create Android platform files
         run: flutter create --platforms=android .
+
+      - name: Fix Android SDK and NDK versions
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          p = Path("android/app/build.gradle.kts")
+          s = p.read_text()
+
+          s = s.replace(
+              "ndkVersion = flutter.ndkVersion",
+              'ndkVersion = "27.0.12077973"'
+          )
+
+          if 'ndkVersion = "27.0.12077973"' not in s:
+              s = s.replace(
+                  "android {",
+                  'android {\n    ndkVersion = "27.0.12077973"',
+                  1
+              )
+
+          s = s.replace(
+              "minSdk = flutter.minSdkVersion",
+              "minSdk = 23"
+          )
+
+          s = s.replace(
+              "minSdkVersion flutter.minSdkVersion",
+              "minSdkVersion 23"
+          )
+
+          p.write_text(s)
+          print("Android SDK and NDK settings updated.")
+          PY
 
       - name: Add Maven Central repository
         run: |
           sed -i '/repositories {/a\        mavenCentral()' android/settings.gradle.kts
+
       - name: Install dependencies
         run: flutter pub get
 
