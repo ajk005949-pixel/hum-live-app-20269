@@ -142,7 +142,9 @@ jobs:
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew signingReport
+          ./gradlew :app:signingReport --console=plain --no-daemon | tee signing-report.txt
+          echo "===== SIGNING FINGERPRINTS ====="
+          grep -E 'Variant:|SHA1:|SHA-1:|SHA-256:' signing-report.txt
 
       - name: Build release APK
         run: flutter build apk --release
