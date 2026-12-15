@@ -1,18 +1,30 @@
 
 import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'screens/login_page.dart';
 
 const Color humPink = Color(0xFFD94391);
 const Color humLightPink = Color(0xFFFFF5FA);
 const Color humGold = Color(0xFFD4AF37);
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const HumLiveApp());
+
+  String? firebaseError;
+
+  try {
+    await Firebase.initializeApp();
+  } catch (e) {
+    firebaseError = e.toString();
+  }
+
+  runApp(HumLiveApp(firebaseError: firebaseError));
 }
 
 class HumLiveApp extends StatelessWidget {
-  const HumLiveApp({super.key});
+  final String? firebaseError;
+
+  const HumLiveApp({super.key, this.firebaseError});
 
   @override
   Widget build(BuildContext context) {
@@ -55,7 +67,52 @@ class HumLiveApp extends StatelessWidget {
           ),
         ),
       ),
-      home: const LoginPage(),
+      home: firebaseError == null
+          ? const LoginPage()
+          : FirebaseErrorPage(error: firebaseError!),
+    );
+  }
+}
+
+class FirebaseErrorPage extends StatelessWidget {
+  final String error;
+
+  const FirebaseErrorPage({super.key, required this.error});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: humLightPink,
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.error_outline,
+                color: humPink,
+                size: 55,
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'HUM LIVE Firebase Error',
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.black,
+                ),
+              ),
+              const SizedBox(height: 12),
+              SelectableText(
+                error,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.black87),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
