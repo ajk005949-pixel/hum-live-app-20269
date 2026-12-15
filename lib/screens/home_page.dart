@@ -39,12 +39,10 @@ class _HomePageState extends State<HomePage> {
   final FirebaseAuth auth = FirebaseAuth.instance;
   final FirebaseFirestore db = FirebaseFirestore.instance;
 
+  // HUM LIVE کے صرف تین منظور شدہ اکاؤنٹ رول
   static const List<String> allowedRoles = [
     'Super Owner',
-    'Main Admin',
-    'Finance',
-    'Moderator',
-    'Agency Manager',
+    'Agency Owner',
     'User',
   ];
 
@@ -67,12 +65,13 @@ class _HomePageState extends State<HomePage> {
     }
 
     try {
+      // Privileged role صرف Firebase Custom Claims سے آئے گا۔
+      // Firestore کے role field پر اختیار کے لیے بھروسا نہیں کیا جائے گا۔
       final token = await user.getIdTokenResult(true);
       final claims = token.claims ?? {};
 
       final claimRole = claims['role']?.toString() ?? 'User';
 
-      // Privileged roles must come from secure Firebase Custom Claims.
       currentRole = allowedRoles.contains(claimRole)
           ? claimRole
           : 'User';
@@ -110,6 +109,7 @@ class _HomePageState extends State<HomePage> {
       }
     } catch (e) {
       currentRole = 'User';
+
       userName = widget.name.trim().isNotEmpty
           ? widget.name.trim()
           : (user.displayName ?? 'User');
@@ -650,6 +650,7 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  // صرف Super Owner اور Agency Owner کے ڈیش بورڈ
   Widget buildRoleDashboard() {
     switch (currentRole) {
       case 'Super Owner':
@@ -667,49 +668,10 @@ class _HomePageState extends State<HomePage> {
           ],
         );
 
-      case 'Main Admin':
+      case 'Agency Owner':
         return const RoleDashboard(
-          title: 'Main Admin Dashboard',
-          subtitle: 'Platform administration',
-          icon: Icons.admin_panel_settings,
-          descriptions: [
-            'User Management',
-            'Host Management',
-            'Live Room Management',
-            'Reports Management',
-          ],
-        );
-
-      case 'Finance':
-        return const RoleDashboard(
-          title: 'Finance Dashboard',
-          subtitle: 'Finance and transaction overview',
-          icon: Icons.account_balance,
-          descriptions: [
-            'Recharge Overview',
-            'Withdrawal Requests',
-            'Transaction History',
-            'Financial Reports',
-          ],
-        );
-
-      case 'Moderator':
-        return const RoleDashboard(
-          title: 'Moderator Dashboard',
-          subtitle: 'Community safety',
-          icon: Icons.shield,
-          descriptions: [
-            'Live Room Monitoring',
-            'User Reports',
-            'Blocked Users',
-            'Safety Overview',
-          ],
-        );
-
-      case 'Agency Manager':
-        return const RoleDashboard(
-          title: 'Agency Manager Dashboard',
-          subtitle: 'Agency overview',
+          title: 'Agency Owner Dashboard',
+          subtitle: 'Agency management overview',
           icon: Icons.business,
           descriptions: [
             'My Agency',
@@ -759,6 +721,10 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) {
+    final canOpenDashboard =
+        currentRole == 'Super Owner' ||
+        currentRole == 'Agency Owner';
+
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
@@ -772,11 +738,11 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
         actions: [
-          if (currentRole != 'User')
+          if (!loading && canOpenDashboard)
             IconButton(
               tooltip: '$currentRole Dashboard',
               icon: Icon(
-                currentRole == 'Agency Manager'
+                currentRole == 'Agency Owner'
                     ? Icons.business
                     : Icons.admin_panel_settings,
                 color: humPink,
@@ -982,7 +948,6 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
         }
 
         final seats = seatMap(data['seats']);
-
         final currentSeat = seatMap(seats[seatName]);
 
         if ((currentSeat['uid'] ?? '').toString().isNotEmpty) {
