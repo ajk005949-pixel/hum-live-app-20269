@@ -15,7 +15,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -28,108 +28,16 @@ jobs:
       - name: Create Android platform files
         run: flutter create --platforms=android .
 
-      - name: Configure Firebase Android
+      - name: Configure Firebase
         run: |
+          mkdir -p android/app
           cp google-services.json android/app/google-services.json
 
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-
-          app = Path("android/app/build.gradle.kts")
-          root = Path("android/build.gradle.kts")
-
-          s = app.read_text()
-
-          if 'id("com.google.gms.google-services")' not in s:
-              s = re.sub(
-                  r'plugins\s*\{',
-                  'plugins {\n    id("com.google.gms.google-services")',
-                  s,
-                  count=1
-              )
-
-          s = re.sub(
-              r'namespace\s*=\s*"[^"]+"',
-              'namespace = "com.humlive.app"',
-              s
-          )
-
-          s = re.sub(
-              r'applicationId\s*=\s*"[^"]+"',
-              'applicationId = "com.humlive.app"',
-              s
-          )
-
-          app.write_text(s)
-
-          root_text = root.read_text()
-
-          if 'com.google.gms.google-services' not in root_text:
-              root_text = (
-                  'plugins {\n'
-                  '    id("com.google.gms.google-services") version "4.4.2" apply false\n'
-                  '}\n\n'
-                  + root_text
-              )
-
-          root.write_text(root_text)
-
-          files = list(Path("android/app/src/main").rglob("MainActivity.kt"))
-
-          if not files:
-              raise Exception("MainActivity.kt not found")
-
-          main = files[0]
-          content = main.read_text()
-          content = re.sub(r'^package\s+.*\n', '', content, count=1)
-
-          target = Path(
-              "android/app/src/main/kotlin/com/humlive/app/MainActivity.kt"
-          )
-
-          target.parent.mkdir(parents=True, exist_ok=True)
-          target.write_text("package com.humlive.app\n\n" + content)
-
-          if main != target:
-              main.unlink()
-
-          print("Firebase Android configuration completed.")
-          PY
-
-      - name: Fix Android SDK and NDK versions
+      - name: Configure Google Services Plugin
         run: |
-          python3 - <<'PY'
-          from pathlib import Path
+          sed -i '/plugins {/a\    id("com.google.gms.google-services") version "4.4.2" apply false' android/settings.gradle.kts
 
-          p = Path("android/app/build.gradle.kts")
-          s = p.read_text()
-
-          s = s.replace(
-              "ndkVersion = flutter.ndkVersion",
-              'ndkVersion = "27.0.12077973"'
-          )
-
-          if 'ndkVersion = "27.0.12077973"' not in s:
-              s = s.replace(
-                  "android {",
-                  'android {\n    ndkVersion = "27.0.12077973"',
-                  1
-              )
-
-          s = s.replace(
-              "minSdk = flutter.minSdkVersion",
-              "minSdk = 23"
-          )
-
-          s = s.replace(
-              "minSdkVersion flutter.minSdkVersion",
-              "minSdkVersion 23"
-          )
-
-          p.write_text(s)
-          print("Android SDK and NDK settings updated.")
-          PY
+          sed -i '/id("com.android.application")/a\    id("com.google.gms.google-services")' android/app/build.gradle.kts
 
       - name: Add Maven Central repository
         run: |
@@ -137,14 +45,6 @@ jobs:
 
       - name: Install dependencies
         run: flutter pub get
-
-      - name: Get SHA-1 and SHA-256 fingerprints
-        run: |
-          cd android
-          chmod +x gradlew
-          ./gradlew :app:signingReport --console=plain --no-daemon | tee signing-report.txt
-          echo "===== SIGNING FINGERPRINTS ====="
-          grep -E 'Variant:|SHA1:|SHA-1:|SHA-256:' signing-report.txt
 
       - name: Build release APK
         run: flutter build apk --release
