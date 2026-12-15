@@ -28,6 +28,75 @@ jobs:
       - name: Create Android platform files
         run: flutter create --platforms=android .
 
+      - name: Configure Firebase Android
+        run: |
+          cp google-services.json android/app/google-services.json
+
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          app = Path("android/app/build.gradle.kts")
+          root = Path("android/build.gradle.kts")
+
+          s = app.read_text()
+
+          if 'id("com.google.gms.google-services")' not in s:
+              s = re.sub(
+                  r'plugins\s*\{',
+                  'plugins {\n    id("com.google.gms.google-services")',
+                  s,
+                  count=1
+              )
+
+          s = re.sub(
+              r'namespace\s*=\s*"[^"]+"',
+              'namespace = "com.humlive.app"',
+              s
+          )
+
+          s = re.sub(
+              r'applicationId\s*=\s*"[^"]+"',
+              'applicationId = "com.humlive.app"',
+              s
+          )
+
+          app.write_text(s)
+
+          root_text = root.read_text()
+
+          if 'com.google.gms.google-services' not in root_text:
+              root_text = (
+                  'plugins {\n'
+                  '    id("com.google.gms.google-services") version "4.4.2" apply false\n'
+                  '}\n\n'
+                  + root_text
+              )
+
+          root.write_text(root_text)
+
+          files = list(Path("android/app/src/main").rglob("MainActivity.kt"))
+
+          if not files:
+              raise Exception("MainActivity.kt not found")
+
+          main = files[0]
+          content = main.read_text()
+          content = re.sub(r'^package\s+.*\n', '', content, count=1)
+
+          target = Path(
+              "android/app/src/main/kotlin/com/humlive/app/MainActivity.kt"
+          )
+
+          target.parent.mkdir(parents=True, exist_ok=True)
+          target.write_text("package com.humlive.app\n\n" + content)
+
+          if main != target:
+              main.unlink()
+
+          print("Firebase Android configuration completed.")
+          PY
+
       - name: Fix Android SDK and NDK versions
         run: |
           python3 - <<'PY'
