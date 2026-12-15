@@ -30,11 +30,43 @@ jobs:
       - name: Create Android platform
         run: flutter create --platforms=android .
 
+      - name: Restore Android Debug Keystore
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.config/.android/debug.keystore
+          key: hum-live-debug-keystore-v1
+
+      - name: Generate Debug Keystore if missing
+        run: |
+          mkdir -p "$HOME/.config/.android"
+          mkdir -p "$HOME/.android"
+
+          if [ ! -f "$HOME/.config/.android/debug.keystore" ]; then
+            echo "Generating Android Debug Keystore..."
+
+            keytool -genkeypair -v \
+              -keystore "$HOME/.config/.android/debug.keystore" \
+              -storepass android \
+              -alias AndroidDebugKey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          else
+            echo "Existing Debug Keystore restored."
+          fi
+
+          cp "$HOME/.config/.android/debug.keystore" \
+             "$HOME/.android/debug.keystore"
+
       - name: Configure Firebase and Android
         run: |
           python3 - <<'PY'
           from pathlib import Path
           import re
+          import json
 
           app = Path("android/app/build.gradle.kts")
           root = Path("android/build.gradle.kts")
@@ -101,8 +133,6 @@ jobs:
 
           root.write_text(root_text)
 
-          import json
-
           data = json.loads(firebase.read_text())
           clients = data.get("client", [])
 
@@ -116,9 +146,7 @@ jobs:
                   "Firebase package name does not match com.humlive.app"
               )
 
-          target = Path(
-              "android/app/google-services.json"
-          )
+          target = Path("android/app/google-services.json")
           target.parent.mkdir(parents=True, exist_ok=True)
           target.write_text(firebase.read_text())
 
@@ -169,11 +197,20 @@ jobs:
         run: |
           cd android
           chmod +x gradlew
+
+          echo "===== HUM LIVE SHA FINGERPRINTS ====="
+
           ./gradlew :app:signingReport \
             --console=plain --no-daemon
 
+          echo "===== SIGNING REPORT COMPLETED ====="
+
       - name: Build HUM LIVE APK
         run: flutter build apk --release
+
+      - name: Verify APK
+        run: |
+          ls -lh build/app/outputs/flutter-apk/app-release.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
