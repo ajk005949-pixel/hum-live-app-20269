@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+
 import 'login_page.dart';
 
 const Color humPink = Color(0xFFD94391);
@@ -30,12 +31,22 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   int selectedIndex = 0;
   bool loading = true;
+
   String currentRole = 'User';
   String userName = '';
   String country = 'Not set';
 
   final FirebaseAuth auth = FirebaseAuth.instance;
   final FirebaseFirestore db = FirebaseFirestore.instance;
+
+  static const List<String> allowedRoles = [
+    'Super Owner',
+    'Main Admin',
+    'Finance',
+    'Moderator',
+    'Agency Manager',
+    'User',
+  ];
 
   @override
   void initState() {
@@ -45,40 +56,51 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> loadUserProfile() async {
     final user = auth.currentUser;
-    if (user == null) return;
+
+    if (user == null) {
+      if (mounted) {
+        setState(() {
+          loading = false;
+        });
+      }
+      return;
+    }
 
     try {
+      final token = await user.getIdTokenResult(true);
+      final claims = token.claims ?? {};
+
+      final claimRole = claims['role']?.toString() ?? 'User';
+
+      // Privileged roles must come from secure Firebase Custom Claims.
+      currentRole = allowedRoles.contains(claimRole)
+          ? claimRole
+          : 'User';
+
       final ref = db.collection('users').doc(user.uid);
       final snapshot = await ref.get();
 
       if (!snapshot.exists) {
+        userName = widget.name.trim().isNotEmpty
+            ? widget.name.trim()
+            : (user.displayName ?? 'User');
+
+        country = widget.country.trim().isNotEmpty
+            ? widget.country.trim()
+            : 'Not set';
+
         await ref.set({
           'uid': user.uid,
-          'name': widget.name.isNotEmpty
-              ? widget.name
-              : (user.displayName ?? 'User'),
+          'name': userName,
           'email': user.email ?? '',
           'photoUrl': user.photoURL ?? '',
-          'country': widget.country,
+          'country': country,
           'role': 'User',
           'createdAt': FieldValue.serverTimestamp(),
+          'updatedAt': FieldValue.serverTimestamp(),
         });
-
-        currentRole = 'User';
-        userName = widget.name.isNotEmpty
-            ? widget.name
-            : (user.displayName ?? 'User');
       } else {
         final data = snapshot.data() ?? {};
-
-        final savedRole = data['role']?.toString() ?? 'User';
-
-        if (savedRole == 'Super Owner' ||
-            savedRole == 'Agency Owner') {
-          currentRole = savedRole;
-        } else {
-          currentRole = 'User';
-        }
 
         userName = data['name']?.toString() ??
             user.displayName ??
@@ -88,14 +110,20 @@ class _HomePageState extends State<HomePage> {
       }
     } catch (e) {
       currentRole = 'User';
-      userName = widget.name;
+      userName = widget.name.trim().isNotEmpty
+          ? widget.name.trim()
+          : (user.displayName ?? 'User');
+
+      country = widget.country.trim().isNotEmpty
+          ? widget.country.trim()
+          : 'Not set';
     }
 
-    if (mounted) {
-      setState(() {
-        loading = false;
-      });
-    }
+    if (!mounted) return;
+
+    setState(() {
+      loading = false;
+    });
   }
 
   Future<void> logout() async {
@@ -125,26 +153,37 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> createLiveRoom() async {
+    final user = auth.currentUser;
+
+    if (user == null) {
+      showMessage('Please login again.');
+      return;
+    }
+
     final controller = TextEditingController();
 
     final title = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: const Text('Create Live Room'),
         content: TextField(
           controller: controller,
+          maxLength: 50,
           decoration: const InputDecoration(
             hintText: 'Enter room name',
           ),
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => Navigator.pop(dialogContext),
             child: const Text('Cancel'),
           ),
           ElevatedButton(
             onPressed: () {
-              Navigator.pop(context, controller.text.trim());
+              Navigator.pop(
+                dialogContext,
+                controller.text.trim(),
+              );
             },
             child: const Text('Create'),
           ),
@@ -152,47 +191,27 @@ class _HomePageState extends State<HomePage> {
       ),
     );
 
-    if (title == null || title.isEmpty) return;
+    controller.dispose();
 
-    final user = auth.currentUser;
-    if (user == null) return;
+    if (title == null || title.trim().isEmpty) return;
 
     try {
       final room = db.collection('live_rooms').doc();
 
       await room.set({
         'roomId': room.id,
-        'title': title,
+        'title': title.trim(),
         'hostUid': user.uid,
         'hostName': userName,
         'country': country,
         'status': 'live',
         'createdAt': FieldValue.serverTimestamp(),
         'seats': {
-          'seat1': {
-            'uid': '',
-            'name': '',
-          },
-          'seat2': {
-            'uid': '',
-            'name': '',
-          },
-          'seat3': {
-            'uid': '',
-            'name': '',
-          },
-          'seat4': {
-            'uid': '',
-            'name': '',
-          },
-          'seat5': {
-            'uid': '',
-            'name': '',
-          },
-          'seat6': {
-            'uid': '',
-            'name': '',
-          },
+          for (int i = 1; i <= 6; i++)
+            'seat$i': {
+              'uid': '',
+              'name': '',
+            },
         },
       });
 
@@ -203,7 +222,7 @@ class _HomePageState extends State<HomePage> {
         MaterialPageRoute(
           builder: (_) => LiveRoomPage(
             roomId: room.id,
-            roomTitle: title,
+            roomTitle: title.trim(),
             hostUid: user.uid,
             hostName: userName,
           ),
@@ -457,7 +476,11 @@ class _HomePageState extends State<HomePage> {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.chat_bubble_outline, size: 65, color: humPink),
+          Icon(
+            Icons.chat_bubble_outline,
+            size: 65,
+            color: humPink,
+          ),
           SizedBox(height: 12),
           Text(
             'Messages',
@@ -486,9 +509,8 @@ class _HomePageState extends State<HomePage> {
         final photo = data['photoUrl']?.toString() ?? '';
         final displayName =
             data['name']?.toString() ?? userName;
-        final email = data['email']?.toString() ??
-            user?.email ??
-            '';
+        final email =
+            data['email']?.toString() ?? user?.email ?? '';
 
         return SingleChildScrollView(
           padding: const EdgeInsets.all(20),
@@ -515,7 +537,10 @@ class _HomePageState extends State<HomePage> {
                   fontWeight: FontWeight.bold,
                 ),
               ),
-              Text(email, style: const TextStyle(color: Colors.grey)),
+              Text(
+                email,
+                style: const TextStyle(color: Colors.grey),
+              ),
               const SizedBox(height: 15),
               Container(
                 width: double.infinity,
@@ -558,7 +583,9 @@ class _HomePageState extends State<HomePage> {
         children: [
           Text(
             label,
-            style: const TextStyle(fontWeight: FontWeight.w600),
+            style: const TextStyle(
+              fontWeight: FontWeight.w600,
+            ),
           ),
           Text(value),
         ],
@@ -586,17 +613,27 @@ class _HomePageState extends State<HomePage> {
           },
         ),
         ListTile(
-          leading: const Icon(Icons.notifications, color: humPink),
+          leading: const Icon(
+            Icons.notifications,
+            color: humPink,
+          ),
           title: const Text('Notifications'),
-          onTap: () => showMessage('Notifications settings coming soon.'),
+          onTap: () {
+            showMessage('Notifications settings coming soon.');
+          },
         ),
         ListTile(
           leading: const Icon(Icons.security, color: humPink),
           title: const Text('Security'),
-          onTap: () => showMessage('Security settings coming soon.'),
+          onTap: () {
+            showMessage('Security settings coming soon.');
+          },
         ),
         ListTile(
-          leading: const Icon(Icons.info_outline, color: humPink),
+          leading: const Icon(
+            Icons.info_outline,
+            color: humPink,
+          ),
           title: const Text('About HUM LIVE'),
           onTap: () => showMessage('HUM LIVE'),
         ),
@@ -613,34 +650,86 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget buildSuperOwnerDashboard() {
-    return const RoleDashboard(
-      title: 'Super Owner Dashboard',
-      subtitle: 'Complete HUM LIVE overview',
-      icon: Icons.admin_panel_settings,
-      descriptions: [
-        'User and Host Overview',
-        'Agency Overview',
-        'Wallet and Transaction Overview',
-        'Live Room Overview',
-        'Reports and Audit Overview',
-        'App Settings Overview',
-      ],
-    );
-  }
+  Widget buildRoleDashboard() {
+    switch (currentRole) {
+      case 'Super Owner':
+        return const RoleDashboard(
+          title: 'Super Owner Dashboard',
+          subtitle: 'Complete HUM LIVE overview',
+          icon: Icons.admin_panel_settings,
+          descriptions: [
+            'User and Host Overview',
+            'Agency Overview',
+            'Wallet and Transaction Overview',
+            'Live Room Overview',
+            'Reports and Audit Overview',
+            'App Settings Overview',
+          ],
+        );
 
-  Widget buildAgencyDashboard() {
-    return const RoleDashboard(
-      title: 'Agency Owner Dashboard',
-      subtitle: 'Your agency overview',
-      icon: Icons.business,
-      descriptions: [
-        'My Agency',
-        'My Hosts',
-        'Agency Earnings Overview',
-        'Agency Reports',
-      ],
-    );
+      case 'Main Admin':
+        return const RoleDashboard(
+          title: 'Main Admin Dashboard',
+          subtitle: 'Platform administration',
+          icon: Icons.admin_panel_settings,
+          descriptions: [
+            'User Management',
+            'Host Management',
+            'Live Room Management',
+            'Reports Management',
+          ],
+        );
+
+      case 'Finance':
+        return const RoleDashboard(
+          title: 'Finance Dashboard',
+          subtitle: 'Finance and transaction overview',
+          icon: Icons.account_balance,
+          descriptions: [
+            'Recharge Overview',
+            'Withdrawal Requests',
+            'Transaction History',
+            'Financial Reports',
+          ],
+        );
+
+      case 'Moderator':
+        return const RoleDashboard(
+          title: 'Moderator Dashboard',
+          subtitle: 'Community safety',
+          icon: Icons.shield,
+          descriptions: [
+            'Live Room Monitoring',
+            'User Reports',
+            'Blocked Users',
+            'Safety Overview',
+          ],
+        );
+
+      case 'Agency Manager':
+        return const RoleDashboard(
+          title: 'Agency Manager Dashboard',
+          subtitle: 'Agency overview',
+          icon: Icons.business,
+          descriptions: [
+            'My Agency',
+            'My Hosts',
+            'Agency Earnings Overview',
+            'Agency Reports',
+          ],
+        );
+
+      default:
+        return const RoleDashboard(
+          title: 'Account Dashboard',
+          subtitle: 'HUM LIVE account overview',
+          icon: Icons.person,
+          descriptions: [
+            'Account Information',
+            'Profile Settings',
+          ],
+        );
+    }
   }
 
   Widget selectedPage() {
@@ -683,34 +772,20 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
         actions: [
-          if (currentRole == 'Super Owner')
+          if (currentRole != 'User')
             IconButton(
-              tooltip: 'Super Owner Dashboard',
-              icon: const Icon(
-                Icons.admin_panel_settings,
+              tooltip: '$currentRole Dashboard',
+              icon: Icon(
+                currentRole == 'Agency Manager'
+                    ? Icons.business
+                    : Icons.admin_panel_settings,
                 color: humPink,
               ),
               onPressed: () {
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (_) => buildSuperOwnerDashboard(),
-                  ),
-                );
-              },
-            ),
-          if (currentRole == 'Agency Owner')
-            IconButton(
-              tooltip: 'Agency Dashboard',
-              icon: const Icon(
-                Icons.business,
-                color: humPink,
-              ),
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => buildAgencyDashboard(),
+                    builder: (_) => buildRoleDashboard(),
                   ),
                 );
               },
@@ -825,12 +900,15 @@ class RoleDashboard extends StatelessWidget {
                   color: humPink,
                 ),
                 title: Text(item),
-                trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+                trailing: const Icon(
+                  Icons.arrow_forward_ios,
+                  size: 16,
+                ),
                 onTap: () {
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
                       content: Text(
-                        'This module will be connected to the secure backend.',
+                        'This module requires secure backend connection.',
                       ),
                     ),
                   );
@@ -866,9 +944,25 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
   final FirebaseAuth auth = FirebaseAuth.instance;
   final FirebaseFirestore db = FirebaseFirestore.instance;
 
+  Map<String, dynamic> seatMap(dynamic value) {
+    if (value is Map) {
+      return Map<String, dynamic>.from(value);
+    }
+    return {};
+  }
+
   Future<void> joinSeat(String seatName) async {
     final user = auth.currentUser;
-    if (user == null) return;
+
+    if (user == null) {
+      showRoomMessage('Please login again.');
+      return;
+    }
+
+    if (user.uid == widget.hostUid) {
+      showRoomMessage('Host cannot join a guest seat.');
+      return;
+    }
 
     final roomRef =
         db.collection('live_rooms').doc(widget.roomId);
@@ -882,29 +976,25 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
         }
 
         final data = snapshot.data() ?? {};
-        final seats = Map<String, dynamic>.from(
-          data['seats'] ?? {},
-        );
 
-        final currentSeat =
-            Map<String, dynamic>.from(seats[seatName] ?? {});
+        if (data['status'] != 'live') {
+          throw Exception('This room has ended.');
+        }
+
+        final seats = seatMap(data['seats']);
+
+        final currentSeat = seatMap(seats[seatName]);
 
         if ((currentSeat['uid'] ?? '').toString().isNotEmpty) {
           throw Exception('This seat is already occupied.');
         }
 
         for (final entry in seats.entries) {
-          final seat = Map<String, dynamic>.from(
-            entry.value ?? {},
-          );
+          final seat = seatMap(entry.value);
 
           if (seat['uid'] == user.uid) {
             throw Exception('You already joined a seat.');
           }
-        }
-
-        if (widget.hostUid == user.uid) {
-          throw Exception('Host cannot join a guest seat.');
         }
 
         seats[seatName] = {
@@ -915,22 +1005,15 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
         transaction.update(roomRef, {'seats': seats});
       });
 
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('You joined the seat.')),
-        );
-      }
+      showRoomMessage('You joined the seat.');
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.toString())),
-        );
-      }
+      showRoomMessage(e.toString());
     }
   }
 
   Future<void> leaveSeat(String seatName) async {
     final user = auth.currentUser;
+
     if (user == null) return;
 
     final roomRef =
@@ -943,13 +1026,8 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
         if (!snapshot.exists) return;
 
         final data = snapshot.data() ?? {};
-        final seats = Map<String, dynamic>.from(
-          data['seats'] ?? {},
-        );
-
-        final seat = Map<String, dynamic>.from(
-          seats[seatName] ?? {},
-        );
+        final seats = seatMap(data['seats']);
+        final seat = seatMap(seats[seatName]);
 
         if (seat['uid'] != user.uid) {
           throw Exception('You cannot leave another user seat.');
@@ -962,12 +1040,10 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
 
         transaction.update(roomRef, {'seats': seats});
       });
+
+      showRoomMessage('You left the seat.');
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.toString())),
-        );
-      }
+      showRoomMessage(e.toString());
     }
   }
 
@@ -975,6 +1051,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
     final user = auth.currentUser;
 
     if (user == null || user.uid != widget.hostUid) {
+      showRoomMessage('Only the host can end this room.');
       return;
     }
 
@@ -988,12 +1065,16 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
         Navigator.pop(context);
       }
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Unable to end room: $e')),
-        );
-      }
+      showRoomMessage('Unable to end room: $e');
     }
+  }
+
+  void showRoomMessage(String message) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
   }
 
   Widget seatCard(
@@ -1006,16 +1087,12 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
 
     return Card(
       child: ListTile(
-        leading: CircleAvatar(
+        leading: const CircleAvatar(
           backgroundColor: humLightPink,
-          child: const Icon(Icons.person, color: humPink),
+          child: Icon(Icons.person, color: humPink),
         ),
-        title: Text(
-          uid.isEmpty ? 'Guest Seat' : name,
-        ),
-        subtitle: Text(
-          uid.isEmpty ? 'Available' : 'Occupied',
-        ),
+        title: Text(uid.isEmpty ? 'Guest Seat' : name),
+        subtitle: Text(uid.isEmpty ? 'Available' : 'Occupied'),
         trailing: uid.isEmpty
             ? ElevatedButton(
                 onPressed: () => joinSeat(seatName),
@@ -1062,6 +1139,12 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
             .doc(widget.roomId)
             .snapshots(),
         builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return const Center(
+              child: Text('Unable to load this room.'),
+            );
+          }
+
           if (!snapshot.hasData) {
             return const Center(
               child: CircularProgressIndicator(color: humPink),
@@ -1069,18 +1152,20 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
           }
 
           if (!snapshot.data!.exists) {
-            return const Center(child: Text('Room not found.'));
+            return const Center(
+              child: Text('Room not found.'),
+            );
           }
 
           final data = snapshot.data!.data() ?? {};
 
           if (data['status'] != 'live') {
-            return const Center(child: Text('This room has ended.'));
+            return const Center(
+              child: Text('This room has ended.'),
+            );
           }
 
-          final seats = Map<String, dynamic>.from(
-            data['seats'] ?? {},
-          );
+          final seats = seatMap(data['seats']);
 
           return ListView(
             padding: const EdgeInsets.all(16),
@@ -1127,9 +1212,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
               for (int i = 1; i <= 6; i++)
                 seatCard(
                   'seat$i',
-                  Map<String, dynamic>.from(
-                    seats['seat$i'] ?? {},
-                  ),
+                  seatMap(seats['seat$i']),
                 ),
               const SizedBox(height: 15),
               const Text(
