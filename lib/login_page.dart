@@ -1,6 +1,6 @@
 
 import 'package:flutter/material.dart';
-import '../main.dart';
+import 'main.dart';
 import 'home_page.dart';
 
 class LoginPage extends StatefulWidget {
@@ -199,6 +199,7 @@ class _LoginPageState extends State<LoginPage> {
                   ),
                 ),
                 const SizedBox(height: 15),
+
                 const Text(
                   'HUM LIVE • Connect with Everyone',
                   textAlign: TextAlign.center,
@@ -212,4 +213,3 @@ class _LoginPageState extends State<LoginPage> {
     );
   }
 }
-
