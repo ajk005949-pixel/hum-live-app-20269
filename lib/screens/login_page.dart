@@ -1,10 +1,11 @@
 
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'home_page.dart';
 
 const Color humPink = Color(0xFFD94391);
 const Color humLightPink = Color(0xFFFFF5FA);
-const Color humGold = Color(0xFFD4AF37);
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -14,59 +15,288 @@ class LoginPage extends StatefulWidget {
 }
 
 class _LoginPageState extends State<LoginPage> {
-  final TextEditingController nameController =
-      TextEditingController();
+  final FirebaseAuth auth = FirebaseAuth.instance;
+  final GoogleSignIn googleSignIn = GoogleSignIn();
 
-  final TextEditingController countryController =
-      TextEditingController(text: 'Pakistan');
+  final emailController = TextEditingController();
+  final passwordController = TextEditingController();
+  final confirmController = TextEditingController();
 
-  final TextEditingController codeController =
-      TextEditingController(text: '+92');
-
-  final TextEditingController phoneController =
-      TextEditingController();
-
-  final TextEditingController passwordController =
-      TextEditingController();
-
+  bool loading = false;
+  bool showEmail = false;
+  bool registering = false;
   bool hidePassword = true;
+  bool hideConfirm = true;
 
   @override
   void dispose() {
-    nameController.dispose();
-    countryController.dispose();
-    codeController.dispose();
-    phoneController.dispose();
+    emailController.dispose();
     passwordController.dispose();
+    confirmController.dispose();
     super.dispose();
   }
 
-  void login() {
-    final name = nameController.text.trim();
-    final country = countryController.text.trim();
-    final code = codeController.text.trim();
+  void message(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(text)),
+    );
+  }
 
-    if (name.isEmpty ||
-        country.isEmpty ||
-        code.isEmpty ||
-        phoneController.text.trim().isEmpty ||
-        passwordController.text.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please fill in all fields'),
-        ),
-      );
-      return;
-    }
+  void openHome(User user) {
+    if (!mounted) return;
+
+    final name = user.displayName ??
+        user.email?.split('@').first ??
+        'User';
 
     Navigator.pushReplacement(
       context,
       MaterialPageRoute(
-        builder: (context) => HomePage(
+        builder: (_) => HomePage(
           name: name,
           role: 'User',
-          country: country,
-          callingCode: code,
+          country: 'Not set',
+          callingCode: '',
+        ),
+      ),
+    );
+  }
+
+  Future<void> emailAuthentication() async {
+    final email = emailController.text.trim();
+    final password = passwordController.text;
+
+    if (email.isEmpty || password.isEmpty) {
+      message('Please enter email and password');
+      return;
+    }
+
+    if (!email.contains('@') || !email.contains('.')) {
+      message('Please enter a valid email');
+      return;
+    }
+
+    if (password.length < 6) {
+      message('Password must be at least 6 characters');
+      return;
+    }
+
+    if (registering &&
+        password != confirmController.text) {
+      message('Passwords do not match');
+      return;
+    }
+
+    setState(() => loading = true);
+
+    try {
+      UserCredential result;
+
+      if (registering) {
+        result = await auth.createUserWithEmailAndPassword(
+          email: email,
+          password: password,
+        );
+      } else {
+        result = await auth.signInWithEmailAndPassword(
+          email: email,
+          password: password,
+        );
+      }
+
+      if (result.user != null) {
+        openHome(result.user!);
+      }
+    } on FirebaseAuthException catch (e) {
+      switch (e.code) {
+        case 'user-not-found':
+          message('Account not found. Please register.');
+          break;
+        case 'wrong-password':
+        case 'invalid-credential':
+          message('Incorrect email or password');
+          break;
+        case 'email-already-in-use':
+          message('Email already registered');
+          break;
+        case 'weak-password':
+          message('Please choose a stronger password');
+          break;
+        case 'invalid-email':
+          message('Invalid email address');
+          break;
+        default:
+          message(e.message ?? 'Login failed');
+      }
+    } catch (e) {
+      message('Something went wrong. Please try again.');
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  Future<void> googleAuthentication() async {
+    setState(() => loading = true);
+
+    try {
+      final GoogleSignInAccount? account =
+          await googleSignIn.signIn();
+
+      if (account == null) return;
+
+      final GoogleSignInAuthentication googleAuth =
+          await account.authentication;
+
+      final credential = GoogleAuthProvider.credential(
+        accessToken: googleAuth.accessToken,
+        idToken: googleAuth.idToken,
+      );
+
+      final result =
+          await auth.signInWithCredential(credential);
+
+      if (result.user != null) {
+        openHome(result.user!);
+      }
+    } on FirebaseAuthException catch (e) {
+      message(e.message ?? 'Google login failed');
+    } catch (e) {
+      message('Google Sign-In failed. Check configuration.');
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  Future<void> resetPassword() async {
+    final email = emailController.text.trim();
+
+    if (email.isEmpty || !email.contains('@')) {
+      message('Enter your email address first');
+      return;
+    }
+
+    try {
+      await auth.sendPasswordResetEmail(email: email);
+      message('Password reset email sent');
+    } on FirebaseAuthException catch (e) {
+      message(e.message ?? 'Unable to reset password');
+    }
+  }
+
+  Widget inputField({
+    required TextEditingController controller,
+    required String label,
+    required IconData icon,
+    bool password = false,
+    bool hidden = false,
+    VoidCallback? toggle,
+    TextInputType keyboard = TextInputType.text,
+  }) {
+    return TextField(
+      controller: controller,
+      keyboardType: keyboard,
+      obscureText: password && hidden,
+      decoration: InputDecoration(
+        labelText: label,
+        prefixIcon: Icon(icon, color: humPink),
+        suffixIcon: password
+            ? IconButton(
+                onPressed: toggle,
+                icon: Icon(
+                  hidden
+                      ? Icons.visibility_off
+                      : Icons.visibility,
+                  color: humPink,
+                ),
+              )
+            : null,
+        filled: true,
+        fillColor: Colors.white,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(15),
+          borderSide: BorderSide.none,
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(15),
+          borderSide: BorderSide(
+            color: humPink.withOpacity(0.2),
+          ),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(15),
+          borderSide: const BorderSide(
+            color: humPink,
+            width: 1.5,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget googleButton() {
+    return SizedBox(
+      height: 58,
+      child: OutlinedButton(
+        onPressed: loading ? null : googleAuthentication,
+        style: OutlinedButton.styleFrom(
+          backgroundColor: Colors.white,
+          side: BorderSide(
+            color: humPink.withOpacity(0.25),
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(15),
+          ),
+        ),
+        child: const Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.g_mobiledata, color: humPink, size: 34),
+            SizedBox(width: 10),
+            Text(
+              'Continue with Google',
+              style: TextStyle(
+                color: Colors.black87,
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget emailButton() {
+    return SizedBox(
+      height: 58,
+      child: OutlinedButton(
+        onPressed: loading
+            ? null
+            : () => setState(() => showEmail = true),
+        style: OutlinedButton.styleFrom(
+          backgroundColor: Colors.white,
+          side: BorderSide(
+            color: humPink.withOpacity(0.25),
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(15),
+          ),
+        ),
+        child: const Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.email_outlined, color: humPink),
+            SizedBox(width: 12),
+            Text(
+              'Continue with Email',
+              style: TextStyle(
+                color: Colors.black87,
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -79,35 +309,36 @@ class _LoginPageState extends State<LoginPage> {
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.all(25),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const SizedBox(height: 25),
+                const SizedBox(height: 20),
 
-                // APP LOGO
-                Container(
-                  height: 100,
-                  width: 100,
-                  decoration: BoxDecoration(
-                    color: humPink,
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: humPink.withOpacity(0.25),
-                        blurRadius: 20,
-                        offset: const Offset(0, 8),
-                      ),
-                    ],
-                  ),
-                  child: const Icon(
-                    Icons.favorite,
-                    color: Colors.white,
-                    size: 55,
+                Center(
+                  child: Container(
+                    height: 105,
+                    width: 105,
+                    decoration: BoxDecoration(
+                      color: humPink,
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: humPink.withOpacity(0.25),
+                          blurRadius: 20,
+                          offset: const Offset(0, 8),
+                        ),
+                      ],
+                    ),
+                    child: const Icon(
+                      Icons.favorite,
+                      color: Colors.white,
+                      size: 55,
+                    ),
                   ),
                 ),
 
-                const SizedBox(height: 22),
+                const SizedBox(height: 20),
 
                 const Text(
                   'HUM LIVE',
@@ -131,125 +362,162 @@ class _LoginPageState extends State<LoginPage> {
                   ),
                 ),
 
-                const SizedBox(height: 35),
+                const SizedBox(height: 38),
 
-                const Text(
-                  'Welcome Back!',
-                  style: TextStyle(
-                    fontSize: 25,
+                Text(
+                  showEmail
+                      ? (registering
+                          ? 'Create Account'
+                          : 'Welcome Back!')
+                      : 'Welcome to HUM LIVE',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 24,
                     fontWeight: FontWeight.bold,
                     color: Colors.black87,
                   ),
                 ),
 
-                const SizedBox(height: 8),
+                const SizedBox(height: 10),
 
-                const Text(
-                  'Login to your HUM LIVE account',
-                  style: TextStyle(
+                Text(
+                  showEmail
+                      ? 'Enter your email and password'
+                      : 'Choose how you want to continue',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
                     color: Colors.black54,
                     fontSize: 14,
                   ),
                 ),
 
-                const SizedBox(height: 25),
+                const SizedBox(height: 30),
 
-                // NAME
-                buildField(
-                  controller: nameController,
-                  label: 'Full Name',
-                  icon: Icons.person_outline,
-                ),
+                if (!showEmail) ...[
+                  googleButton(),
+                  const SizedBox(height: 18),
+                  emailButton(),
+                ] else ...[
+                  inputField(
+                    controller: emailController,
+                    label: 'Email Address',
+                    icon: Icons.email_outlined,
+                    keyboard: TextInputType.emailAddress,
+                  ),
 
-                const SizedBox(height: 16),
+                  const SizedBox(height: 16),
 
-                // COUNTRY
-                buildField(
-                  controller: countryController,
-                  label: 'Country',
-                  icon: Icons.public,
-                ),
+                  inputField(
+                    controller: passwordController,
+                    label: 'Password',
+                    icon: Icons.lock_outline,
+                    password: true,
+                    hidden: hidePassword,
+                    toggle: () {
+                      setState(() {
+                        hidePassword = !hidePassword;
+                      });
+                    },
+                  ),
 
-                const SizedBox(height: 16),
-
-                // COUNTRY CODE
-                buildField(
-                  controller: codeController,
-                  label: 'Calling Code',
-                  icon: Icons.flag_outlined,
-                ),
-
-                const SizedBox(height: 16),
-
-                // PHONE
-                buildField(
-                  controller: phoneController,
-                  label: 'Phone Number',
-                  icon: Icons.phone_outlined,
-                  keyboardType: TextInputType.phone,
-                ),
-
-                const SizedBox(height: 16),
-
-                // PASSWORD
-                TextField(
-                  controller: passwordController,
-                  obscureText: hidePassword,
-                  decoration: InputDecoration(
-                    labelText: 'Password',
-                    prefixIcon: const Icon(
-                      Icons.lock_outline,
-                      color: humPink,
-                    ),
-                    suffixIcon: IconButton(
-                      icon: Icon(
-                        hidePassword
-                            ? Icons.visibility_off
-                            : Icons.visibility,
-                        color: humPink,
-                      ),
-                      onPressed: () {
+                  if (registering) ...[
+                    const SizedBox(height: 16),
+                    inputField(
+                      controller: confirmController,
+                      label: 'Confirm Password',
+                      icon: Icons.lock_reset,
+                      password: true,
+                      hidden: hideConfirm,
+                      toggle: () {
                         setState(() {
-                          hidePassword = !hidePassword;
+                          hideConfirm = !hideConfirm;
                         });
                       },
                     ),
-                    filled: true,
-                    fillColor: Colors.white,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(15),
-                      borderSide: BorderSide.none,
+                  ],
+
+                  if (!registering)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: resetPassword,
+                        child: const Text(
+                          'Forgot Password?',
+                          style: TextStyle(color: humPink),
+                        ),
+                      ),
+                    ),
+
+                  const SizedBox(height: 18),
+
+                  SizedBox(
+                    height: 55,
+                    child: ElevatedButton(
+                      onPressed:
+                          loading ? null : emailAuthentication,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: humPink,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(15),
+                        ),
+                      ),
+                      child: Text(
+                        registering ? 'CREATE ACCOUNT' : 'LOGIN',
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
                     ),
                   ),
-                ),
 
-                const SizedBox(height: 25),
+                  const SizedBox(height: 12),
 
-                // LOGIN BUTTON
-                SizedBox(
-                  height: 55,
-                  child: ElevatedButton(
-                    onPressed: login,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: humPink,
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(15),
-                      ),
-                      elevation: 3,
-                    ),
-                    child: const Text(
-                      'LOGIN',
-                      style: TextStyle(
-                        fontSize: 17,
+                  TextButton(
+                    onPressed: loading
+                        ? null
+                        : () {
+                            setState(() {
+                              registering = !registering;
+                              confirmController.clear();
+                            });
+                          },
+                    child: Text(
+                      registering
+                          ? 'Already have an account? Login'
+                          : 'Create New Account',
+                      style: const TextStyle(
+                        color: humPink,
                         fontWeight: FontWeight.bold,
-                        letterSpacing: 1,
                       ),
                     ),
                   ),
-                ),
 
-                const SizedBox(height: 20),
+                  TextButton(
+                    onPressed: loading
+                        ? null
+                        : () => setState(() {
+                              showEmail = false;
+                              registering = false;
+                            }),
+                    child: const Text(
+                      'Back to login options',
+                      style: TextStyle(color: Colors.black54),
+                    ),
+                  ),
+                ],
+
+                if (loading) ...[
+                  const SizedBox(height: 20),
+                  const Center(
+                    child: CircularProgressIndicator(
+                      color: humPink,
+                    ),
+                  ),
+                ],
+
+                const SizedBox(height: 30),
 
                 const Text(
                   'Welcome to the HUM LIVE Family ❤️',
@@ -259,8 +527,6 @@ class _LoginPageState extends State<LoginPage> {
                     fontSize: 13,
                   ),
                 ),
-
-                const SizedBox(height: 25),
               ],
             ),
           ),
@@ -268,30 +534,4 @@ class _LoginPageState extends State<LoginPage> {
       ),
     );
   }
-
-  Widget buildField({
-    required TextEditingController controller,
-    required String label,
-    required IconData icon,
-    TextInputType keyboardType = TextInputType.text,
-  }) {
-    return TextField(
-      controller: controller,
-      keyboardType: keyboardType,
-      decoration: InputDecoration(
-        labelText: label,
-        prefixIcon: Icon(
-          icon,
-          color: humPink,
-        ),
-        filled: true,
-        fillColor: Colors.white,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(15),
-          borderSide: BorderSide.none,
-        ),
-      ),
-    );
-  }
 }
-
