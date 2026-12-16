@@ -1,5 +1,4 @@
 
-
 import 'package:flutter/material.dart';
 import '../main.dart';
 
@@ -75,8 +74,9 @@ class _LeaderboardPageState extends State<LeaderboardPage> {
           'HUM LIVE Rankings',
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
-        backgroundColor: Colors.black,
-        foregroundColor: Colors.white,
+        backgroundColor: Colors.white,
+        foregroundColor: Colors.black,
+        elevation: 0,
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
@@ -85,10 +85,12 @@ class _LeaderboardPageState extends State<LeaderboardPage> {
           children: [
             Container(
               width: double.infinity,
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.all(22),
               decoration: BoxDecoration(
                 gradient: const LinearGradient(
                   colors: [Colors.black, humPink, humGold],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
                 ),
                 borderRadius: BorderRadius.circular(18),
               ),
@@ -108,6 +110,7 @@ class _LeaderboardPageState extends State<LeaderboardPage> {
                       fontWeight: FontWeight.bold,
                     ),
                   ),
+                  SizedBox(height: 5),
                   Text(
                     'Compete • Shine • Earn Rewards',
                     style: TextStyle(color: Colors.white70),
@@ -125,19 +128,22 @@ class _LeaderboardPageState extends State<LeaderboardPage> {
                 fontWeight: FontWeight.bold,
               ),
             ),
+
             const SizedBox(height: 10),
 
             Wrap(
               spacing: 8,
               children: ['Daily', 'Weekly', 'Monthly'].map((period) {
+                final selected = selectedPeriod == period;
+
                 return ChoiceChip(
                   label: Text(period),
-                  selected: selectedPeriod == period,
+                  selected: selected,
                   selectedColor: humPink,
+                  backgroundColor: Colors.white,
                   labelStyle: TextStyle(
-                    color: selectedPeriod == period
-                        ? Colors.white
-                        : Colors.black,
+                    color: selected ? Colors.white : Colors.black,
+                    fontWeight: FontWeight.w600,
                   ),
                   onSelected: (_) {
                     setState(() {
@@ -157,15 +163,22 @@ class _LeaderboardPageState extends State<LeaderboardPage> {
                 fontWeight: FontWeight.bold,
               ),
             ),
+
             const SizedBox(height: 10),
 
             DropdownButtonFormField<String>(
               value: selectedCategory,
+              isExpanded: true,
               decoration: InputDecoration(
                 filled: true,
                 fillColor: Colors.white,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide.none,
                 ),
               ),
               items: [
@@ -174,7 +187,7 @@ class _LeaderboardPageState extends State<LeaderboardPage> {
                 'Top Gifters',
                 'Top Earners',
               ].map((category) {
-                return DropdownMenuItem(
+                return DropdownMenuItem<String>(
                   value: category,
                   child: Text(category),
                 );
@@ -197,6 +210,7 @@ class _LeaderboardPageState extends State<LeaderboardPage> {
                 fontWeight: FontWeight.bold,
               ),
             ),
+
             const SizedBox(height: 15),
 
             Row(
@@ -238,6 +252,7 @@ class _LeaderboardPageState extends State<LeaderboardPage> {
                 fontWeight: FontWeight.bold,
               ),
             ),
+
             const SizedBox(height: 10),
 
             ...users.asMap().entries.map((entry) {
@@ -245,12 +260,20 @@ class _LeaderboardPageState extends State<LeaderboardPage> {
               final user = entry.value;
 
               return Card(
+                color: Colors.white,
+                elevation: 1,
                 margin: const EdgeInsets.only(bottom: 9),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(13),
+                ),
                 child: ListTile(
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 5,
+                  ),
                   leading: CircleAvatar(
-                    backgroundColor: index < 3
-                        ? humGold
-                        : humPink,
+                    backgroundColor:
+                        index < 3 ? humGold : humPink,
                     child: Text(
                       '${index + 1}',
                       style: const TextStyle(
@@ -263,10 +286,15 @@ class _LeaderboardPageState extends State<LeaderboardPage> {
                     user['name'].toString(),
                     style: const TextStyle(
                       fontWeight: FontWeight.bold,
+                      color: Colors.black,
                     ),
                   ),
                   subtitle: Text(
                     '${user['id']} • Level ${user['level']}',
+                    style: const TextStyle(
+                      color: Colors.black54,
+                      fontSize: 12,
+                    ),
                   ),
                   trailing: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -277,9 +305,11 @@ class _LeaderboardPageState extends State<LeaderboardPage> {
                         color: humGold,
                         size: 18,
                       ),
+                      const SizedBox(height: 3),
                       Text(
                         _formatCoins(user['coins'] as int),
                         style: const TextStyle(
+                          color: Colors.black,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -297,15 +327,37 @@ class _LeaderboardPageState extends State<LeaderboardPage> {
               decoration: BoxDecoration(
                 color: Colors.orange.shade50,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.orange.shade200),
+                border: Border.all(
+                  color: Colors.orange.shade200,
+                ),
               ),
-              child: const Text(
-                'Note: Rankings and coin values shown here are demo '
-                'data. Real rankings, rewards and earnings will be '
-                'calculated securely from verified server records.',
-                style: TextStyle(fontSize: 12),
+              child: const Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.info_outline,
+                    color: Colors.orange,
+                    size: 20,
+                  ),
+                  SizedBox(width: 9),
+                  Expanded(
+                    child: Text(
+                      'Demo Rankings: Names, levels and coin '
+                      'values are sample data only. Daily, Weekly '
+                      'and Monthly selections are visual filters '
+                      'for now. Real rankings and rewards will '
+                      'require verified server records.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Colors.black87,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
+
+            const SizedBox(height: 15),
           ],
         ),
       ),
@@ -329,17 +381,22 @@ class _LeaderboardPageState extends State<LeaderboardPage> {
             size: 30,
           ),
         ),
+
         const SizedBox(height: 7),
+
         Text(
           user['name'].toString(),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(
+            color: Colors.black,
             fontWeight: FontWeight.bold,
             fontSize: 12,
           ),
         ),
+
         const SizedBox(height: 5),
+
         Container(
           height: height,
           margin: const EdgeInsets.symmetric(horizontal: 5),
@@ -368,6 +425,7 @@ class _LeaderboardPageState extends State<LeaderboardPage> {
     if (coins >= 1000) {
       return '${(coins / 1000).toStringAsFixed(1)}K';
     }
+
     return coins.toString();
   }
 }
