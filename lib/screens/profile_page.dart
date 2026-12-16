@@ -1,4 +1,7 @@
+
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import '../main.dart';
 
 class ProfilePage extends StatelessWidget {
@@ -17,21 +20,90 @@ class ProfilePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final user = FirebaseAuth.instance.currentUser;
+
+    if (user == null) {
+      return _buildProfile({});
+    }
+
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .snapshots(),
+      builder: (context, snapshot) {
+        final data = snapshot.data?.data() ?? {};
+        return _buildProfile(data);
+      },
+    );
+  }
+
+  Widget _buildProfile(Map<String, dynamic> data) {
+    final user = FirebaseAuth.instance.currentUser;
+
+    final displayName =
+        (data['name'] ?? name).toString();
+
+    final displayRole =
+        (data['role'] ?? role).toString();
+
+    final displayCountry =
+        (data['country'] ?? country).toString();
+
+    final displayCallingCode =
+        (data['callingCode'] ?? callingCode).toString();
+
+    final photoUrl =
+        (data['photoUrl'] ?? '').toString();
+
+    final userId = user?.uid ?? 'Not Available';
+
+    final followers = data['followersCount'] ?? 0;
+    final following = data['followingCount'] ?? 0;
+    final friends = data['friendsCount'] ?? 0;
+
+    final vipLevel = data['vipLevel'] ?? 0;
+
     return Scaffold(
       backgroundColor: humLightPink,
+      appBar: AppBar(
+        title: const Text(
+          'My Profile',
+          style: TextStyle(
+            color: Colors.black,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        centerTitle: true,
+        backgroundColor: humLightPink,
+        elevation: 0,
+        iconTheme: const IconThemeData(color: humPink),
+      ),
       body: ListView(
         padding: const EdgeInsets.all(18),
         children: [
-          const SizedBox(height: 20),
+          const SizedBox(height: 12),
 
-          const Center(
-            child: CircleAvatar(
-              radius: 55,
-              backgroundColor: humPink,
-              child: Icon(
-                Icons.person,
-                size: 65,
-                color: Colors.white,
+          Center(
+            child: Container(
+              padding: const EdgeInsets.all(4),
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                color: humPink,
+              ),
+              child: CircleAvatar(
+                radius: 55,
+                backgroundColor: Colors.white,
+                backgroundImage: photoUrl.isNotEmpty
+                    ? NetworkImage(photoUrl)
+                    : null,
+                child: photoUrl.isEmpty
+                    ? const Icon(
+                        Icons.person,
+                        size: 65,
+                        color: humPink,
+                      )
+                    : null,
               ),
             ),
           ),
@@ -40,47 +112,115 @@ class ProfilePage extends StatelessWidget {
 
           Center(
             child: Text(
-              name,
+              displayName.isEmpty ? 'HUM LIVE User' : displayName,
               style: const TextStyle(
-                fontSize: 25,
+                fontSize: 24,
                 fontWeight: FontWeight.bold,
+                color: Colors.black,
               ),
             ),
           ),
 
+          const SizedBox(height: 5),
+
           Center(
-            child: Text(
-              role,
-              style: const TextStyle(color: humPink),
+            child: Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 6,
+              ),
+              decoration: BoxDecoration(
+                color: humPink.withOpacity(0.12),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Text(
+                displayRole,
+                style: const TextStyle(
+                  color: humPink,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
             ),
           ),
 
           const SizedBox(height: 25),
 
-          Row(
-            children: const [
-              Expanded(child: _StatItem(title: 'Followers', value: '0')),
-              Expanded(child: _StatItem(title: 'Following', value: '0')),
-              Expanded(child: _StatItem(title: 'Friends', value: '0')),
-            ],
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 18),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _StatItem(
+                    title: 'Followers',
+                    value: '$followers',
+                  ),
+                ),
+                Expanded(
+                  child: _StatItem(
+                    title: 'Following',
+                    value: '$following',
+                  ),
+                ),
+                Expanded(
+                  child: _StatItem(
+                    title: 'Friends',
+                    value: '$friends',
+                  ),
+                ),
+              ],
+            ),
           ),
 
-          const SizedBox(height: 20),
+          const SizedBox(height: 22),
+
+          const Padding(
+            padding: EdgeInsets.only(bottom: 10),
+            child: Text(
+              'Account Information',
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
 
           _profileTile(
             Icons.badge,
             'User ID',
-            'HUM-DEMO-001',
+            userId,
           ),
 
           _profileTile(
             Icons.flag,
             'Country',
-            '$country ($callingCode)',
+            '$displayCountry ($displayCallingCode)',
           ),
 
           _profileTile(
-            Icons.star,
+            Icons.email_outlined,
+            'Email Address',
+            user?.email ?? 'Not Available',
+          ),
+
+          const SizedBox(height: 15),
+
+          const Padding(
+            padding: EdgeInsets.only(bottom: 10),
+            child: Text(
+              'My HUM LIVE Features',
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+
+          _profileTile(
+            Icons.verified,
             'Premium Tick',
             'Coming Soon',
           ),
@@ -88,7 +228,7 @@ class ProfilePage extends StatelessWidget {
           _profileTile(
             Icons.workspace_premium,
             'VIP Badge',
-            'Coming Soon',
+            'VIP Level: $vipLevel',
           ),
 
           _profileTile(
@@ -100,7 +240,7 @@ class ProfilePage extends StatelessWidget {
           _profileTile(
             Icons.video_camera_front,
             'Streamer Status',
-            'User Streaming Capability',
+            'Live Streaming Capability',
           ),
 
           _profileTile(
@@ -118,8 +258,23 @@ class ProfilePage extends StatelessWidget {
           _profileTile(
             Icons.info_outline,
             'About Me',
-            'HUM LIVE Member',
+            (data['aboutMe'] ?? 'HUM LIVE Member').toString(),
           ),
+
+          const SizedBox(height: 20),
+
+          const Center(
+            child: Text(
+              'HUM LIVE',
+              style: TextStyle(
+                color: humPink,
+                fontWeight: FontWeight.bold,
+                fontSize: 16,
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 15),
         ],
       ),
     );
@@ -131,12 +286,31 @@ class ProfilePage extends StatelessWidget {
     String subtitle,
   ) {
     return Card(
+      color: Colors.white,
+      elevation: 1,
       margin: const EdgeInsets.only(bottom: 10),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+      ),
       child: ListTile(
-        leading: Icon(icon, color: humPink),
-        title: Text(title),
-        subtitle: Text(subtitle),
-        trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+        leading: Icon(
+          icon,
+          color: humPink,
+          size: 25,
+        ),
+        title: Text(
+          title,
+          style: const TextStyle(
+            fontWeight: FontWeight.w600,
+            color: Colors.black,
+          ),
+        ),
+        subtitle: Text(
+          subtitle,
+          style: const TextStyle(
+            color: Colors.black54,
+          ),
+        ),
       ),
     );
   }
@@ -163,7 +337,13 @@ class _StatItem extends StatelessWidget {
             color: humPink,
           ),
         ),
-        Text(title),
+        const SizedBox(height: 5),
+        Text(
+          title,
+          style: const TextStyle(
+            color: Colors.black87,
+          ),
+        ),
       ],
     );
   }
