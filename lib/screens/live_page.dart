@@ -1,6 +1,7 @@
 
-
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import '../main.dart';
 
 class LivePage extends StatefulWidget {
@@ -11,41 +12,176 @@ class LivePage extends StatefulWidget {
 }
 
 class _LivePageState extends State<LivePage> {
-  final TextEditingController titleController =
-      TextEditingController();
+  final TextEditingController titleController = TextEditingController();
 
-  bool isLive = false;
-  bool isMicOn = true;
-  bool isCameraOn = true;
-  int viewers = 0;
-  int likes = 0;
+  final FirebaseAuth _auth = FirebaseAuth.instance;
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
-  final List<Map<String, String>> liveRooms = [
-    {'name': 'Music Live', 'host': 'Ali', 'viewers': '125'},
-    {'name': 'Friends Chat', 'host': 'Sara', 'viewers': '89'},
-    {'name': 'Gaming Room', 'host': 'Ahmed', 'viewers': '210'},
-    {'name': 'Entertainment', 'host': 'Ayesha', 'viewers': '65'},
-  ];
+  bool isStarting = false;
+  bool isEnding = false;
+  String? activeRoomId;
 
-  void startLive() {
-    if (titleController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter live title')),
-      );
+  @override
+  void initState() {
+    super.initState();
+    _findMyActiveRoom();
+  }
+
+  Future<void> _findMyActiveRoom() async {
+    final user = _auth.currentUser;
+    if (user == null) return;
+
+    try {
+      final result = await _firestore
+          .collection('live_rooms')
+          .where('hostUid', isEqualTo: user.uid)
+          .where('status', isEqualTo: 'live')
+          .limit(1)
+          .get();
+
+      if (!mounted) return;
+
+      if (result.docs.isNotEmpty) {
+        setState(() {
+          activeRoomId = result.docs.first.id;
+          titleController.text =
+              result.docs.first.data()['title']?.toString() ?? '';
+        });
+      }
+    } catch (e) {
+      debugPrint('Active room error: $e');
+    }
+  }
+
+  Future<void> startLive() async {
+    final user = _auth.currentUser;
+
+    if (user == null) {
+      _showMessage('Please sign in first.');
       return;
     }
 
-    setState(() {
-      isLive = true;
-      viewers = 1;
-    });
+    final title = titleController.text.trim();
+
+    if (title.isEmpty) {
+      _showMessage('Please enter your live title.');
+      return;
+    }
+
+    if (isStarting) return;
+
+    setState(() => isStarting = true);
+
+    try {
+      // Prevent the same host from creating multiple active rooms.
+      final existing = await _firestore
+          .collection('live_rooms')
+          .where('hostUid', isEqualTo: user.uid)
+          .where('status', isEqualTo: 'live')
+          .limit(1)
+          .get();
+
+      if (existing.docs.isNotEmpty) {
+        if (!mounted) return;
+
+        setState(() {
+          activeRoomId = existing.docs.first.id;
+          titleController.text =
+              existing.docs.first.data()['title']?.toString() ?? title;
+        });
+
+        _showMessage('You already have an active live room.');
+        return;
+      }
+
+      final userDoc = await _firestore
+          .collection('users')
+          .doc(user.uid)
+          .get();
+
+      final userData = userDoc.data() ?? {};
+
+      final hostName =
+          (userData['name'] ?? user.displayName ?? user.email ?? 'HUM LIVE User')
+              .toString();
+
+      final country = (userData['country'] ?? 'Not set').toString();
+
+      final roomRef = _firestore.collection('live_rooms').doc();
+
+      final seats = <String, dynamic>{};
+
+      for (int i = 1; i <= 6; i++) {
+        seats['seat$i'] = {
+          'uid': null,
+          'name': null,
+        };
+      }
+
+      await roomRef.set({
+        'roomId': roomRef.id,
+        'title': title,
+        'hostUid': user.uid,
+        'hostName': hostName,
+        'country': country,
+        'status': 'live',
+        'createdAt': FieldValue.serverTimestamp(),
+        'seats': seats,
+      });
+
+      if (!mounted) return;
+
+      setState(() {
+        activeRoomId = roomRef.id;
+      });
+
+      _showMessage('Your live room has started.');
+    } catch (e) {
+      _showMessage('Could not start live. Please try again.');
+      debugPrint('Start live error: $e');
+    } finally {
+      if (mounted) {
+        setState(() => isStarting = false);
+      }
+    }
   }
 
-  void stopLive() {
-    setState(() {
-      isLive = false;
-      viewers = 0;
-    });
+  Future<void> stopLive() async {
+    final roomId = activeRoomId;
+    if (roomId == null || isEnding) return;
+
+    setState(() => isEnding = true);
+
+    try {
+      await _firestore.collection('live_rooms').doc(roomId).update({
+        'status': 'ended',
+        'endedAt': FieldValue.serverTimestamp(),
+      });
+
+      if (!mounted) return;
+
+      setState(() {
+        activeRoomId = null;
+      });
+
+      titleController.clear();
+      _showMessage('Your live room has ended.');
+    } catch (e) {
+      _showMessage('Could not end live. Please try again.');
+      debugPrint('End live error: $e');
+    } finally {
+      if (mounted) {
+        setState(() => isEnding = false);
+      }
+    }
+  }
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
   }
 
   @override
@@ -56,21 +192,13 @@ class _LivePageState extends State<LivePage> {
 
   @override
   Widget build(BuildContext context) {
+    final bool isLive = activeRoomId != null;
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('HUM LIVE'),
-        actions: [
-          IconButton(
-            onPressed: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Live notifications coming soon'),
-                ),
-              );
-            },
-            icon: const Icon(Icons.notifications),
-          ),
-        ],
+        backgroundColor: humLightPink,
+        foregroundColor: Colors.black,
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
@@ -102,10 +230,16 @@ class _LivePageState extends State<LivePage> {
                 const SizedBox(height: 15),
                 TextField(
                   controller: titleController,
-                  decoration: const InputDecoration(
+                  enabled: !isLive && !isStarting,
+                  style: const TextStyle(color: Colors.black),
+                  decoration: InputDecoration(
                     hintText: 'Enter your live title',
                     filled: true,
                     fillColor: Colors.white,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide.none,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 15),
@@ -115,17 +249,30 @@ class _LivePageState extends State<LivePage> {
                     style: ElevatedButton.styleFrom(
                       backgroundColor: Colors.white,
                       foregroundColor: humPink,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
                     ),
-                    onPressed: isLive ? stopLive : startLive,
-                    child: Text(
-                      isLive ? 'End Demo Live' : 'Start Demo Live',
-                    ),
+                    onPressed: isStarting || isEnding
+                        ? null
+                        : (isLive ? stopLive : startLive),
+                    child: isStarting || isEnding
+                        ? const SizedBox(
+                            height: 20,
+                            width: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                            ),
+                          )
+                        : Text(
+                            isLive ? 'End Live Room' : 'Start Live',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
                   ),
                 ),
               ],
             ),
           ),
-
           const SizedBox(height: 18),
 
           if (isLive)
@@ -147,7 +294,7 @@ class _LivePageState extends State<LivePage> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 25),
+                  const SizedBox(height: 20),
                   const Icon(
                     Icons.videocam,
                     color: Colors.white,
@@ -161,68 +308,22 @@ class _LivePageState extends State<LivePage> {
                       fontSize: 20,
                       fontWeight: FontWeight.bold,
                     ),
+                    textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 12),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const Icon(Icons.visibility, color: Colors.white),
-                      const SizedBox(width: 5),
-                      Text(
-                        '$viewers viewers',
-                        style: const TextStyle(color: Colors.white),
-                      ),
-                      const SizedBox(width: 20),
-                      const Icon(Icons.favorite, color: Colors.pink),
-                      const SizedBox(width: 5),
-                      Text(
-                        '$likes likes',
-                        style: const TextStyle(color: Colors.white),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 20),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: [
-                      IconButton(
-                        onPressed: () {
-                          setState(() => isMicOn = !isMicOn);
-                        },
-                        icon: Icon(
-                          isMicOn ? Icons.mic : Icons.mic_off,
-                          color: Colors.white,
-                        ),
-                      ),
-                      IconButton(
-                        onPressed: () {
-                          setState(() => isCameraOn = !isCameraOn);
-                        },
-                        icon: Icon(
-                          isCameraOn
-                              ? Icons.videocam
-                              : Icons.videocam_off,
-                          color: Colors.white,
-                        ),
-                      ),
-                      IconButton(
-                        onPressed: () {
-                          setState(() => likes++);
-                        },
-                        icon: const Icon(
-                          Icons.favorite,
-                          color: Colors.pink,
-                        ),
-                      ),
-                    ],
-                  ),
                   const Text(
-                    'Demo preview only - camera and microphone are not connected.',
+                    'Your room is visible in the live room list.',
+                    style: TextStyle(color: Colors.white70),
                     textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Camera and microphone streaming require a streaming service.',
                     style: TextStyle(
                       color: Colors.white70,
                       fontSize: 11,
                     ),
+                    textAlign: TextAlign.center,
                   ),
                 ],
               ),
@@ -238,26 +339,13 @@ class _LivePageState extends State<LivePage> {
             ),
           ),
           const SizedBox(height: 10),
-
-          Card(
+          const Card(
             child: ListTile(
-              leading: const Icon(
-                Icons.groups,
-                color: humPink,
-                size: 32,
+              leading: Icon(Icons.groups, color: humPink, size: 32),
+              title: Text('Up to 6 Guests'),
+              subtitle: Text(
+                'Guest seats are stored with the live room in Firebase.',
               ),
-              title: const Text('Up to 6 Guests'),
-              subtitle: const Text(
-                'Invite guests to join your live room',
-              ),
-              trailing: const Icon(Icons.arrow_forward_ios),
-              onTap: () {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Multi Guest service coming soon'),
-                  ),
-                );
-              },
             ),
           ),
 
@@ -275,7 +363,7 @@ class _LivePageState extends State<LivePage> {
               leading: Icon(Icons.workspace_premium, color: humGold),
               title: Text('Host Premium Room'),
               subtitle: Text(
-                'Entry requires a gift selected by the host',
+                'Gift-based entry will be connected to the gift system.',
               ),
             ),
           ),
@@ -289,36 +377,87 @@ class _LivePageState extends State<LivePage> {
               fontWeight: FontWeight.bold,
             ),
           ),
-
           const SizedBox(height: 10),
 
-          ...liveRooms.map(
-            (room) => Card(
-              child: ListTile(
-                leading: const CircleAvatar(
-                  backgroundColor: humPink,
-                  child: Icon(Icons.person, color: Colors.white),
-                ),
-                title: Text(room['name']!),
-                subtitle: Text('Host: ${room['host']}'),
-                trailing: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(Icons.visibility, size: 18),
-                    Text(room['viewers']!),
-                  ],
-                ),
-                onTap: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        '${room['name']} is a demo room',
+          StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+            stream: FirebaseFirestore.instance
+                .collection('live_rooms')
+                .where('status', isEqualTo: 'live')
+                .snapshots(),
+            builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return const Card(
+                  child: ListTile(
+                    leading: Icon(Icons.error_outline),
+                    title: Text('Could not load live rooms'),
+                    subtitle: Text('Please check your connection.'),
+                  ),
+                );
+              }
+
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(20),
+                    child: CircularProgressIndicator(),
+                  ),
+                );
+              }
+
+              final rooms = snapshot.data?.docs ?? [];
+
+              if (rooms.isEmpty) {
+                return const Card(
+                  child: ListTile(
+                    leading: Icon(Icons.live_tv, color: humPink),
+                    title: Text('No live rooms right now'),
+                    subtitle: Text('Be the first to start a live room.'),
+                  ),
+                );
+              }
+
+              return Column(
+                children: rooms.map((roomDoc) {
+                  final room = roomDoc.data();
+                  final title =
+                      (room['title'] ?? 'Untitled Live').toString();
+                  final host =
+                      (room['hostName'] ?? 'HUM LIVE User').toString();
+                  final hostUid = room['hostUid']?.toString() ?? '';
+
+                  return Card(
+                    child: ListTile(
+                      leading: const CircleAvatar(
+                        backgroundColor: humPink,
+                        child: Icon(
+                          Icons.person,
+                          color: Colors.white,
+                        ),
                       ),
+                      title: Text(title),
+                      subtitle: Text('Host: $host'),
+                      trailing: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.circle, color: Colors.red, size: 10),
+                          SizedBox(width: 5),
+                          Text('LIVE'),
+                        ],
+                      ),
+                      onTap: () {
+                        if (hostUid == _auth.currentUser?.uid) {
+                          _showMessage('This is your own live room.');
+                        } else {
+                          _showMessage(
+                            'Live room is listed. Room viewing will be connected next.',
+                          );
+                        }
+                      },
                     ),
                   );
-                },
-              ),
-            ),
+                }).toList(),
+              );
+            },
           ),
         ],
       ),
