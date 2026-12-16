@@ -1,29 +1,58 @@
 
-
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import '../main.dart';
 
-class SettingsPage extends StatefulWidget {
+class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
 
   @override
-  State<SettingsPage> createState() => _SettingsPageState();
-}
-
-class _SettingsPageState extends State<SettingsPage> {
-  bool notifications = true;
-  bool privateAccount = false;
-  bool darkMode = false;
-  bool lowInternet = false;
-
-  String language = 'اردو';
-  String country = 'Pakistan';
-
-  @override
   Widget build(BuildContext context) {
+    final user = FirebaseAuth.instance.currentUser;
+
+    if (user == null) {
+      return _buildSettings(context, {});
+    }
+
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .snapshots(),
+      builder: (context, snapshot) {
+        final data = snapshot.data?.data() ?? {};
+        return _buildSettings(context, data);
+      },
+    );
+  }
+
+  Widget _buildSettings(
+    BuildContext context,
+    Map<String, dynamic> data,
+  ) {
+    final notifications = data['notificationsEnabled'] ?? true;
+    final privateAccount = data['isPrivate'] ?? false;
+    final darkMode = data['darkModeEnabled'] ?? false;
+    final lowInternet = data['lowInternetMode'] ?? false;
+
+    final language = data['language'] ?? 'اردو';
+    final country = data['country'] ?? 'Pakistan';
+
     return Scaffold(
+      backgroundColor: humLightPink,
       appBar: AppBar(
-        title: const Text('Settings'),
+        title: const Text(
+          'Settings',
+          style: TextStyle(
+            color: Colors.black,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        centerTitle: true,
+        backgroundColor: humLightPink,
+        elevation: 0,
+        iconTheme: const IconThemeData(color: humPink),
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
@@ -33,69 +62,88 @@ class _SettingsPageState extends State<SettingsPage> {
             style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.bold,
+              color: Colors.black,
             ),
           ),
+
           const SizedBox(height: 12),
 
-          SwitchListTile(
-            title: const Text('Notifications'),
-            subtitle: const Text('اطلاعات وصول کریں'),
+          _switchTile(
+            icon: Icons.notifications_active_outlined,
+            title: 'Notifications',
+            subtitle: 'اطلاعات وصول کریں',
             value: notifications,
-            activeColor: humPink,
-            onChanged: (value) {
-              setState(() => notifications = value);
-            },
+            field: 'notificationsEnabled',
+            context: context,
           ),
 
-          SwitchListTile(
-            title: const Text('Private Account'),
-            subtitle: const Text('اپنا اکاؤنٹ نجی رکھیں'),
+          _switchTile(
+            icon: Icons.lock_outline,
+            title: 'Private Account',
+            subtitle: 'اپنا اکاؤنٹ نجی رکھیں',
             value: privateAccount,
-            activeColor: humPink,
-            onChanged: (value) {
-              setState(() => privateAccount = value);
-            },
+            field: 'isPrivate',
+            context: context,
           ),
 
-          SwitchListTile(
-            title: const Text('Dark Mode'),
-            subtitle: const Text('ڈارک تھیم'),
+          _switchTile(
+            icon: Icons.dark_mode_outlined,
+            title: 'Dark Mode',
+            subtitle: 'ڈارک تھیم',
             value: darkMode,
-            activeColor: humPink,
-            onChanged: (value) {
-              setState(() => darkMode = value);
-            },
+            field: 'darkModeEnabled',
+            context: context,
           ),
 
-          SwitchListTile(
-            title: const Text('Low Internet Mode'),
-            subtitle: const Text('کم انٹرنیٹ استعمال کریں'),
+          _switchTile(
+            icon: Icons.data_saver_on,
+            title: 'Low Internet Mode',
+            subtitle: 'کم انٹرنیٹ استعمال کریں',
             value: lowInternet,
-            activeColor: humPink,
-            onChanged: (value) {
-              setState(() => lowInternet = value);
-            },
+            field: 'lowInternetMode',
+            context: context,
           ),
 
-          const Divider(),
+          const Divider(height: 30),
+
+          const Text(
+            'Language & Region',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              color: Colors.black,
+            ),
+          ),
+
+          const SizedBox(height: 10),
 
           ListTile(
-            leading: const Icon(Icons.language, color: humPink),
+            leading: const Icon(
+              Icons.language,
+              color: humPink,
+            ),
             title: const Text('Language'),
-            subtitle: Text(language),
-            trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+            subtitle: Text(language.toString()),
+            trailing: const Icon(
+              Icons.arrow_forward_ios,
+              size: 16,
+            ),
             onTap: () async {
               final result = await showDialog<String>(
                 context: context,
-                builder: (context) => SimpleDialog(
+                builder: (dialogContext) => SimpleDialog(
                   title: const Text('Select Language'),
                   children: [
                     SimpleDialogOption(
-                      onPressed: () => Navigator.pop(context, 'اردو'),
+                      onPressed: () {
+                        Navigator.pop(dialogContext, 'اردو');
+                      },
                       child: const Text('اردو'),
                     ),
                     SimpleDialogOption(
-                      onPressed: () => Navigator.pop(context, 'English'),
+                      onPressed: () {
+                        Navigator.pop(dialogContext, 'English');
+                      },
                       child: const Text('English'),
                     ),
                   ],
@@ -103,36 +151,50 @@ class _SettingsPageState extends State<SettingsPage> {
               );
 
               if (result != null) {
-                setState(() => language = result);
+                await _saveField(
+                  context,
+                  'language',
+                  result,
+                );
               }
             },
           ),
 
           ListTile(
-            leading: const Icon(Icons.public, color: humPink),
+            leading: const Icon(
+              Icons.public,
+              color: humPink,
+            ),
             title: const Text('Country'),
-            subtitle: Text(country),
-            trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+            subtitle: Text(country.toString()),
+            trailing: const Icon(
+              Icons.arrow_forward_ios,
+              size: 16,
+            ),
             onTap: () async {
+              const countries = [
+                'Pakistan',
+                'India',
+                'UAE',
+                'Saudi Arabia',
+                'United Kingdom',
+                'United States',
+                'Bangladesh',
+                'Afghanistan',
+                'Turkey',
+                'Canada',
+              ];
+
               final result = await showDialog<String>(
                 context: context,
-                builder: (context) => SimpleDialog(
+                builder: (dialogContext) => SimpleDialog(
                   title: const Text('Select Country'),
                   children: [
-                    for (final item in [
-                      'Pakistan',
-                      'India',
-                      'UAE',
-                      'Saudi Arabia',
-                      'United Kingdom',
-                      'United States',
-                      'Bangladesh',
-                      'Afghanistan',
-                      'Turkey',
-                      'Canada',
-                    ])
+                    for (final item in countries)
                       SimpleDialogOption(
-                        onPressed: () => Navigator.pop(context, item),
+                        onPressed: () {
+                          Navigator.pop(dialogContext, item);
+                        },
                         child: Text(item),
                       ),
                   ],
@@ -140,57 +202,87 @@ class _SettingsPageState extends State<SettingsPage> {
               );
 
               if (result != null) {
-                setState(() => country = result);
+                await _saveField(
+                  context,
+                  'country',
+                  result,
+                );
               }
             },
           ),
 
-          const Divider(),
+          const Divider(height: 30),
 
-          ListTile(
-            leading: const Icon(Icons.lock_outline, color: humPink),
-            title: const Text('Privacy & Security'),
-            subtitle: const Text('اکاؤنٹ کی حفاظت اور پرائیویسی'),
+          const Text(
+            'Privacy & Support',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              color: Colors.black,
+            ),
+          ),
+
+          const SizedBox(height: 10),
+
+          _actionTile(
+            icon: Icons.security,
+            title: 'Privacy & Security',
+            subtitle: 'اکاؤنٹ کی حفاظت اور پرائیویسی',
             onTap: () {
-              _showMessage(context, 'Security settings coming soon');
+              _showMessage(
+                context,
+                'Security settings are not connected yet.',
+              );
             },
           ),
 
-          ListTile(
-            leading: const Icon(Icons.block, color: humPink),
-            title: const Text('Blocked Users'),
-            subtitle: const Text('بلاک کیے گئے صارفین'),
+          _actionTile(
+            icon: Icons.block,
+            title: 'Blocked Users',
+            subtitle: 'بلاک کیے گئے صارفین',
             onTap: () {
-              _showMessage(context, 'Blocked users list coming soon');
+              _showMessage(
+                context,
+                'Blocked users feature is coming soon.',
+              );
             },
           ),
 
-          ListTile(
-            leading: const Icon(Icons.help_outline, color: humPink),
-            title: const Text('Help & Support'),
-            subtitle: const Text('مدد اور رابطہ'),
+          _actionTile(
+            icon: Icons.help_outline,
+            title: 'Help & Support',
+            subtitle: 'مدد اور رابطہ',
             onTap: () {
-              _showMessage(context, 'HUM LIVE Support coming soon');
+              _showMessage(
+                context,
+                'HUM LIVE Support is coming soon.',
+              );
             },
           ),
 
-          ListTile(
-            leading: const Icon(Icons.info_outline, color: humPink),
-            title: const Text('About HUM LIVE'),
-            subtitle: const Text('App version 1.0.0'),
+          _actionTile(
+            icon: Icons.info_outline,
+            title: 'About HUM LIVE',
+            subtitle: 'App version 1.0.0',
             onTap: () {
-              _showMessage(context, 'Welcome to HUM LIVE');
+              showAboutDialog(
+                context: context,
+                applicationName: 'HUM LIVE',
+                applicationVersion: '1.0.0',
+                applicationLegalese:
+                    'Your Live Streaming Community',
+              );
             },
           ),
 
-          const SizedBox(height: 20),
+          const SizedBox(height: 25),
 
           const Center(
             child: Text(
               'HUM LIVE',
               style: TextStyle(
                 color: humPink,
-                fontSize: 20,
+                fontSize: 21,
                 fontWeight: FontWeight.bold,
               ),
             ),
@@ -202,12 +294,108 @@ class _SettingsPageState extends State<SettingsPage> {
               style: TextStyle(color: Colors.grey),
             ),
           ),
+
+          const SizedBox(height: 20),
         ],
       ),
     );
   }
 
-  void _showMessage(BuildContext context, String message) {
+  Widget _switchTile({
+    required BuildContext context,
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required bool value,
+    required String field,
+  }) {
+    return SwitchListTile(
+      secondary: Icon(icon, color: humPink),
+      title: Text(
+        title,
+        style: const TextStyle(
+          fontWeight: FontWeight.w600,
+          color: Colors.black,
+        ),
+      ),
+      subtitle: Text(subtitle),
+      value: value,
+      activeColor: humPink,
+      onChanged: (newValue) {
+        _saveField(context, field, newValue);
+      },
+    );
+  }
+
+  Widget _actionTile({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
+    return Card(
+      color: Colors.white,
+      elevation: 1,
+      margin: const EdgeInsets.only(bottom: 9),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: ListTile(
+        leading: Icon(icon, color: humPink),
+        title: Text(
+          title,
+          style: const TextStyle(
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        subtitle: Text(subtitle),
+        trailing: const Icon(
+          Icons.arrow_forward_ios,
+          size: 15,
+        ),
+        onTap: onTap,
+      ),
+    );
+  }
+
+  Future<void> _saveField(
+    BuildContext context,
+    String field,
+    dynamic value,
+  ) async {
+    final user = FirebaseAuth.instance.currentUser;
+
+    if (user == null) {
+      _showMessage(context, 'Please login first.');
+      return;
+    }
+
+    try {
+      await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .set({
+        field: value,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
+      if (context.mounted) {
+        _showMessage(context, 'Setting saved successfully.');
+      }
+    } catch (e) {
+      if (context.mounted) {
+        _showMessage(
+          context,
+          'Could not save setting. Please try again.',
+        );
+      }
+    }
+  }
+
+  void _showMessage(
+    BuildContext context,
+    String message,
+  ) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message)),
     );
