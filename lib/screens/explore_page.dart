@@ -1,5 +1,4 @@
 
-
 import 'package:flutter/material.dart';
 import '../main.dart';
 
@@ -24,6 +23,7 @@ class _ExplorePageState extends State<ExplorePage> {
       'followers': '12.5K',
       'level': '25',
       'online': true,
+      'isHot': true,
     },
     {
       'name': 'Sara Malik',
@@ -32,6 +32,7 @@ class _ExplorePageState extends State<ExplorePage> {
       'followers': '8.2K',
       'level': '18',
       'online': true,
+      'isHot': false,
     },
     {
       'name': 'Ahmed Raza',
@@ -40,6 +41,7 @@ class _ExplorePageState extends State<ExplorePage> {
       'followers': '15K',
       'level': '30',
       'online': false,
+      'isHot': false,
     },
     {
       'name': 'Ayesha Noor',
@@ -48,6 +50,7 @@ class _ExplorePageState extends State<ExplorePage> {
       'followers': '20K',
       'level': '35',
       'online': true,
+      'isHot': true,
     },
     {
       'name': 'Hamza Ali',
@@ -56,6 +59,7 @@ class _ExplorePageState extends State<ExplorePage> {
       'followers': '5.4K',
       'level': '12',
       'online': true,
+      'isHot': false,
     },
     {
       'name': 'Zara Khan',
@@ -64,12 +68,15 @@ class _ExplorePageState extends State<ExplorePage> {
       'followers': '9.7K',
       'level': '22',
       'online': false,
+      'isHot': false,
     },
   ];
 
+  // Approved category order: Do not change.
   final List<String> categories = [
     'All',
     'Popular',
+    'HOT 🔥',
     'Music',
     'Gaming',
     'Online',
@@ -86,7 +93,10 @@ class _ExplorePageState extends State<ExplorePage> {
       final matchesCategory =
           selectedCategory == 'All' ||
           user['category'] == selectedCategory ||
-          (selectedCategory == 'Online' && user['online'] == true);
+          (selectedCategory == 'HOT 🔥' &&
+              user['isHot'] == true) ||
+          (selectedCategory == 'Online' &&
+              user['online'] == true);
 
       return matchesSearch && matchesCategory;
     }).toList();
@@ -229,11 +239,28 @@ class _ExplorePageState extends State<ExplorePage> {
                       ),
                   ],
                 ),
-                title: Text(
-                  user['name'],
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                  ),
+                title: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        user['name'],
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    if (user['isHot'] == true) ...[
+                      const SizedBox(width: 6),
+                      const Text(
+                        '🔥 HOT',
+                        style: TextStyle(
+                          color: Colors.deepOrange,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
                 subtitle: Text(
                   '${user['country']} • ${user['followers']} followers • Level ${user['level']}',
