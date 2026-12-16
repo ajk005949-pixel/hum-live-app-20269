@@ -41,15 +41,12 @@ class _LoginPageState extends State<LoginPage> {
 
   void message(String text) {
     if (!mounted) return;
-
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(text)),
     );
   }
 
-  // Create a Firestore profile for new accounts.
-  // Existing account roles are not overwritten.
-  Future<void> saveUserProfile(User user) async {
+  Future<Map<String, dynamic>> saveUserProfile(User user) async {
     final userRef = firestore.collection('users').doc(user.uid);
     final userDoc = await userRef.get();
 
@@ -58,7 +55,7 @@ class _LoginPageState extends State<LoginPage> {
         'User';
 
     if (!userDoc.exists) {
-      await userRef.set({
+      final newProfile = <String, dynamic>{
         'uid': user.uid,
         'name': name,
         'email': user.email ?? '',
@@ -73,43 +70,55 @@ class _LoginPageState extends State<LoginPage> {
         'aboutMe': '',
         'createdAt': FieldValue.serverTimestamp(),
         'updatedAt': FieldValue.serverTimestamp(),
-      });
-    } else {
-      await userRef.update({
-        'email': user.email ?? '',
-        'updatedAt': FieldValue.serverTimestamp(),
-        if (user.displayName != null)
-          'name': user.displayName,
-        if (user.photoURL != null)
-          'photoUrl': user.photoURL,
-      });
+      };
+
+      await userRef.set(newProfile);
+      return newProfile;
     }
+
+    final existingData = userDoc.data() ?? <String, dynamic>{};
+
+    await userRef.update({
+      'email': user.email ?? '',
+      'updatedAt': FieldValue.serverTimestamp(),
+      if (user.displayName != null) 'name': user.displayName,
+      if (user.photoURL != null) 'photoUrl': user.photoURL,
+    });
+
+    return existingData;
   }
 
   Future<void> completeAuthentication(User user) async {
     try {
-      await saveUserProfile(user);
+      final profile = await saveUserProfile(user);
 
       if (!mounted) return;
 
-      final name = user.displayName ??
-          user.email?.split('@').first ??
-          'User';
+      final name = (profile['name'] ??
+              user.displayName ??
+              user.email?.split('@').first ??
+              'User')
+          .toString();
+
+      final role = (profile['role'] ?? 'User').toString();
+      final country = (profile['country'] ?? 'Not set').toString();
+      final callingCode =
+          (profile['callingCode'] ?? '').toString();
 
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(
           builder: (_) => HomePage(
             name: name,
-            role: 'User',
-            country: 'Not set',
-            callingCode: '',
+            role: role,
+            country: country,
+            callingCode: callingCode,
           ),
         ),
       );
     } catch (e) {
       message(
-        'Account login succeeded, but profile could not be saved. Please try again.',
+        'Login succeeded, but your profile could not be loaded. Please check your connection and try again.',
       );
     }
   }
@@ -133,8 +142,7 @@ class _LoginPageState extends State<LoginPage> {
       return;
     }
 
-    if (registering &&
-        password != confirmController.text) {
+    if (registering && password != confirmController.text) {
       message('Passwords do not match');
       return;
     }
@@ -186,9 +194,7 @@ class _LoginPageState extends State<LoginPage> {
     } catch (e) {
       message('Something went wrong. Please try again.');
     } finally {
-      if (mounted) {
-        setState(() => loading = false);
-      }
+      if (mounted) setState(() => loading = false);
     }
   }
 
@@ -222,9 +228,7 @@ class _LoginPageState extends State<LoginPage> {
     } catch (e) {
       message('Google Sign-In failed. Check Firebase configuration.');
     } finally {
-      if (mounted) {
-        setState(() => loading = false);
-      }
+      if (mounted) setState(() => loading = false);
     }
   }
 
@@ -264,9 +268,7 @@ class _LoginPageState extends State<LoginPage> {
             ? IconButton(
                 onPressed: toggle,
                 icon: Icon(
-                  hidden
-                      ? Icons.visibility_off
-                      : Icons.visibility,
+                  hidden ? Icons.visibility_off : Icons.visibility,
                   color: humPink,
                 ),
               )
@@ -301,9 +303,7 @@ class _LoginPageState extends State<LoginPage> {
         onPressed: loading ? null : googleAuthentication,
         style: OutlinedButton.styleFrom(
           backgroundColor: Colors.white,
-          side: BorderSide(
-            color: humPink.withOpacity(0.25),
-          ),
+          side: BorderSide(color: humPink.withOpacity(0.25)),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(15),
           ),
@@ -311,11 +311,7 @@ class _LoginPageState extends State<LoginPage> {
         child: const Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(
-              Icons.g_mobiledata,
-              color: humPink,
-              size: 34,
-            ),
+            Icon(Icons.g_mobiledata, color: humPink, size: 34),
             SizedBox(width: 10),
             Text(
               'Login with Google',
@@ -345,9 +341,7 @@ class _LoginPageState extends State<LoginPage> {
               },
         style: OutlinedButton.styleFrom(
           backgroundColor: Colors.white,
-          side: BorderSide(
-            color: humPink.withOpacity(0.25),
-          ),
+          side: BorderSide(color: humPink.withOpacity(0.25)),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(15),
           ),
@@ -381,22 +375,17 @@ class _LoginPageState extends State<LoginPage> {
           icon: Icons.email_outlined,
           keyboard: TextInputType.emailAddress,
         ),
-
         const SizedBox(height: 16),
-
         inputField(
           controller: passwordController,
           label: 'Password',
           icon: Icons.lock_outline,
           password: true,
           hidden: hidePassword,
-          toggle: () {
-            setState(() {
-              hidePassword = !hidePassword;
-            });
-          },
+          toggle: () => setState(() {
+            hidePassword = !hidePassword;
+          }),
         ),
-
         if (registering) ...[
           const SizedBox(height: 16),
           inputField(
@@ -405,14 +394,11 @@ class _LoginPageState extends State<LoginPage> {
             icon: Icons.lock_reset,
             password: true,
             hidden: hideConfirm,
-            toggle: () {
-              setState(() {
-                hideConfirm = !hideConfirm;
-              });
-            },
+            toggle: () => setState(() {
+              hideConfirm = !hideConfirm;
+            }),
           ),
         ],
-
         if (!registering)
           Align(
             alignment: Alignment.centerRight,
@@ -424,9 +410,7 @@ class _LoginPageState extends State<LoginPage> {
               ),
             ),
           ),
-
         const SizedBox(height: 18),
-
         SizedBox(
           height: 55,
           child: ElevatedButton(
@@ -447,9 +431,7 @@ class _LoginPageState extends State<LoginPage> {
             ),
           ),
         ),
-
         const SizedBox(height: 12),
-
         TextButton(
           onPressed: loading
               ? null
@@ -471,7 +453,6 @@ class _LoginPageState extends State<LoginPage> {
             ),
           ),
         ),
-
         TextButton(
           onPressed: loading
               ? null
@@ -503,7 +484,6 @@ class _LoginPageState extends State<LoginPage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const SizedBox(height: 20),
-
                 Center(
                   child: Container(
                     height: 105,
@@ -526,9 +506,7 @@ class _LoginPageState extends State<LoginPage> {
                     ),
                   ),
                 ),
-
                 const SizedBox(height: 20),
-
                 const Text(
                   'HUM LIVE',
                   textAlign: TextAlign.center,
@@ -539,25 +517,16 @@ class _LoginPageState extends State<LoginPage> {
                     letterSpacing: 2,
                   ),
                 ),
-
                 const SizedBox(height: 8),
-
                 const Text(
                   'Connect • Share • Go Live',
                   textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 15,
-                    color: Colors.black54,
-                  ),
+                  style: TextStyle(fontSize: 15, color: Colors.black54),
                 ),
-
                 const SizedBox(height: 38),
-
                 Text(
                   showEmail
-                      ? (registering
-                          ? 'Create Account'
-                          : 'Welcome Back!')
+                      ? (registering ? 'Create Account' : 'Welcome Back!')
                       : 'Welcome to HUM LIVE',
                   textAlign: TextAlign.center,
                   style: const TextStyle(
@@ -566,9 +535,7 @@ class _LoginPageState extends State<LoginPage> {
                     color: Colors.black87,
                   ),
                 ),
-
                 const SizedBox(height: 10),
-
                 Text(
                   showEmail
                       ? (registering
@@ -581,46 +548,30 @@ class _LoginPageState extends State<LoginPage> {
                     fontSize: 14,
                   ),
                 ),
-
                 const SizedBox(height: 30),
-
                 if (!showEmail) ...[
                   googleButton(),
                   const SizedBox(height: 18),
                   emailButton(),
-                ] else ...[
+                ] else
                   emailForm(),
-                ],
-
                 if (loading) ...[
                   const SizedBox(height: 20),
                   const Center(
-                    child: CircularProgressIndicator(
-                      color: humPink,
-                    ),
+                    child: CircularProgressIndicator(color: humPink),
                   ),
                 ],
-
                 const SizedBox(height: 30),
-
                 const Text(
                   'Privacy Policy  •  Terms of Use',
                   textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: Colors.black54,
-                    fontSize: 13,
-                  ),
+                  style: TextStyle(color: Colors.black54, fontSize: 13),
                 ),
-
                 const SizedBox(height: 12),
-
                 const Text(
                   'Welcome to the HUM LIVE Family ❤️',
                   textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: Colors.black54,
-                    fontSize: 13,
-                  ),
+                  style: TextStyle(color: Colors.black54, fontSize: 13),
                 ),
               ],
             ),
