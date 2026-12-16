@@ -1,7 +1,9 @@
 
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+
 import 'home_page.dart';
 
 const Color humPink = Color(0xFFD94391);
@@ -16,6 +18,7 @@ class LoginPage extends StatefulWidget {
 
 class _LoginPageState extends State<LoginPage> {
   final FirebaseAuth auth = FirebaseAuth.instance;
+  final FirebaseFirestore firestore = FirebaseFirestore.instance;
   final GoogleSignIn googleSignIn = GoogleSignIn();
 
   final emailController = TextEditingController();
@@ -38,29 +41,77 @@ class _LoginPageState extends State<LoginPage> {
 
   void message(String text) {
     if (!mounted) return;
+
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(text)),
     );
   }
 
-  void openHome(User user) {
-    if (!mounted) return;
+  // Create a Firestore profile for new accounts.
+  // Existing account roles are not overwritten.
+  Future<void> saveUserProfile(User user) async {
+    final userRef = firestore.collection('users').doc(user.uid);
+    final userDoc = await userRef.get();
 
     final name = user.displayName ??
         user.email?.split('@').first ??
         'User';
 
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(
-        builder: (_) => HomePage(
-          name: name,
-          role: 'User',
-          country: 'Not set',
-          callingCode: '',
+    if (!userDoc.exists) {
+      await userRef.set({
+        'uid': user.uid,
+        'name': name,
+        'email': user.email ?? '',
+        'role': 'User',
+        'country': 'Not set',
+        'callingCode': '',
+        'photoUrl': user.photoURL ?? '',
+        'followersCount': 0,
+        'followingCount': 0,
+        'friendsCount': 0,
+        'vipLevel': 0,
+        'aboutMe': '',
+        'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    } else {
+      await userRef.update({
+        'email': user.email ?? '',
+        'updatedAt': FieldValue.serverTimestamp(),
+        if (user.displayName != null)
+          'name': user.displayName,
+        if (user.photoURL != null)
+          'photoUrl': user.photoURL,
+      });
+    }
+  }
+
+  Future<void> completeAuthentication(User user) async {
+    try {
+      await saveUserProfile(user);
+
+      if (!mounted) return;
+
+      final name = user.displayName ??
+          user.email?.split('@').first ??
+          'User';
+
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (_) => HomePage(
+            name: name,
+            role: 'User',
+            country: 'Not set',
+            callingCode: '',
+          ),
         ),
-      ),
-    );
+      );
+    } catch (e) {
+      message(
+        'Account login succeeded, but profile could not be saved. Please try again.',
+      );
+    }
   }
 
   Future<void> emailAuthentication() async {
@@ -106,19 +157,19 @@ class _LoginPageState extends State<LoginPage> {
       }
 
       if (result.user != null) {
-        openHome(result.user!);
+        await completeAuthentication(result.user!);
       }
     } on FirebaseAuthException catch (e) {
       switch (e.code) {
         case 'user-not-found':
-          message('Account not found. Please register.');
+          message('Account not found. Please create an account.');
           break;
         case 'wrong-password':
         case 'invalid-credential':
           message('Incorrect email or password');
           break;
         case 'email-already-in-use':
-          message('Email already registered');
+          message('Email already registered. Please login.');
           break;
         case 'weak-password':
           message('Please choose a stronger password');
@@ -126,17 +177,24 @@ class _LoginPageState extends State<LoginPage> {
         case 'invalid-email':
           message('Invalid email address');
           break;
+        case 'network-request-failed':
+          message('Please check your internet connection');
+          break;
         default:
           message(e.message ?? 'Login failed');
       }
     } catch (e) {
       message('Something went wrong. Please try again.');
     } finally {
-      if (mounted) setState(() => loading = false);
+      if (mounted) {
+        setState(() => loading = false);
+      }
     }
   }
 
   Future<void> googleAuthentication() async {
+    if (loading) return;
+
     setState(() => loading = true);
 
     try {
@@ -157,14 +215,16 @@ class _LoginPageState extends State<LoginPage> {
           await auth.signInWithCredential(credential);
 
       if (result.user != null) {
-        openHome(result.user!);
+        await completeAuthentication(result.user!);
       }
     } on FirebaseAuthException catch (e) {
       message(e.message ?? 'Google login failed');
     } catch (e) {
-      message('Google Sign-In failed. Check configuration.');
+      message('Google Sign-In failed. Check Firebase configuration.');
     } finally {
-      if (mounted) setState(() => loading = false);
+      if (mounted) {
+        setState(() => loading = false);
+      }
     }
   }
 
@@ -251,10 +311,14 @@ class _LoginPageState extends State<LoginPage> {
         child: const Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.g_mobiledata, color: humPink, size: 34),
+            Icon(
+              Icons.g_mobiledata,
+              color: humPink,
+              size: 34,
+            ),
             SizedBox(width: 10),
             Text(
-              'Continue with Google',
+              'Login with Google',
               style: TextStyle(
                 color: Colors.black87,
                 fontSize: 16,
@@ -273,7 +337,12 @@ class _LoginPageState extends State<LoginPage> {
       child: OutlinedButton(
         onPressed: loading
             ? null
-            : () => setState(() => showEmail = true),
+            : () {
+                setState(() {
+                  showEmail = true;
+                  registering = false;
+                });
+              },
         style: OutlinedButton.styleFrom(
           backgroundColor: Colors.white,
           side: BorderSide(
@@ -289,7 +358,7 @@ class _LoginPageState extends State<LoginPage> {
             Icon(Icons.email_outlined, color: humPink),
             SizedBox(width: 12),
             Text(
-              'Continue with Email',
+              'Login with Email',
               style: TextStyle(
                 color: Colors.black87,
                 fontSize: 16,
@@ -299,6 +368,126 @@ class _LoginPageState extends State<LoginPage> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget emailForm() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        inputField(
+          controller: emailController,
+          label: 'Email Address',
+          icon: Icons.email_outlined,
+          keyboard: TextInputType.emailAddress,
+        ),
+
+        const SizedBox(height: 16),
+
+        inputField(
+          controller: passwordController,
+          label: 'Password',
+          icon: Icons.lock_outline,
+          password: true,
+          hidden: hidePassword,
+          toggle: () {
+            setState(() {
+              hidePassword = !hidePassword;
+            });
+          },
+        ),
+
+        if (registering) ...[
+          const SizedBox(height: 16),
+          inputField(
+            controller: confirmController,
+            label: 'Confirm Password',
+            icon: Icons.lock_reset,
+            password: true,
+            hidden: hideConfirm,
+            toggle: () {
+              setState(() {
+                hideConfirm = !hideConfirm;
+              });
+            },
+          ),
+        ],
+
+        if (!registering)
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: loading ? null : resetPassword,
+              child: const Text(
+                'Forgot Password?',
+                style: TextStyle(color: humPink),
+              ),
+            ),
+          ),
+
+        const SizedBox(height: 18),
+
+        SizedBox(
+          height: 55,
+          child: ElevatedButton(
+            onPressed: loading ? null : emailAuthentication,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: humPink,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(15),
+              ),
+            ),
+            child: Text(
+              registering ? 'CREATE ACCOUNT' : 'LOGIN',
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        ),
+
+        const SizedBox(height: 12),
+
+        TextButton(
+          onPressed: loading
+              ? null
+              : () {
+                  setState(() {
+                    registering = !registering;
+                    confirmController.clear();
+                    passwordController.clear();
+                  });
+                },
+          child: Text(
+            registering
+                ? 'Already have an account? Login'
+                : 'Create New Account / Registration',
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: humPink,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
+
+        TextButton(
+          onPressed: loading
+              ? null
+              : () {
+                  setState(() {
+                    showEmail = false;
+                    registering = false;
+                    confirmController.clear();
+                  });
+                },
+          child: const Text(
+            'Back to login options',
+            style: TextStyle(color: Colors.black54),
+          ),
+        ),
+      ],
     );
   }
 
@@ -382,8 +571,10 @@ class _LoginPageState extends State<LoginPage> {
 
                 Text(
                   showEmail
-                      ? 'Enter your email and password'
-                      : 'Choose how you want to continue',
+                      ? (registering
+                          ? 'Register with your email address'
+                          : 'Login with your email address')
+                      : 'Sign in or create your account to continue',
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     color: Colors.black54,
@@ -398,114 +589,7 @@ class _LoginPageState extends State<LoginPage> {
                   const SizedBox(height: 18),
                   emailButton(),
                 ] else ...[
-                  inputField(
-                    controller: emailController,
-                    label: 'Email Address',
-                    icon: Icons.email_outlined,
-                    keyboard: TextInputType.emailAddress,
-                  ),
-
-                  const SizedBox(height: 16),
-
-                  inputField(
-                    controller: passwordController,
-                    label: 'Password',
-                    icon: Icons.lock_outline,
-                    password: true,
-                    hidden: hidePassword,
-                    toggle: () {
-                      setState(() {
-                        hidePassword = !hidePassword;
-                      });
-                    },
-                  ),
-
-                  if (registering) ...[
-                    const SizedBox(height: 16),
-                    inputField(
-                      controller: confirmController,
-                      label: 'Confirm Password',
-                      icon: Icons.lock_reset,
-                      password: true,
-                      hidden: hideConfirm,
-                      toggle: () {
-                        setState(() {
-                          hideConfirm = !hideConfirm;
-                        });
-                      },
-                    ),
-                  ],
-
-                  if (!registering)
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton(
-                        onPressed: resetPassword,
-                        child: const Text(
-                          'Forgot Password?',
-                          style: TextStyle(color: humPink),
-                        ),
-                      ),
-                    ),
-
-                  const SizedBox(height: 18),
-
-                  SizedBox(
-                    height: 55,
-                    child: ElevatedButton(
-                      onPressed:
-                          loading ? null : emailAuthentication,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: humPink,
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(15),
-                        ),
-                      ),
-                      child: Text(
-                        registering ? 'CREATE ACCOUNT' : 'LOGIN',
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ),
-
-                  const SizedBox(height: 12),
-
-                  TextButton(
-                    onPressed: loading
-                        ? null
-                        : () {
-                            setState(() {
-                              registering = !registering;
-                              confirmController.clear();
-                            });
-                          },
-                    child: Text(
-                      registering
-                          ? 'Already have an account? Login'
-                          : 'Create New Account',
-                      style: const TextStyle(
-                        color: humPink,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-
-                  TextButton(
-                    onPressed: loading
-                        ? null
-                        : () => setState(() {
-                              showEmail = false;
-                              registering = false;
-                            }),
-                    child: const Text(
-                      'Back to login options',
-                      style: TextStyle(color: Colors.black54),
-                    ),
-                  ),
+                  emailForm(),
                 ],
 
                 if (loading) ...[
@@ -518,6 +602,17 @@ class _LoginPageState extends State<LoginPage> {
                 ],
 
                 const SizedBox(height: 30),
+
+                const Text(
+                  'Privacy Policy  •  Terms of Use',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: Colors.black54,
+                    fontSize: 13,
+                  ),
+                ),
+
+                const SizedBox(height: 12),
 
                 const Text(
                   'Welcome to the HUM LIVE Family ❤️',
