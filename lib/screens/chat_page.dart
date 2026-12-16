@@ -1,5 +1,7 @@
 
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import '../main.dart';
 
 class ChatPage extends StatefulWidget {
@@ -10,113 +12,231 @@ class ChatPage extends StatefulWidget {
 }
 
 class _ChatPageState extends State<ChatPage> {
+  final FirebaseAuth _auth = FirebaseAuth.instance;
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+
   final TextEditingController messageController =
       TextEditingController();
 
-  final List<Map<String, dynamic>> chats = [
-    {
-      'name': 'Ali',
-      'message': 'Hello! How are you?',
-      'time': '10:30 AM',
-      'unread': 2,
-      'online': true,
-    },
-    {
-      'name': 'Sara',
-      'message': 'Thanks for the gift!',
-      'time': '09:45 AM',
-      'unread': 1,
-      'online': true,
-    },
-    {
-      'name': 'Ahmed',
-      'message': 'See you in live room',
-      'time': 'Yesterday',
-      'unread': 0,
-      'online': false,
-    },
-    {
-      'name': 'Ayesha',
-      'message': 'Nice to meet you',
-      'time': 'Yesterday',
-      'unread': 0,
-      'online': true,
-    },
-  ];
+  final TextEditingController searchController =
+      TextEditingController();
 
-  final List<Map<String, String>> messages = [
-    {
-      'text': 'Welcome to HUM LIVE Chat!',
-      'sender': 'other',
-    },
-    {
-      'text': 'Hello! How are you?',
-      'sender': 'me',
-    },
-  ];
+  String? selectedChatId;
+  String selectedUserName = '';
+  String? selectedUserId;
 
-  String selectedUser = '';
+  bool isSending = false;
+  bool isOpeningChat = false;
 
-  void openChat(String name) {
-    setState(() {
-      selectedUser = name;
-      messages.clear();
-      messages.add({
-        'text': 'Welcome to your chat with $name!',
-        'sender': 'other',
+  String get currentUid => _auth.currentUser!.uid;
+
+  String get currentUserName {
+    final user = _auth.currentUser;
+    return user?.displayName ?? user?.email ?? 'HUM LIVE User';
+  }
+
+  String _chatId(String firstUid, String secondUid) {
+    final ids = [firstUid, secondUid]..sort();
+    return '${ids[0]}_${ids[1]}';
+  }
+
+  Future<void> openChat(
+    String otherUid,
+    String otherName,
+  ) async {
+    if (otherUid == currentUid || isOpeningChat) return;
+
+    setState(() => isOpeningChat = true);
+
+    try {
+      final id = _chatId(currentUid, otherUid);
+      final chatRef = _firestore.collection('chats').doc(id);
+
+      final myProfile = await _firestore
+          .collection('users')
+          .doc(currentUid)
+          .get();
+
+      final otherProfile = await _firestore
+          .collection('users')
+          .doc(otherUid)
+          .get();
+
+      final myName = (myProfile.data()?['name'] ??
+              _auth.currentUser?.displayName ??
+              _auth.currentUser?.email ??
+              'HUM LIVE User')
+          .toString();
+
+      final realOtherName =
+          (otherProfile.data()?['name'] ?? otherName).toString();
+
+      await chatRef.set({
+        'participants': [currentUid, otherUid],
+        'participantNames': {
+          currentUid: myName,
+          otherUid: realOtherName,
+        },
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
+      if (!mounted) return;
+
+      setState(() {
+        selectedChatId = id;
+        selectedUserId = otherUid;
+        selectedUserName = realOtherName;
       });
+    } catch (e) {
+      _showMessage('Could not open chat. Please try again.');
+      debugPrint('Open chat error: $e');
+    } finally {
+      if (mounted) {
+        setState(() => isOpeningChat = false);
+      }
+    }
+  }
+
+  Future<void> sendMessage() async {
+    final text = messageController.text.trim();
+    final chatId = selectedChatId;
+    final receiverId = selectedUserId;
+
+    if (text.isEmpty || chatId == null || receiverId == null) {
+      return;
+    }
+
+    if (isSending) return;
+
+    setState(() => isSending = true);
+
+    messageController.clear();
+
+    try {
+      final chatRef = _firestore.collection('chats').doc(chatId);
+      final messageRef = chatRef.collection('messages').doc();
+
+      final batch = _firestore.batch();
+
+      batch.set(messageRef, {
+        'messageId': messageRef.id,
+        'senderId': currentUid,
+        'receiverId': receiverId,
+        'text': text,
+        'createdAt': FieldValue.serverTimestamp(),
+        'type': 'text',
+      });
+
+      batch.set(
+        chatRef,
+        {
+          'participants': [currentUid, receiverId],
+          'lastMessage': text,
+          'lastSenderId': currentUid,
+          'updatedAt': FieldValue.serverTimestamp(),
+        },
+        SetOptions(merge: true),
+      );
+
+      await batch.commit();
+    } catch (e) {
+      messageController.text = text;
+      _showMessage('Message could not be sent. Please try again.');
+      debugPrint('Send message error: $e');
+    } finally {
+      if (mounted) {
+        setState(() => isSending = false);
+      }
+    }
+  }
+
+  void closeChat() {
+    FocusScope.of(context).unfocus();
+
+    setState(() {
+      selectedChatId = null;
+      selectedUserId = null;
+      selectedUserName = '';
+      messageController.clear();
     });
   }
 
-  void sendMessage() {
-    final text = messageController.text.trim();
+  void _showMessage(String message) {
+    if (!mounted) return;
 
-    if (text.isEmpty) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
 
-    setState(() {
-      messages.add({
-        'text': text,
-        'sender': 'me',
-      });
-      messageController.clear();
-    });
+  String _formatTime(dynamic timestamp) {
+    if (timestamp is! Timestamp) return '';
+
+    final date = timestamp.toDate();
+    final now = DateTime.now();
+
+    if (date.year == now.year &&
+        date.month == now.month &&
+        date.day == now.day) {
+      final hour = date.hour % 12 == 0 ? 12 : date.hour % 12;
+      final minute = date.minute.toString().padLeft(2, '0');
+      final period = date.hour >= 12 ? 'PM' : 'AM';
+
+      return '$hour:$minute $period';
+    }
+
+    return '${date.day}/${date.month}/${date.year}';
   }
 
   @override
   void dispose() {
     messageController.dispose();
+    searchController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          selectedUser.isEmpty ? 'HUM LIVE Chat' : selectedUser,
+    final user = _auth.currentUser;
+
+    if (user == null) {
+      return const Scaffold(
+        body: Center(
+          child: Text('Please sign in to use HUM LIVE Chat.'),
         ),
-        leading: selectedUser.isNotEmpty
+      );
+    }
+
+    return Scaffold(
+      backgroundColor: humLightPink,
+      appBar: AppBar(
+        backgroundColor: humLightPink,
+        foregroundColor: Colors.black,
+        title: Text(
+          selectedChatId == null
+              ? 'HUM LIVE Chat'
+              : selectedUserName,
+          style: const TextStyle(fontWeight: FontWeight.bold),
+        ),
+        leading: selectedChatId != null
             ? IconButton(
                 icon: const Icon(Icons.arrow_back),
-                onPressed: () {
-                  setState(() => selectedUser = '');
-                },
+                onPressed: closeChat,
               )
             : null,
         actions: [
-          IconButton(
-            onPressed: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Chat options coming soon'),
-                ),
-              );
-            },
-            icon: const Icon(Icons.more_vert),
-          ),
+          if (selectedChatId != null)
+            const Padding(
+              padding: EdgeInsets.only(right: 16),
+              child: Icon(
+                Icons.circle,
+                color: Colors.green,
+                size: 10,
+              ),
+            ),
         ],
       ),
-      body: selectedUser.isEmpty
+      body: selectedChatId == null
           ? chatList()
           : conversationPage(),
     );
@@ -128,8 +248,9 @@ class _ChatPageState extends State<ChatPage> {
         Padding(
           padding: const EdgeInsets.all(12),
           child: TextField(
+            controller: searchController,
             decoration: InputDecoration(
-              hintText: 'Search friends...',
+              hintText: 'Search recent chats...',
               prefixIcon: const Icon(Icons.search),
               filled: true,
               fillColor: Colors.white,
@@ -138,11 +259,11 @@ class _ChatPageState extends State<ChatPage> {
                 borderSide: BorderSide.none,
               ),
             ),
+            onChanged: (_) => setState(() {}),
           ),
         ),
-
         const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 16),
+          padding: EdgeInsets.symmetric(horizontal: 16, vertical: 5),
           child: Align(
             alignment: Alignment.centerLeft,
             child: Text(
@@ -154,23 +275,134 @@ class _ChatPageState extends State<ChatPage> {
             ),
           ),
         ),
-
         Expanded(
-          child: ListView.builder(
-            itemCount: chats.length,
-            itemBuilder: (context, index) {
-              final chat = chats[index];
+          child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+            stream: _firestore
+                .collection('chats')
+                .where(
+                  'participants',
+                  arrayContains: currentUid,
+                )
+                .snapshots(),
+            builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return const Center(
+                  child: Text('Could not load chats.'),
+                );
+              }
 
-              return Card(
-                margin: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 5,
-                ),
-                color: Colors.white,
-                child: ListTile(
-                  leading: Stack(
-                    children: [
-                      const CircleAvatar(
+              if (snapshot.connectionState ==
+                  ConnectionState.waiting) {
+                return const Center(
+                  child: CircularProgressIndicator(),
+                );
+              }
+
+              final docs = snapshot.data?.docs.toList() ?? [];
+
+              docs.sort((a, b) {
+                final aTime = a.data()['updatedAt'];
+                final bTime = b.data()['updatedAt'];
+
+                final aDate = aTime is Timestamp
+                    ? aTime.millisecondsSinceEpoch
+                    : 0;
+
+                final bDate = bTime is Timestamp
+                    ? bTime.millisecondsSinceEpoch
+                    : 0;
+
+                return bDate.compareTo(aDate);
+              });
+
+              final filteredDocs = docs.where((doc) {
+                final data = doc.data();
+                final participants =
+                    List<String>.from(data['participants'] ?? []);
+
+                final otherUid = participants.firstWhere(
+                  (id) => id != currentUid,
+                  orElse: () => '',
+                );
+
+                final names = Map<String, dynamic>.from(
+                  data['participantNames'] ?? {},
+                );
+
+                final name =
+                    (names[otherUid] ?? otherUid).toString();
+
+                return name.toLowerCase().contains(
+                      searchController.text.trim().toLowerCase(),
+                    );
+              }).toList();
+
+              if (filteredDocs.isEmpty) {
+                return const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.chat_bubble_outline,
+                          size: 55,
+                          color: humPink,
+                        ),
+                        SizedBox(height: 12),
+                        Text(
+                          'No conversations yet',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 17,
+                          ),
+                        ),
+                        SizedBox(height: 6),
+                        Text(
+                          'Your conversations will appear here.',
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }
+
+              return ListView.builder(
+                itemCount: filteredDocs.length,
+                itemBuilder: (context, index) {
+                  final doc = filteredDocs[index];
+                  final data = doc.data();
+
+                  final participants =
+                      List<String>.from(data['participants'] ?? []);
+
+                  final otherUid = participants.firstWhere(
+                    (id) => id != currentUid,
+                    orElse: () => '',
+                  );
+
+                  final names = Map<String, dynamic>.from(
+                    data['participantNames'] ?? {},
+                  );
+
+                  final name =
+                      (names[otherUid] ?? 'HUM LIVE User').toString();
+
+                  final lastMessage =
+                      (data['lastMessage'] ?? 'Start a conversation')
+                          .toString();
+
+                  final time = _formatTime(data['updatedAt']);
+
+                  return Card(
+                    margin: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 5,
+                    ),
+                    color: Colors.white,
+                    child: ListTile(
+                      leading: const CircleAvatar(
                         radius: 26,
                         backgroundColor: humPink,
                         child: Icon(
@@ -178,140 +410,187 @@ class _ChatPageState extends State<ChatPage> {
                           color: Colors.white,
                         ),
                       ),
-                      if (chat['online'] == true)
-                        Positioned(
-                          right: 0,
-                          bottom: 0,
-                          child: Container(
-                            width: 12,
-                            height: 12,
-                            decoration: BoxDecoration(
-                              color: Colors.green,
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: Colors.white,
-                                width: 2,
-                              ),
-                            ),
-                          ),
+                      title: Text(
+                        name,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
                         ),
-                    ],
-                  ),
-                  title: Text(
-                    chat['name'],
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  subtitle: Text(
-                    chat['message'],
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  trailing: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        chat['time'],
+                      ),
+                      subtitle: Text(
+                        lastMessage,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      trailing: Text(
+                        time,
                         style: const TextStyle(fontSize: 11),
                       ),
-                      if (chat['unread'] > 0)
-                        CircleAvatar(
-                          radius: 10,
-                          backgroundColor: humPink,
-                          child: Text(
-                            '${chat['unread']}',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 11,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                  onTap: () => openChat(chat['name']),
-                ),
+                      onTap: otherUid.isEmpty
+                          ? null
+                          : () => openChat(otherUid, name),
+                    ),
+                  );
+                },
               );
             },
           ),
         ),
+        if (isOpeningChat)
+          const Padding(
+            padding: EdgeInsets.all(8),
+            child: CircularProgressIndicator(),
+          ),
       ],
     );
   }
 
   Widget conversationPage() {
+    final chatId = selectedChatId!;
+
     return Column(
       children: [
         Expanded(
-          child: ListView.builder(
-            padding: const EdgeInsets.all(16),
-            itemCount: messages.length,
-            itemBuilder: (context, index) {
-              final message = messages[index];
-              final isMe = message['sender'] == 'me';
+          child: StreamBuilder<
+              QuerySnapshot<Map<String, dynamic>>>(
+            stream: _firestore
+                .collection('chats')
+                .doc(chatId)
+                .collection('messages')
+                .orderBy('createdAt')
+                .snapshots(),
+            builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return const Center(
+                  child: Text('Could not load messages.'),
+                );
+              }
 
-              return Align(
-                alignment: isMe
-                    ? Alignment.centerRight
-                    : Alignment.centerLeft,
-                child: Container(
-                  margin: const EdgeInsets.symmetric(vertical: 6),
-                  padding: const EdgeInsets.all(12),
-                  constraints: const BoxConstraints(maxWidth: 270),
-                  decoration: BoxDecoration(
-                    color: isMe ? humPink : Colors.white,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
+              if (snapshot.connectionState ==
+                  ConnectionState.waiting) {
+                return const Center(
+                  child: CircularProgressIndicator(),
+                );
+              }
+
+              final messages = snapshot.data?.docs ?? [];
+
+              if (messages.isEmpty) {
+                return const Center(
                   child: Text(
-                    message['text']!,
-                    style: TextStyle(
-                      color: isMe ? Colors.white : Colors.black,
-                    ),
+                    'Say hello and start your conversation!',
+                    style: TextStyle(color: Colors.black54),
                   ),
-                ),
+                );
+              }
+
+              return ListView.builder(
+                reverse: false,
+                padding: const EdgeInsets.all(16),
+                itemCount: messages.length,
+                itemBuilder: (context, index) {
+                  final message = messages[index].data();
+
+                  final isMe =
+                      message['senderId'] == currentUid;
+
+                  final text =
+                      (message['text'] ?? '').toString();
+
+                  final time =
+                      _formatTime(message['createdAt']);
+
+                  return Align(
+                    alignment: isMe
+                        ? Alignment.centerRight
+                        : Alignment.centerLeft,
+                    child: Container(
+                      margin: const EdgeInsets.symmetric(vertical: 5),
+                      padding: const EdgeInsets.all(12),
+                      constraints: BoxConstraints(
+                        maxWidth:
+                            MediaQuery.of(context).size.width * 0.75,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isMe ? humPink : Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(
+                            text,
+                            style: TextStyle(
+                              color:
+                                  isMe ? Colors.white : Colors.black,
+                              fontSize: 15,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            time,
+                            style: TextStyle(
+                              color: isMe
+                                  ? Colors.white70
+                                  : Colors.black45,
+                              fontSize: 10,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
               );
             },
           ),
         ),
-
         SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(10),
+          child: Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 8,
+              vertical: 8,
+            ),
+            color: Colors.white,
             child: Row(
               children: [
-                IconButton(
-                  onPressed: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Voice messages coming soon'),
-                      ),
-                    );
-                  },
-                  icon: const Icon(
-                    Icons.mic,
-                    color: humPink,
-                  ),
-                ),
                 Expanded(
                   child: TextField(
                     controller: messageController,
+                    minLines: 1,
+                    maxLines: 4,
+                    textCapitalization: TextCapitalization.sentences,
                     decoration: InputDecoration(
                       hintText: 'Type a message...',
                       filled: true,
-                      fillColor: Colors.white,
+                      fillColor: humLightPink,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 12,
+                      ),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(25),
+                        borderSide: BorderSide.none,
                       ),
                     ),
                     onSubmitted: (_) => sendMessage(),
                   ),
                 ),
+                const SizedBox(width: 5),
                 IconButton(
-                  onPressed: sendMessage,
-                  icon: const Icon(
-                    Icons.send,
-                    color: humPink,
-                  ),
+                  onPressed: isSending ? null : sendMessage,
+                  icon: isSending
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                          ),
+                        )
+                      : const Icon(
+                          Icons.send,
+                          color: humPink,
+                          size: 27,
+                        ),
                 ),
               ],
             ),
@@ -321,4 +600,3 @@ class _ChatPageState extends State<ChatPage> {
     );
   }
 }
-
