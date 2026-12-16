@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -38,21 +39,21 @@ class _HomePageState extends State<HomePage> {
 
   String userName = '';
   String currentRole = 'User';
-  String country = 'Pakistan';
+  String country = 'Not set';
 
   bool isLoadingProfile = true;
+
+  static const Set<String> allowedRoles = {
+    'Super Owner',
+    'Agency Owner',
+    'User',
+  };
 
   @override
   void initState() {
     super.initState();
-
     userName = widget.name;
     country = widget.country;
-
-    // Never trust a role passed from the login screen.
-    // The default role is always User until verified claims arrive.
-    currentRole = 'User';
-
     _loadUserData();
   }
 
@@ -60,39 +61,32 @@ class _HomePageState extends State<HomePage> {
     final user = _auth.currentUser;
 
     if (user == null) {
-      if (mounted) {
-        setState(() {
-          isLoadingProfile = false;
-          currentRole = 'User';
-        });
-      }
+      if (!mounted) return;
+      setState(() {
+        currentRole = 'User';
+        isLoadingProfile = false;
+      });
       return;
     }
 
     try {
-      // Read basic profile information from Firestore.
       final document = await _firestore
           .collection('users')
           .doc(user.uid)
           .get();
 
-      final data = document.data() ?? {};
+      if (!document.exists) {
+        throw Exception('User profile does not exist');
+      }
 
-      // Roles must come only from trusted Firebase custom claims.
-      // A normal Firestore "role" field is NOT trusted.
-      final tokenResult = await user.getIdTokenResult(true);
-      final claims = tokenResult.claims ?? {};
+      final data = document.data() ?? <String, dynamic>{};
 
-      final claimedRole = claims['role']?.toString() ?? '';
+      final savedRole = (data['role'] ?? 'User').toString().trim();
 
-      const allowedRoles = <String>{
-        'Super Owner',
-        'Agency Owner',
-        'User',
-      };
-
-      final verifiedRole = allowedRoles.contains(claimedRole)
-          ? claimedRole
+      // Elevated roles are valid only when Firestore Rules prevent
+      // ordinary users from changing the role field themselves.
+      final verifiedRole = allowedRoles.contains(savedRole)
+          ? savedRole
           : 'User';
 
       if (!mounted) return;
@@ -104,7 +98,6 @@ class _HomePageState extends State<HomePage> {
             .toString();
 
         country = (data['country'] ?? widget.country).toString();
-
         currentRole = verifiedRole;
         isLoadingProfile = false;
       });
@@ -114,7 +107,6 @@ class _HomePageState extends State<HomePage> {
       if (!mounted) return;
 
       setState(() {
-        // Fail safely: never grant an elevated role on an error.
         currentRole = 'User';
         isLoadingProfile = false;
       });
@@ -125,16 +117,12 @@ class _HomePageState extends State<HomePage> {
     switch (selectedIndex) {
       case 1:
         return const ExplorePage();
-
       case 2:
         return const LivePage();
-
       case 3:
         return const ChatPage();
-
       case 4:
         return const WalletPage();
-
       case 5:
         return ProfilePage(
           name: userName,
@@ -142,7 +130,6 @@ class _HomePageState extends State<HomePage> {
           country: country,
           callingCode: widget.callingCode,
         );
-
       default:
         return _buildHomeContent();
     }
@@ -227,9 +214,7 @@ class _HomePageState extends State<HomePage> {
             ],
           ),
         ),
-
         const SizedBox(height: 20),
-
         SizedBox(
           height: 52,
           child: ElevatedButton.icon(
@@ -241,9 +226,7 @@ class _HomePageState extends State<HomePage> {
             icon: const Icon(Icons.video_call),
             label: const Text(
               'Start Live Streaming',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-              ),
+              style: TextStyle(fontWeight: FontWeight.bold),
             ),
             style: ElevatedButton.styleFrom(
               backgroundColor: humPink,
@@ -254,9 +237,7 @@ class _HomePageState extends State<HomePage> {
             ),
           ),
         ),
-
         const SizedBox(height: 24),
-
         const Text(
           'Live Rooms',
           style: TextStyle(
@@ -265,9 +246,7 @@ class _HomePageState extends State<HomePage> {
             color: Colors.black,
           ),
         ),
-
         const SizedBox(height: 12),
-
         StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
           stream: _firestore
               .collection('live_rooms')
@@ -284,12 +263,9 @@ class _HomePageState extends State<HomePage> {
               );
             }
 
-            if (snapshot.connectionState ==
-                ConnectionState.waiting) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
               return const Center(
-                child: CircularProgressIndicator(
-                  color: humPink,
-                ),
+                child: CircularProgressIndicator(color: humPink),
               );
             }
 
@@ -312,9 +288,7 @@ class _HomePageState extends State<HomePage> {
                     SizedBox(height: 10),
                     Text(
                       'No one is live right now.',
-                      style: TextStyle(
-                        color: Colors.black87,
-                      ),
+                      style: TextStyle(color: Colors.black87),
                     ),
                   ],
                 ),
@@ -324,13 +298,10 @@ class _HomePageState extends State<HomePage> {
             return Column(
               children: rooms.map((room) {
                 final data = room.data();
-
                 final title =
                     (data['title'] ?? 'Live Room').toString();
-
                 final hostName =
-                    (data['hostName'] ?? 'HUM LIVE Host')
-                        .toString();
+                    (data['hostName'] ?? 'HUM LIVE Host').toString();
 
                 return Card(
                   color: Colors.white,
@@ -365,9 +336,7 @@ class _HomePageState extends State<HomePage> {
             );
           },
         ),
-
         const SizedBox(height: 20),
-
         const Center(
           child: Text(
             'HUM LIVE',
@@ -378,18 +347,13 @@ class _HomePageState extends State<HomePage> {
             ),
           ),
         ),
-
         const SizedBox(height: 5),
-
         const Center(
           child: Text(
             'Your Live Streaming Community',
-            style: TextStyle(
-              color: Colors.grey,
-            ),
+            style: TextStyle(color: Colors.grey),
           ),
         ),
-
         const SizedBox(height: 20),
       ],
     );
@@ -419,9 +383,7 @@ class _HomePageState extends State<HomePage> {
             fontWeight: FontWeight.bold,
           ),
         ),
-        iconTheme: const IconThemeData(
-          color: humPink,
-        ),
+        iconTheme: const IconThemeData(color: humPink),
         actions: [
           IconButton(
             onPressed: _openSettings,
