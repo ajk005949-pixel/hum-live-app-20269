@@ -10,6 +10,7 @@ class GiftPage extends StatefulWidget {
 }
 
 class _GiftPageState extends State<GiftPage> {
+  // Demo balance only. Real coins must come from secure Firebase backend.
   int coins = 1000;
   int selectedGift = -1;
 
@@ -32,7 +33,9 @@ class _GiftPageState extends State<GiftPage> {
 
     if (coins < price) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Not enough demo coins!')),
+        const SnackBar(
+          content: Text('Not enough demo coins!'),
+        ),
       );
       return;
     }
@@ -44,7 +47,12 @@ class _GiftPageState extends State<GiftPage> {
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('${gift['name']} gift sent! Demo balance: $coins coins'),
+        content: Text(
+          '${gift['name']} demo gift selected! '
+          'Remaining demo balance: $coins coins. '
+          'No real gift was sent.',
+        ),
+        duration: const Duration(seconds: 3),
       ),
     );
   }
@@ -52,8 +60,15 @@ class _GiftPageState extends State<GiftPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: humLightPink,
       appBar: AppBar(
-        title: const Text('HUM LIVE Gifts'),
+        title: const Text(
+          'HUM LIVE Gifts',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+        backgroundColor: Colors.white,
+        foregroundColor: Colors.black,
+        elevation: 0,
       ),
       body: Column(
         children: [
@@ -64,6 +79,8 @@ class _GiftPageState extends State<GiftPage> {
             decoration: BoxDecoration(
               gradient: const LinearGradient(
                 colors: [humPink, humGold],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
               ),
               borderRadius: BorderRadius.circular(18),
             ),
@@ -76,8 +93,11 @@ class _GiftPageState extends State<GiftPage> {
                 ),
                 const SizedBox(height: 8),
                 const Text(
-                  'Your Gift Coins',
-                  style: TextStyle(color: Colors.white, fontSize: 17),
+                  'Your Demo Gift Coins',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 17,
+                  ),
                 ),
                 const SizedBox(height: 5),
                 Text(
@@ -88,9 +108,18 @@ class _GiftPageState extends State<GiftPage> {
                     fontWeight: FontWeight.bold,
                   ),
                 ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Demo balance only',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                  ),
+                ),
               ],
             ),
           ),
+
           const Padding(
             padding: EdgeInsets.symmetric(horizontal: 16),
             child: Align(
@@ -98,13 +127,16 @@ class _GiftPageState extends State<GiftPage> {
               child: Text(
                 'Choose Your Gift',
                 style: TextStyle(
+                  color: Colors.black,
                   fontSize: 20,
                   fontWeight: FontWeight.bold,
                 ),
               ),
             ),
           ),
+
           const SizedBox(height: 12),
+
           Expanded(
             child: GridView.builder(
               padding: const EdgeInsets.all(12),
@@ -119,25 +151,34 @@ class _GiftPageState extends State<GiftPage> {
               itemBuilder: (context, index) {
                 final gift = gifts[index];
                 final isSelected = selectedGift == index;
+                final price = gift['price'] as int;
 
                 return Card(
-                  color: isSelected ? humLightPink : Colors.white,
+                  color: isSelected
+                      ? humLightPink
+                      : Colors.white,
+                  elevation: 2,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16),
                     side: BorderSide(
-                      color: isSelected ? humPink : Colors.black12,
+                      color: isSelected
+                          ? humPink
+                          : Colors.black12,
                       width: isSelected ? 2 : 1,
                     ),
                   ),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(16),
                     onTap: () {
-                      setState(() => selectedGift = index);
+                      setState(() {
+                        selectedGift = index;
+                      });
                     },
                     child: Padding(
                       padding: const EdgeInsets.all(10),
                       child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
+                        mainAxisAlignment:
+                            MainAxisAlignment.center,
                         children: [
                           Text(
                             gift['emoji'] as String,
@@ -147,18 +188,28 @@ class _GiftPageState extends State<GiftPage> {
                           Text(
                             gift['name'] as String,
                             style: const TextStyle(
+                              color: Colors.black,
                               fontWeight: FontWeight.bold,
                               fontSize: 16,
                             ),
                           ),
                           const SizedBox(height: 4),
-                          Text('${gift['price']} Coins'),
+                          Text(
+                            '$price Coins',
+                            style: const TextStyle(
+                              color: Colors.black87,
+                            ),
+                          ),
                           const SizedBox(height: 8),
                           SizedBox(
                             width: double.infinity,
                             child: ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: humPink,
+                                foregroundColor: Colors.white,
+                              ),
                               onPressed: () => sendGift(index),
-                              child: const Text('Send Gift'),
+                              child: const Text('Demo Send'),
                             ),
                           ),
                         ],
@@ -174,4 +225,3 @@ class _GiftPageState extends State<GiftPage> {
     );
   }
 }
-
