@@ -41,27 +41,18 @@ class ProfilePage extends StatelessWidget {
   Widget _buildProfile(Map<String, dynamic> data) {
     final user = FirebaseAuth.instance.currentUser;
 
-    final displayName =
-        (data['name'] ?? name).toString();
-
-    final displayRole =
-        (data['role'] ?? role).toString();
-
-    final displayCountry =
-        (data['country'] ?? country).toString();
-
+    final displayName = (data['name'] ?? name).toString();
+    final displayRole = (data['role'] ?? role).toString();
+    final displayCountry = (data['country'] ?? country).toString();
     final displayCallingCode =
         (data['callingCode'] ?? callingCode).toString();
 
-    final photoUrl =
-        (data['photoUrl'] ?? '').toString();
-
+    final photoUrl = (data['photoUrl'] ?? '').toString();
     final userId = user?.uid ?? 'Not Available';
 
     final followers = data['followersCount'] ?? 0;
     final following = data['followingCount'] ?? 0;
     final friends = data['friendsCount'] ?? 0;
-
     final vipLevel = data['vipLevel'] ?? 0;
 
     return Scaffold(
@@ -94,9 +85,8 @@ class ProfilePage extends StatelessWidget {
               child: CircleAvatar(
                 radius: 55,
                 backgroundColor: Colors.white,
-                backgroundImage: photoUrl.isNotEmpty
-                    ? NetworkImage(photoUrl)
-                    : null,
+                backgroundImage:
+                    photoUrl.isNotEmpty ? NetworkImage(photoUrl) : null,
                 child: photoUrl.isEmpty
                     ? const Icon(
                         Icons.person,
@@ -231,8 +221,9 @@ class ProfilePage extends StatelessWidget {
             'VIP Level: $vipLevel',
           ),
 
+          // Corrected icon: photo_frame is not available.
           _profileTile(
-            Icons.photo_frame,
+            Icons.photo,
             'Profile Frame',
             'Coming Soon',
           ),
