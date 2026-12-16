@@ -1,6 +1,7 @@
 
-
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import '../main.dart';
 
 class NotificationsPage extends StatefulWidget {
@@ -13,77 +14,147 @@ class NotificationsPage extends StatefulWidget {
 class _NotificationsPageState extends State<NotificationsPage> {
   String selectedFilter = 'All';
 
-  final List<Map<String, dynamic>> notifications = [
-    {
-      'title': 'New Follower',
-      'message': 'Ali Khan started following you.',
-      'time': '2 minutes ago',
-      'type': 'Followers',
-      'icon': Icons.person_add,
-      'read': false,
-    },
-    {
-      'title': 'Gift Received',
-      'message': 'You received a Rose gift.',
-      'time': '15 minutes ago',
-      'type': 'Gifts',
-      'icon': Icons.card_giftcard,
-      'read': false,
-    },
-    {
-      'title': 'Live Room',
-      'message': 'Sara Noor is live now. Join the room!',
-      'time': '30 minutes ago',
-      'type': 'Live',
-      'icon': Icons.live_tv,
-      'read': true,
-    },
-    {
-      'title': 'New Message',
-      'message': 'Ahmed Raza sent you a message.',
-      'time': '1 hour ago',
-      'type': 'Messages',
-      'icon': Icons.chat,
-      'read': true,
-    },
-    {
-      'title': 'HUM LIVE Announcement',
-      'message': 'Welcome to the HUM LIVE community!',
-      'time': 'Yesterday',
-      'type': 'System',
-      'icon': Icons.campaign,
-      'read': true,
-    },
-    {
-      'title': 'Weekly Event',
-      'message': 'A new weekly ranking event is available.',
-      'time': 'Yesterday',
-      'type': 'Events',
-      'icon': Icons.emoji_events,
-      'read': true,
-    },
+  final FirebaseAuth _auth = FirebaseAuth.instance;
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+
+  final List<String> filters = const [
+    'All',
+    'Followers',
+    'Gifts',
+    'Live',
+    'Messages',
+    'System',
+    'Events',
   ];
 
-  List<Map<String, dynamic>> get filteredNotifications {
-    if (selectedFilter == 'All') {
-      return notifications;
-    }
+  String get uid => _auth.currentUser!.uid;
 
-    return notifications.where((item) {
-      return item['type'] == selectedFilter;
-    }).toList();
+  CollectionReference<Map<String, dynamic>> get notificationCollection =>
+      _firestore
+          .collection('users')
+          .doc(uid)
+          .collection('notifications');
+
+  IconData _notificationIcon(String type) {
+    switch (type) {
+      case 'Followers':
+        return Icons.person_add;
+      case 'Gifts':
+        return Icons.card_giftcard;
+      case 'Live':
+        return Icons.live_tv;
+      case 'Messages':
+        return Icons.chat;
+      case 'Events':
+        return Icons.emoji_events;
+      case 'System':
+        return Icons.campaign;
+      default:
+        return Icons.notifications;
+    }
   }
 
-  void markAllAsRead() {
-    setState(() {
-      for (final item in notifications) {
-        item['read'] = true;
+  String _formatTime(dynamic timestamp) {
+    if (timestamp is! Timestamp) return 'Just now';
+
+    final date = timestamp.toDate();
+    final difference = DateTime.now().difference(date);
+
+    if (difference.inSeconds < 60) {
+      return 'Just now';
+    }
+
+    if (difference.inMinutes < 60) {
+      return '${difference.inMinutes} minutes ago';
+    }
+
+    if (difference.inHours < 24) {
+      return '${difference.inHours} hours ago';
+    }
+
+    if (difference.inDays == 1) {
+      return 'Yesterday';
+    }
+
+    if (difference.inDays < 7) {
+      return '${difference.inDays} days ago';
+    }
+
+    return '${date.day}/${date.month}/${date.year}';
+  }
+
+  Future<void> markAsRead(String notificationId) async {
+    try {
+      await notificationCollection.doc(notificationId).update({
+        'read': true,
+        'readAt': FieldValue.serverTimestamp(),
+      });
+    } catch (e) {
+      _showMessage('Could not update notification.');
+      debugPrint('Mark notification read error: $e');
+    }
+  }
+
+  Future<void> markAllAsRead(
+    List<QueryDocumentSnapshot<Map<String, dynamic>>> documents,
+  ) async {
+    final unread = documents.where(
+      (doc) => doc.data()['read'] != true,
+    );
+
+    if (unread.isEmpty) {
+      _showMessage('All notifications are already read.');
+      return;
+    }
+
+    try {
+      // Firestore batches support up to 500 writes.
+      // Process larger lists in separate batches.
+      final items = unread.toList();
+
+      for (int i = 0; i < items.length; i += 450) {
+        final batch = _firestore.batch();
+        final end = (i + 450 < items.length)
+            ? i + 450
+            : items.length;
+
+        for (final doc in items.sublist(i, end)) {
+          batch.update(doc.reference, {
+            'read': true,
+            'readAt': FieldValue.serverTimestamp(),
+          });
+        }
+
+        await batch.commit();
       }
-    });
+
+      _showMessage('All notifications marked as read.');
+    } catch (e) {
+      _showMessage('Could not update notifications.');
+      debugPrint('Mark all read error: $e');
+    }
+  }
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final user = _auth.currentUser;
+
+    if (user == null) {
+      return const Scaffold(
+        body: Center(
+          child: Text('Please sign in to view notifications.'),
+        ),
+      );
+    }
+
     return Scaffold(
       backgroundColor: humLightPink,
       appBar: AppBar(
@@ -94,10 +165,23 @@ class _NotificationsPageState extends State<NotificationsPage> {
         backgroundColor: humPink,
         foregroundColor: Colors.white,
         actions: [
-          IconButton(
-            tooltip: 'Mark all as read',
-            icon: const Icon(Icons.done_all),
-            onPressed: markAllAsRead,
+          StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+            stream: notificationCollection.snapshots(),
+            builder: (context, snapshot) {
+              final docs = snapshot.data?.docs ?? [];
+
+              final hasUnread = docs.any(
+                (doc) => doc.data()['read'] != true,
+              );
+
+              return IconButton(
+                tooltip: 'Mark all as read',
+                icon: const Icon(Icons.done_all),
+                onPressed: hasUnread
+                    ? () => markAllAsRead(docs)
+                    : null,
+              );
+            },
           ),
         ],
       ),
@@ -110,15 +194,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
             child: ListView(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 12),
-              children: [
-                'All',
-                'Followers',
-                'Gifts',
-                'Live',
-                'Messages',
-                'System',
-                'Events',
-              ].map((filter) {
+              children: filters.map((filter) {
                 final selected = selectedFilter == filter;
 
                 return Padding(
@@ -144,72 +220,136 @@ class _NotificationsPageState extends State<NotificationsPage> {
           const SizedBox(height: 10),
 
           Expanded(
-            child: filteredNotifications.isEmpty
-                ? const Center(
-                    child: Text('No notifications found'),
-                  )
-                : ListView.builder(
-                    padding: const EdgeInsets.all(12),
-                    itemCount: filteredNotifications.length,
-                    itemBuilder: (context, index) {
-                      final item = filteredNotifications[index];
-                      final isRead = item['read'] as bool;
+            child: StreamBuilder<
+                QuerySnapshot<Map<String, dynamic>>>(
+              stream: notificationCollection
+                  .orderBy('createdAt', descending: true)
+                  .snapshots(),
+              builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return const Center(
+                    child: Padding(
+                      padding: EdgeInsets.all(20),
+                      child: Text(
+                        'Could not load notifications. Please check Firebase.',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  );
+                }
 
-                      return Card(
-                        color: isRead
-                            ? Colors.white
-                            : const Color(0xFFFFE4F0),
-                        margin: const EdgeInsets.only(bottom: 10),
-                        child: ListTile(
-                          contentPadding: const EdgeInsets.all(10),
-                          leading: CircleAvatar(
-                            backgroundColor: humPink,
-                            child: Icon(
-                              item['icon'] as IconData,
-                              color: Colors.white,
-                            ),
-                          ),
-                          title: Text(
-                            item['title'] as String,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          subtitle: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const SizedBox(height: 5),
-                              Text(item['message'] as String),
-                              const SizedBox(height: 5),
-                              Text(
-                                item['time'] as String,
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  color: Colors.grey,
-                                ),
-                              ),
-                            ],
-                          ),
-                          trailing: isRead
-                              ? const Icon(
-                                  Icons.check_circle,
-                                  color: Colors.grey,
-                                  size: 18,
-                                )
-                              : const Icon(
-                                  Icons.circle,
-                                  color: humPink,
-                                  size: 12,
-                                ),
-                          onTap: () {
-                            setState(() {
-                              item['read'] = true;
-                            });
-                          },
+                if (snapshot.connectionState ==
+                    ConnectionState.waiting) {
+                  return const Center(
+                    child: CircularProgressIndicator(),
+                  );
+                }
+
+                final allDocuments = snapshot.data?.docs ?? [];
+
+                final filteredDocuments = allDocuments.where((doc) {
+                  if (selectedFilter == 'All') return true;
+
+                  return doc.data()['type'] == selectedFilter;
+                }).toList();
+
+                if (filteredDocuments.isEmpty) {
+                  return const Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.notifications_none,
+                          size: 55,
+                          color: humPink,
                         ),
-                      );
-                    },
-                  ),
+                        SizedBox(height: 10),
+                        Text(
+                          'No notifications found',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 17,
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }
+
+                return ListView.builder(
+                  padding: const EdgeInsets.all(12),
+                  itemCount: filteredDocuments.length,
+                  itemBuilder: (context, index) {
+                    final doc = filteredDocuments[index];
+                    final item = doc.data();
+
+                    final isRead = item['read'] == true;
+                    final type =
+                        (item['type'] ?? 'System').toString();
+
+                    final title =
+                        (item['title'] ?? 'Notification').toString();
+
+                    final message =
+                        (item['message'] ?? '').toString();
+
+                    final time = _formatTime(item['createdAt']);
+
+                    return Card(
+                      color: isRead
+                          ? Colors.white
+                          : const Color(0xFFFFE4F0),
+                      margin: const EdgeInsets.only(bottom: 10),
+                      child: ListTile(
+                        contentPadding: const EdgeInsets.all(10),
+                        leading: CircleAvatar(
+                          backgroundColor: humPink,
+                          child: Icon(
+                            _notificationIcon(type),
+                            color: Colors.white,
+                          ),
+                        ),
+                        title: Text(
+                          title,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        subtitle: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const SizedBox(height: 5),
+                            Text(message),
+                            const SizedBox(height: 5),
+                            Text(
+                              time,
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: Colors.grey,
+                              ),
+                            ),
+                          ],
+                        ),
+                        trailing: isRead
+                            ? const Icon(
+                                Icons.check_circle,
+                                color: Colors.grey,
+                                size: 18,
+                              )
+                            : const Icon(
+                                Icons.circle,
+                                color: humPink,
+                                size: 12,
+                              ),
+                        onTap: isRead
+                            ? null
+                            : () => markAsRead(doc.id),
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
           ),
         ],
       ),
