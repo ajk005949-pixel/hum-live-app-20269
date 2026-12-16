@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -37,26 +36,41 @@ class _HomePageState extends State<HomePage> {
 
   int selectedIndex = 0;
 
-  late String userName;
-  late String currentRole;
-  late String country;
+  String userName = '';
+  String currentRole = 'User';
+  String country = 'Pakistan';
+
+  bool isLoadingProfile = true;
 
   @override
   void initState() {
     super.initState();
 
     userName = widget.name;
-    currentRole = widget.role;
     country = widget.country;
+
+    // Never trust a role passed from the login screen.
+    // The default role is always User until verified claims arrive.
+    currentRole = 'User';
 
     _loadUserData();
   }
 
   Future<void> _loadUserData() async {
     final user = _auth.currentUser;
-    if (user == null) return;
+
+    if (user == null) {
+      if (mounted) {
+        setState(() {
+          isLoadingProfile = false;
+          currentRole = 'User';
+        });
+      }
+      return;
+    }
 
     try {
+      // Read basic profile information from Firestore.
       final document = await _firestore
           .collection('users')
           .doc(user.uid)
@@ -64,17 +78,22 @@ class _HomePageState extends State<HomePage> {
 
       final data = document.data() ?? {};
 
+      // Roles must come only from trusted Firebase custom claims.
+      // A normal Firestore "role" field is NOT trusted.
       final tokenResult = await user.getIdTokenResult(true);
       final claims = tokenResult.claims ?? {};
 
       final claimedRole = claims['role']?.toString() ?? '';
-      const allowedRoles = [
+
+      const allowedRoles = <String>{
         'Super Owner',
         'Agency Owner',
         'User',
-      ];
+      };
 
-      final savedRole = data['role']?.toString() ?? '';
+      final verifiedRole = allowedRoles.contains(claimedRole)
+          ? claimedRole
+          : 'User';
 
       if (!mounted) return;
 
@@ -86,16 +105,19 @@ class _HomePageState extends State<HomePage> {
 
         country = (data['country'] ?? widget.country).toString();
 
-        if (allowedRoles.contains(claimedRole)) {
-          currentRole = claimedRole;
-        } else if (allowedRoles.contains(savedRole)) {
-          currentRole = savedRole;
-        } else {
-          currentRole = 'User';
-        }
+        currentRole = verifiedRole;
+        isLoadingProfile = false;
       });
     } catch (e) {
       debugPrint('HUM LIVE profile loading error: $e');
+
+      if (!mounted) return;
+
+      setState(() {
+        // Fail safely: never grant an elevated role on an error.
+        currentRole = 'User';
+        isLoadingProfile = false;
+      });
     }
   }
 
@@ -132,12 +154,6 @@ class _HomePageState extends State<HomePage> {
       MaterialPageRoute(
         builder: (_) => const SettingsPage(),
       ),
-    );
-  }
-
-  void _showMessage(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
     );
   }
 
@@ -183,11 +199,30 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
               const SizedBox(height: 5),
-              Text(
-                'Role: $currentRole',
-                style: const TextStyle(
-                  color: Colors.black87,
-                ),
+              Row(
+                children: [
+                  const Text(
+                    'Role: ',
+                    style: TextStyle(color: Colors.black87),
+                  ),
+                  if (isLoadingProfile)
+                    const SizedBox(
+                      height: 14,
+                      width: 14,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: humPink,
+                      ),
+                    )
+                  else
+                    Text(
+                      currentRole,
+                      style: const TextStyle(
+                        color: Colors.black87,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                ],
               ),
             ],
           ),
@@ -362,7 +397,7 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) {
-    final titles = [
+    const titles = [
       'HUM LIVE',
       'Discover',
       'Go Live',
@@ -373,7 +408,6 @@ class _HomePageState extends State<HomePage> {
 
     return Scaffold(
       backgroundColor: humLightPink,
-
       appBar: AppBar(
         backgroundColor: humLightPink,
         elevation: 0,
@@ -396,9 +430,7 @@ class _HomePageState extends State<HomePage> {
           ),
         ],
       ),
-
       body: _selectedPage(),
-
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: selectedIndex,
         onTap: (index) {
