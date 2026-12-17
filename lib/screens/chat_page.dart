@@ -276,7 +276,9 @@ class _ChatPageState extends State<ChatPage> {
           ),
         ),
         Expanded(
-          child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          child: searchController.text.trim().isNotEmpty
+              ? _buildUserSearchResults()
+              : StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
             stream: _firestore
                 .collection('chats')
                 .where(
@@ -441,6 +443,90 @@ class _ChatPageState extends State<ChatPage> {
             child: CircularProgressIndicator(),
           ),
       ],
+    );
+  }
+
+  Widget _buildUserSearchResults() {
+    final query = searchController.text.trim().toLowerCase();
+
+    if (query.isEmpty) {
+      return const Center(child: Text('Search HUM LIVE users.'));
+    }
+
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: _firestore.collection('users').limit(100).snapshots(),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return const Center(
+            child: Text('Could not search users. Please try again.'),
+          );
+        }
+
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(
+            child: CircularProgressIndicator(color: humPink),
+          );
+        }
+
+        final matches = (snapshot.data?.docs ?? []).where((doc) {
+          if (doc.id == currentUid) return false;
+
+          final data = doc.data();
+          final name = (data['name'] ?? '').toString().toLowerCase();
+          final email = (data['email'] ?? '').toString().toLowerCase();
+          final country = (data['country'] ?? '').toString().toLowerCase();
+
+          return name.contains(query) ||
+              email.contains(query) ||
+              country.contains(query);
+        }).toList();
+
+        if (matches.isEmpty) {
+          return const Center(
+            child: Text('No HUM LIVE users found.'),
+          );
+        }
+
+        return ListView.builder(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          itemCount: matches.length,
+          itemBuilder: (context, index) {
+            final doc = matches[index];
+            final data = doc.data();
+            final name = (data['name'] ?? 'HUM LIVE User').toString();
+            final photo = (data['photoUrl'] ??
+                    data['profileImage'] ??
+                    '')
+                .toString();
+
+            return Card(
+              color: Colors.white,
+              margin: const EdgeInsets.only(bottom: 8),
+              child: ListTile(
+                leading: CircleAvatar(
+                  backgroundColor: humLightPink,
+                  backgroundImage:
+                      photo.isNotEmpty ? NetworkImage(photo) : null,
+                  child: photo.isEmpty
+                      ? const Icon(Icons.person, color: humPink)
+                      : null,
+                ),
+                title: Text(
+                  name,
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                subtitle: Text(
+                  (data['country'] ?? 'HUM LIVE Member').toString(),
+                ),
+                trailing: const Icon(Icons.chat_bubble_outline, color: humPink),
+                onTap: isOpeningChat
+                    ? null
+                    : () => openChat(doc.id, name),
+              ),
+            );
+          },
+        );
+      },
     );
   }
 
