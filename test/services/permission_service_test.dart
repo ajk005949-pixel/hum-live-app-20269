@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hum_live/services/permission_service.dart';
 
 void main() {
-  const service = PermissionService();
+  final service = PermissionService();
 
   group('PermissionService role boundaries', () {
     test('only the three approved account roles are valid', () {
