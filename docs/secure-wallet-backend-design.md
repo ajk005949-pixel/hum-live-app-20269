@@ -1,6 +1,6 @@
 # HUM LIVE Secure Wallet Backend Design
 
-Status: design contract only. This document does not enable payments, credit coins, change Firestore rules, or deploy any service.
+Status: source implementation is in progress. The Cloudflare Worker now contains authenticated wallet-balance and atomic gift-transaction routes plus Firestore Admin REST transaction helpers and tests. These routes are not configured or deployed. This work does not enable recharge, change Firestore rules, or move real money.
 
 ## Approved business rules
 
@@ -11,6 +11,17 @@ Status: design contract only. This document does not enable payments, credit coi
 - The Application Fund rolls unused balance forward. Super Owner expenses and owner-profit transfers are separate audited records.
 - The approved gift catalogue and prices remain defined by `lib/models/hum_live_gift_catalog.dart`.
 - Real recharge stays unavailable until a payment provider, server-side verification, and signed/verified webhook flow are configured.
+
+## Source implementation added
+
+- `cloudflare-worker/src/firestore-admin.js`: server-side service-account OAuth and Firestore REST transaction helpers.
+- `cloudflare-worker/src/finance-policy.js`: server-owned gift catalogue, request validation, and exact revenue split/ledger calculations.
+- `cloudflare-worker/src/gift-transaction-service.js`: transaction flow that reads the live room and wallet, checks idempotency and balance, resolves an approved agency membership, debits coins, credits revenue accounts, and writes gift/ledger/idempotency records in one Firestore transaction.
+- `GET /api/wallet/balance`: authenticated read of the caller's wallet balance.
+- `POST /api/gifts/send`: authenticated gift transaction. The sender UID comes from the verified Firebase token; receiver, room status, price, agency owner, and shares are resolved server-side.
+- Automated Node tests cover gift policy, Firestore transaction helpers, insufficient funds, self-gift rejection, no-agency allocation, approved agency allocation, and idempotent retries.
+
+The Worker requires a Cloudflare secret named `FIREBASE_SERVICE_ACCOUNT_JSON` and a `SUPER_OWNER_UID` variable before the finance endpoints can operate. These must be configured by the account owner. No secret has been added to source control and no Worker deployment has been performed.
 
 ## Verified current implementation gaps
 
