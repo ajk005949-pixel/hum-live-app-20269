@@ -20,7 +20,7 @@ void main() {
     expect(config.agencyOwnerBasisPoints, 1000);
     expect(config.superOwnerBasisPoints, 2000);
     expect(config.applicationFundBasisPoints, 2000);
-    expect(config.totalBasisPoints, 10000);
+    expect(config.calculatedTotalBasisPoints, 10000);
   });
 
   test('allocation is exact for normal and small minor-unit amounts', () {
