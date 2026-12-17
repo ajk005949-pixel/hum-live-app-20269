@@ -302,7 +302,7 @@ class _SuperOwnerDashboardPageState
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
       child: SwitchListTile(
-        activeThumbColor: humPink,
+        activeColor: humPink,
         title: Text(
           title,
           style: const TextStyle(fontWeight: FontWeight.bold),
