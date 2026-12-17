@@ -11,6 +11,10 @@ class WalletService {
 
   // Get wallet for a user.
   WalletModel getWallet(String userId) {
+    if (userId.trim().isEmpty) {
+      throw ArgumentError('A valid user ID is required.');
+    }
+
     return _wallets.putIfAbsent(
       userId,
       () => WalletModel(userId: userId),
@@ -32,8 +36,12 @@ class WalletService {
     required double amount,
     required String paymentMethod,
   }) {
-    if (coins <= 0 || amount <= 0) {
-      throw ArgumentError('Coins and amount must be greater than zero.');
+    if (userId.trim().isEmpty ||
+        paymentMethod.trim().isEmpty ||
+        coins <= 0 ||
+        !amount.isFinite ||
+        amount <= 0) {
+      throw ArgumentError('Enter a valid user, payment method, coin amount and payment amount.');
     }
 
     final transaction = WalletTransaction(
@@ -60,8 +68,12 @@ class WalletService {
     required int coins,
     required String giftName,
   }) {
-    if (coins <= 0) {
-      throw ArgumentError('Gift coins must be greater than zero.');
+    if (senderId.trim().isEmpty ||
+        receiverId.trim().isEmpty ||
+        senderId == receiverId ||
+        giftName.trim().isEmpty ||
+        coins <= 0) {
+      throw ArgumentError('Enter valid sender, receiver, gift and coin details.');
     }
 
     final senderWallet = getWallet(senderId);
@@ -98,7 +110,9 @@ class WalletService {
     required String accountHolderName,
     required String accountNumber,
   }) {
-    if (amount <= 0 ||
+    if (userId.trim().isEmpty ||
+        !amount.isFinite ||
+        amount <= 0 ||
         paymentMethod.trim().isEmpty ||
         accountHolderName.trim().isEmpty ||
         accountNumber.trim().isEmpty) {
