@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../main.dart';
@@ -77,7 +78,7 @@ class _WalletPageState extends State<WalletPage> {
         ),
         const SizedBox(height: 6),
         const Text(
-          'Choose a package or enter a custom amount, including larger amounts. Final limits depend on secure provider verification.',
+          'Packages are available up to Rs 10,000. For larger purchases, enter any amount you need, including lakhs of rupees. The payment provider will enforce its verified transaction limit.',
           style: TextStyle(color: Colors.black54, fontSize: 12),
         ),
       ],
@@ -309,8 +310,15 @@ class _WalletPageState extends State<WalletPage> {
           TextField(
             controller: _amountController,
             keyboardType: TextInputType.number,
+            inputFormatters: _action == _WalletAction.recharge
+                ? [FilteringTextInputFormatter.digitsOnly]
+                : const [],
+            maxLength: _action == _WalletAction.recharge ? 18 : null,
             decoration: InputDecoration(
               labelText: 'Amount (PKR)',
+              hintText: _action == _WalletAction.recharge
+                  ? 'e.g. 25000, 100000, 500000'
+                  : 'Enter amount',
               prefixIcon: const Icon(Icons.currency_exchange, color: humPink),
               filled: true,
               fillColor: Colors.white,
