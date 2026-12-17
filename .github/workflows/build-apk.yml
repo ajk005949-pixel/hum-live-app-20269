@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - work/agora-live-room-integration
   workflow_dispatch:
 
 jobs:
