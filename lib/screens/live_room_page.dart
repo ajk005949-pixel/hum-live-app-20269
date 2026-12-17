@@ -211,15 +211,27 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
     if (engine == null) return;
     try {
       await engine.leaveChannel();
+    } catch (error) {
+      debugPrint('Agora leave error: $error');
+    }
+    try {
       await engine.stopPreview();
-      final handler = _eventHandler;
-      if (handler != null) {
+    } catch (error) {
+      debugPrint('Agora preview cleanup error: $error');
+    }
+    final handler = _eventHandler;
+    if (handler != null) {
+      try {
         engine.unregisterEventHandler(handler);
-        _eventHandler = null;
+      } catch (error) {
+        debugPrint('Agora event cleanup error: $error');
       }
+      _eventHandler = null;
+    }
+    try {
       await engine.release();
     } catch (error) {
-      debugPrint('Agora cleanup error: $error');
+      debugPrint('Agora release error: $error');
     }
   }
 
