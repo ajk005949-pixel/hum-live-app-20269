@@ -1,0 +1,134 @@
+import { createRemoteJWKSet, jwtVerify } from "jose";
+import { RtcTokenBuilder, RtcRole } from "agora-token";
+
+const json = (data, status = 200) =>
+  new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "access-control-allow-origin": "*",
+      "access-control-allow-methods": "GET, POST, OPTIONS",
+      "access-control-allow-headers": "Authorization, Content-Type"
+    }
+  });
+
+function firestoreValue(value) {
+  if (!value) return null;
+  if ("stringValue" in value) return value.stringValue;
+  if ("booleanValue" in value) return value.booleanValue;
+  if ("integerValue" in value) return Number(value.integerValue);
+  if ("doubleValue" in value) return Number(value.doubleValue);
+  if ("nullValue" in value) return null;
+  if ("mapValue" in value) {
+    const fields = value.mapValue.fields || {};
+    return Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, firestoreValue(v)]));
+  }
+  if ("arrayValue" in value) return (value.arrayValue.values || []).map(firestoreValue);
+  return null;
+}
+
+async function verifyFirebaseToken(request, env) {
+  const auth = request.headers.get("authorization") || "";
+  const match = auth.match(/^Bearer\s+(.+)$/i);
+  if (!match) throw new Error("Missing Firebase ID token.");
+  const projectId = env.FIREBASE_PROJECT_ID;
+  const jwks = createRemoteJWKSet(
+    new URL("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com")
+  );
+  const { payload } = await jwtVerify(match[1], jwks, {
+    issuer: `https://securetoken.google.com/${projectId}`,
+    audience: projectId,
+    algorithms: ["RS256"]
+  });
+  if (!payload.sub) throw new Error("Invalid Firebase user.");
+  return { uid: payload.sub, idToken: match[1] };
+}
+
+async function getRoom(channelName, idToken, env) {
+  const url = `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/live_rooms/${encodeURIComponent(channelName)}`;
+  const response = await fetch(url, {
+    headers: { authorization: `Bearer ${idToken}` }
+  });
+  if (!response.ok) return null;
+  const document = await response.json();
+  const fields = document.fields || {};
+  return Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, firestoreValue(v)]));
+}
+
+export default {
+  async fetch(request, env) {
+    if (request.method === "OPTIONS") return new Response(null, {
+      status: 204,
+      headers: {
+        "access-control-allow-origin": "*",
+        "access-control-allow-methods": "GET, POST, OPTIONS",
+        "access-control-allow-headers": "Authorization, Content-Type"
+      }
+    });
+
+    const url = new URL(request.url);
+    if (request.method === "GET" && url.pathname === "/health") {
+      return json({ ok: true, service: "HUM LIVE Agora Token Server" });
+    }
+    if (request.method !== "POST" || url.pathname !== "/api/rtc-token") {
+      return json({ error: "Not found" }, 404);
+    }
+
+    try {
+      if (!env.AGORA_APP_ID || !env.AGORA_APP_CERTIFICATE || !env.FIREBASE_PROJECT_ID) {
+        return json({ error: "Worker configuration is incomplete." }, 500);
+      }
+
+      const { uid, idToken } = await verifyFirebaseToken(request, env);
+      const body = await request.json();
+      const channelName = String(body.channelName || "").trim();
+
+      if (!/^[A-Za-z0-9_-]{1,64}$/.test(channelName)) {
+        return json({ error: "A valid channelName is required." }, 400);
+      }
+
+      const room = await getRoom(channelName, idToken, env);
+      if (!room || room.status !== "live") {
+        return json({ error: "Live room not found or not active." }, 404);
+      }
+
+      const isHost = room.hostUid === uid;
+      const seats = room.seats || {};
+      const isGuest = Object.values(seats).some(seat => seat && seat.uid === uid);
+
+      // Only the host and users occupying a guest seat may publish audio/video.
+      const role = (isHost || isGuest) ? RtcRole.PUBLISHER : RtcRole.SUBSCRIBER;
+      const agoraUid = await numericUid(uid);
+      const tokenExpirySeconds = 60 * 60;
+      const now = Math.floor(Date.now() / 1000);
+      const token = RtcTokenBuilder.buildTokenWithUid(
+        env.AGORA_APP_ID,
+        env.AGORA_APP_CERTIFICATE,
+        channelName,
+        agoraUid,
+        role,
+        now + tokenExpirySeconds,
+        now + tokenExpirySeconds
+      );
+
+      return json({
+        appId: env.AGORA_APP_ID,
+        channelName,
+        uid: agoraUid,
+        token,
+        role: isHost ? "host" : (isGuest ? "guest" : "viewer"),
+        expiresIn: tokenExpirySeconds
+      });
+    } catch (error) {
+      return json({ error: "Token request failed.", detail: error.message }, 401);
+    }
+  }
+};
+
+async function numericUid(value) {
+  const bytes = new TextEncoder().encode(value);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  const view = new DataView(digest);
+  const uid = view.getUint32(0, false);
+  return uid === 0 ? 1 : uid;
+}
