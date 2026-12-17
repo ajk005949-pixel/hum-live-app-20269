@@ -1,0 +1,29 @@
+name: Validate HUM LIVE Firebase Functions
+
+on:
+  push:
+    branches:
+      - work/settings-logout-and-account-audit
+  pull_request:
+    branches:
+      - main
+      - work/agora-live-room-integration
+  workflow_dispatch:
+
+jobs:
+  validate-functions:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Functions dependencies
+        run: npm install --prefix functions --ignore-scripts
+
+      - name: Check Functions JavaScript syntax
+        run: npm run lint --prefix functions
