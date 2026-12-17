@@ -36,6 +36,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
   String? _error;
   int? _localUid;
   int? _hostRemoteUid;
+  RtcEngineEventHandler? _eventHandler;
 
   DocumentReference<Map<String, dynamic>> get _roomRef =>
       FirebaseFirestore.instance.collection('live_rooms').doc(widget.roomId);
@@ -89,20 +90,20 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
         throw Exception('This live room has already ended.');
       }
 
-      final permissions = await [
-        Permission.camera,
-        Permission.microphone,
-      ].request();
-
-      final cameraGranted =
-          permissions[Permission.camera]?.isGranted ?? false;
-      final microphoneGranted =
-          permissions[Permission.microphone]?.isGranted ?? false;
-
-      if (!cameraGranted || !microphoneGranted) {
-        throw Exception(
-          'Camera and microphone permissions are required for live streaming.',
-        );
+      if (widget.isHost) {
+        final permissions = await [
+          Permission.camera,
+          Permission.microphone,
+        ].request();
+        final cameraGranted =
+            permissions[Permission.camera]?.isGranted ?? false;
+        final microphoneGranted =
+            permissions[Permission.microphone]?.isGranted ?? false;
+        if (!cameraGranted || !microphoneGranted) {
+          throw Exception(
+            'Camera and microphone permissions are required to host a live stream.',
+          );
+        }
       }
 
       final tokenData = await _requestRtcToken();
@@ -127,8 +128,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
       await engine.enableVideo();
       await engine.enableAudio();
 
-      engine.registerEventHandler(
-        RtcEngineEventHandler(
+      _eventHandler = RtcEngineEventHandler(
           onJoinChannelSuccess: (connection, elapsed) {
             if (!mounted) return;
             setState(() {
@@ -154,8 +154,8 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
               _connecting = false;
             });
           },
-        ),
-      );
+        );
+      engine.registerEventHandler(_eventHandler!);
 
       if (widget.isHost) {
         await engine.startPreview();
@@ -212,9 +212,11 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
     try {
       await engine.leaveChannel();
       await engine.stopPreview();
-      engine.unregisterEventHandler(
-        RtcEngineEventHandler(),
-      );
+      final handler = _eventHandler;
+      if (handler != null) {
+        engine.unregisterEventHandler(handler);
+        _eventHandler = null;
+      }
       await engine.release();
     } catch (error) {
       debugPrint('Agora cleanup error: $error');
