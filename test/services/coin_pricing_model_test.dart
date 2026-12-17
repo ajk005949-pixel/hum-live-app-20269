@@ -1,0 +1,71 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hum_live/models/coin_pricing_model.dart';
+
+void main() {
+  group('HUM LIVE coin pricing', () {
+    final pricing = CoinPricingConfig.launchDefault;
+
+    test('launch baseline is five coins per Pakistani rupee', () {
+      expect(pricing.coinsPerRupee, 5);
+      expect(pricing.isValid, isTrue);
+    });
+
+    test('converts the approved recharge package amounts correctly', () {
+      expect(pricing.coinsForAmountPaisa(10000), 500);
+      expect(pricing.coinsForAmountPaisa(30000), 1500);
+      expect(pricing.coinsForAmountPaisa(50000), 2500);
+      expect(pricing.coinsForAmountPaisa(75000), 3750);
+      expect(pricing.coinsForAmountPaisa(100000), 5000);
+      expect(pricing.coinsForAmountPaisa(200000), 10000);
+      expect(pricing.coinsForAmountPaisa(500000), 25000);
+    });
+
+    test('fractional coin results are rounded down safely', () {
+      expect(pricing.coinsForAmountPaisa(1), 0);
+      expect(pricing.coinsForAmountPaisa(199), 9);
+    });
+
+    test('invalid amounts and invalid pricing are rejected', () {
+      expect(() => pricing.coinsForAmountPaisa(0), throwsArgumentError);
+      expect(() => pricing.coinsForAmountPaisa(-100), throwsArgumentError);
+      expect(
+        () => const CoinPricingConfig(
+          coinsPerRupee: 0,
+          effectiveFrom: DateTime.utc(2026, 12, 18),
+          updatedBy: 'owner',
+        ).coinsForAmountPaisa(10000),
+        throwsArgumentError,
+      );
+    });
+
+    test('only Super Owner can create a versioned price update', () {
+      expect(
+        () => pricing.createUpdated(
+          actorRole: 'Agency Owner',
+          actorId: 'agency-1',
+          newCoinsPerRupee: 10,
+        ),
+        throwsStateError,
+      );
+
+      final updated = pricing.createUpdated(
+        actorRole: 'Super Owner',
+        actorId: 'owner-1',
+        newCoinsPerRupee: 10,
+        effectiveFrom: DateTime.utc(2027, 1, 1),
+      );
+      expect(updated.coinsPerRupee, 10);
+      expect(updated.version, 2);
+      expect(updated.updatedBy, 'owner-1');
+      expect(pricing.coinsForAmountPaisa(75000), 3750);
+      expect(updated.coinsForAmountPaisa(75000), 7500);
+    });
+
+    test('configuration survives map serialization', () {
+      final restored = CoinPricingConfig.fromMap(pricing.toMap());
+      expect(restored.coinsPerRupee, pricing.coinsPerRupee);
+      expect(restored.version, pricing.version);
+      expect(restored.isValid, isTrue);
+    });
+  });
+}
