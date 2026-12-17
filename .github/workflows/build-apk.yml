@@ -240,7 +240,7 @@ jobs:
         env:
           AGORA_TOKEN_SERVER_URL: ${{ vars.AGORA_TOKEN_SERVER_URL }}
         run: |
-          flutter build apk --release \\
+          flutter build apk --release \
             --dart-define=AGORA_TOKEN_SERVER_URL="${AGORA_TOKEN_SERVER_URL}"
 
       - name: Verify APK
