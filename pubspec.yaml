@@ -31,6 +31,7 @@ dependencies:
 
   # Agora Live Streaming
   agora_rtc_engine: ^6.6.4
+  permission_handler: ^11.3.1
 
 dev_dependencies:
   flutter_test:
