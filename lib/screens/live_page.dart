@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../main.dart';
+import 'live_room_screen.dart';
 
 class LivePage extends StatefulWidget {
   const LivePage({super.key});
@@ -135,9 +136,29 @@ class _LivePageState extends State<LivePage> {
         activeRoomId = roomRef.id;
       });
 
-      _showMessage('Your live room has started.');
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => LiveRoomScreen(
+            roomId: roomRef.id,
+            title: title,
+            isHost: true,
+          ),
+        ),
+      );
+
+      if (!mounted) return;
+      setState(() => activeRoomId = null);
     } catch (e) {
       _showMessage('Could not start live. Please try again.');
+      if (activeRoomId != null) {
+        try {
+          await _firestore.collection('live_rooms').doc(activeRoomId).update({
+            'status': 'ended',
+            'endedAt': FieldValue.serverTimestamp(),
+          });
+        } catch (_) {}
+        if (mounted) setState(() => activeRoomId = null);
+      }
       debugPrint('Start live error: $e');
     } finally {
       if (mounted) {
@@ -173,6 +194,38 @@ class _LivePageState extends State<LivePage> {
       if (mounted) {
         setState(() => isEnding = false);
       }
+    }
+  }
+
+  Future<void> _resumeLive() async {
+    final roomId = activeRoomId;
+    if (roomId == null) return;
+
+    try {
+      final room = await _firestore.collection('live_rooms').doc(roomId).get();
+      if (!room.exists || room.data()?['status'] != 'live') {
+        if (mounted) setState(() => activeRoomId = null);
+        _showMessage('Your previous live room is no longer active.');
+        return;
+      }
+
+      final title = (room.data()?['title'] ?? titleController.text).toString();
+      if (!mounted) return;
+
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => LiveRoomScreen(
+            roomId: roomId,
+            title: title,
+            isHost: true,
+          ),
+        ),
+      );
+
+      if (mounted) setState(() => activeRoomId = null);
+    } catch (error) {
+      debugPrint('Resume live error: $error');
+      _showMessage('Could not reopen your live room.');
     }
   }
 
@@ -253,7 +306,7 @@ class _LivePageState extends State<LivePage> {
                     ),
                     onPressed: isStarting || isEnding
                         ? null
-                        : (isLive ? stopLive : startLive),
+                        : (isLive ? _resumeLive : startLive),
                     child: isStarting || isEnding
                         ? const SizedBox(
                             height: 20,
@@ -263,13 +316,21 @@ class _LivePageState extends State<LivePage> {
                             ),
                           )
                         : Text(
-                            isLive ? 'End Live Room' : 'Start Live',
+                            isLive ? 'Resume Live Room' : 'Start Live',
                             style: const TextStyle(
                               fontWeight: FontWeight.bold,
                             ),
                           ),
                   ),
                 ),
+                if (isLive)
+                  TextButton(
+                    onPressed: isEnding ? null : stopLive,
+                    child: const Text(
+                      'End Live Room',
+                      style: TextStyle(color: Colors.white),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -318,7 +379,7 @@ class _LivePageState extends State<LivePage> {
                   ),
                   const SizedBox(height: 12),
                   const Text(
-                    'Camera and microphone streaming require a streaming service.',
+                    'Your room is active. Resume it to continue streaming.',
                     style: TextStyle(
                       color: Colors.white70,
                       fontSize: 11,
@@ -446,10 +507,23 @@ class _LivePageState extends State<LivePage> {
                       ),
                       onTap: () {
                         if (hostUid == _auth.currentUser?.uid) {
-                          _showMessage('This is your own live room.');
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => LiveRoomScreen(
+                                roomId: roomDoc.id,
+                                title: title,
+                                isHost: true,
+                              ),
+                            ),
+                          );
                         } else {
-                          _showMessage(
-                            'Live room is listed. Room viewing will be connected next.',
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => LiveRoomScreen(
+                                roomId: roomDoc.id,
+                                title: title,
+                              ),
+                            ),
                           );
                         }
                       },

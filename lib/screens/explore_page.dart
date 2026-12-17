@@ -5,6 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../main.dart';
 import 'leaderboard_page.dart';
+import 'live_room_screen.dart';
 
 class ExplorePage extends StatefulWidget {
   const ExplorePage({super.key});
@@ -544,8 +545,14 @@ class _ExplorePageState extends State<ExplorePage> {
                   ],
                 ),
                 onTap: () {
-                  _showMessage(
-                    'Live room viewing will be connected when the streaming viewer is ready.',
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => LiveRoomScreen(
+                        roomId: roomDoc.id,
+                        title: title,
+                        isHost: room['hostUid'] == _auth.currentUser?.uid,
+                      ),
+                    ),
                   );
                 },
               ),
