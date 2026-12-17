@@ -32,6 +32,59 @@ class HumLiveWalletBalance {
   }
 }
 
+class HumLiveGiftReceipt {
+  final String transactionId;
+  final String giftId;
+  final String giftName;
+  final int coinPrice;
+  final int remainingCoinBalance;
+  final int grossAmountMinor;
+  final String status;
+  final bool alreadyProcessed;
+
+  const HumLiveGiftReceipt({
+    required this.transactionId,
+    required this.giftId,
+    required this.giftName,
+    required this.coinPrice,
+    required this.remainingCoinBalance,
+    required this.grossAmountMinor,
+    required this.status,
+    required this.alreadyProcessed,
+  });
+
+  factory HumLiveGiftReceipt.fromJson(Map<String, dynamic> json) {
+    int readInt(String key) {
+      final value = json[key];
+      if (value is! num || !value.isFinite || value != value.roundToDouble()) {
+        throw FormatException('Invalid gift response field: $key');
+      }
+      return value.toInt();
+    }
+
+    final transactionId = json['transactionId'];
+    final giftId = json['giftId'];
+    final giftName = json['giftName'];
+    final status = json['status'];
+    if (transactionId is! String || transactionId.isEmpty ||
+        giftId is! String || giftId.isEmpty ||
+        giftName is! String || giftName.isEmpty ||
+        status != 'completed') {
+      throw const FormatException('Invalid gift transaction response.');
+    }
+    return HumLiveGiftReceipt(
+      transactionId: transactionId,
+      giftId: giftId,
+      giftName: giftName,
+      coinPrice: readInt('coinPrice'),
+      remainingCoinBalance: readInt('remainingCoinBalance'),
+      grossAmountMinor: readInt('grossAmountMinor'),
+      status: status as String,
+      alreadyProcessed: json['alreadyProcessed'] == true,
+    );
+  }
+}
+
 class HumLiveApiException implements Exception {
   final String message;
   final int? statusCode;
@@ -103,6 +156,66 @@ class HumLiveWalletApi {
       throw const HumLiveApiException('Wallet server returned an invalid response.');
     }
     return HumLiveWalletBalance.fromJson(decoded);
+  }
+
+  /// Sends one gift through the trusted Worker.
+  ///
+  /// The caller must create one idempotency key per user action and reuse that
+  /// same key if the network result is uncertain. Never generate a new key for
+  /// an automatic retry of the same tap.
+  Future<HumLiveGiftReceipt> sendGift({
+    required String roomId,
+    required String giftId,
+    required String idempotencyKey,
+  }) async {
+    if (!isConfigured) {
+      throw const HumLiveApiException('Gift server URL is not configured.');
+    }
+    if (roomId.trim().isEmpty || giftId.trim().isEmpty ||
+        idempotencyKey.trim().length < 16) {
+      throw const HumLiveApiException('Gift request is invalid.', statusCode: 400);
+    }
+
+    final user = _auth.currentUser;
+    if (user == null) {
+      throw const HumLiveApiException('Please sign in again.', statusCode: 401);
+    }
+    final token = await user.getIdToken();
+    if (token == null || token.isEmpty) {
+      throw const HumLiveApiException('Please sign in again.', statusCode: 401);
+    }
+
+    final response = await _client.post(
+      Uri.parse('$_baseUrl/api/gifts/send'),
+      headers: {
+        'authorization': 'Bearer $token',
+        'content-type': 'application/json',
+        'accept': 'application/json',
+      },
+      body: jsonEncode({
+        'roomId': roomId,
+        'giftId': giftId,
+        'idempotencyKey': idempotencyKey,
+      }),
+    );
+
+    if (response.statusCode != 200) {
+      final message = switch (response.statusCode) {
+        400 => 'Gift request is invalid.',
+        401 => 'Please sign in again.',
+        404 => 'This live room is no longer active.',
+        409 => 'Gift could not be completed. Check your balance and retry safely.',
+        503 => 'Gift server is not configured yet.',
+        _ => 'Gift transaction could not be completed.',
+      };
+      throw HumLiveApiException(message, statusCode: response.statusCode);
+    }
+
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map<String, dynamic> || decoded['ok'] != true) {
+      throw const HumLiveApiException('Gift server returned an invalid response.');
+    }
+    return HumLiveGiftReceipt.fromJson(decoded);
   }
 
   void close() => _client.close();
