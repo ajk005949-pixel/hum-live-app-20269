@@ -250,7 +250,7 @@ class _ChatPageState extends State<ChatPage> {
           child: TextField(
             controller: searchController,
             decoration: InputDecoration(
-              hintText: 'Search recent chats...',
+              hintText: 'Search HUM LIVE users...',
               prefixIcon: const Icon(Icons.search),
               filled: true,
               fillColor: Colors.white,
@@ -262,13 +262,15 @@ class _ChatPageState extends State<ChatPage> {
             onChanged: (_) => setState(() {}),
           ),
         ),
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 16, vertical: 5),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
           child: Align(
             alignment: Alignment.centerLeft,
             child: Text(
-              'Recent Chats',
-              style: TextStyle(
+              searchController.text.trim().isEmpty
+                  ? 'Recent Chats'
+                  : 'Search Results',
+              style: const TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.bold,
               ),
