@@ -1,6 +1,6 @@
 # HUM LIVE Firestore Access Audit
 
-Status: source-code audit only. No Firestore rules were changed or deployed.
+Status: source-code audit only. Narrow live-room rules have now been added to the checked-in rules file, but no Firestore rules have been deployed. The complete ruleset remains unfinished.
 
 ## Scope reviewed
 
@@ -33,7 +33,7 @@ The current Flutter source paths reviewed on 2026-12-18:
 
 ## Important findings
 
-1. The checked-in `firestore.rules` currently contains a match only for `withdrawal_requests`. All other paths above have no matching allow rule in the reviewed rules file and are therefore denied by default if these are the deployed rules.
+1. The checked-in `firestore.rules` now contains narrow matches for `live_rooms` and `withdrawal_requests`. Other paths above still have no matching allow rule and are therefore denied by default if this checked-in file is the deployed ruleset.
 2. `chat_page.dart` and `explore_page.dart` read up to 100 documents from the top-level `users` collection. This needs an explicit privacy decision and field-access design before writing permissive profile-read rules.
 3. `login_page.dart` creates a user profile with a client-editable `role: User` field. Privileged roles must continue to come only from verified Firebase Auth custom claims.
 4. `explore_page.dart` currently changes follower/following counters from the client transaction. These counters are not suitable as financial or authorization evidence and need validation or trusted backend ownership.
@@ -43,11 +43,11 @@ The current Flutter source paths reviewed on 2026-12-18:
 ## Safe implementation order
 
 1. Complete the field-level audit for every read/write path and decide the public-profile visibility contract.
-2. Define and test a complete Firestore ruleset against the existing profile, follow, notification, live-room, chat, and withdrawal flows.
+2. Define and test a complete Firestore ruleset against the existing profile, follow, notification, live-room, chat, and withdrawal flows. The current live-room rule addition is source-only and does not complete this broader task.
 3. Separately implement trusted backend ownership for agency creation and membership approval. The Flutter client must not create or approve revenue-bearing memberships.
 4. Add a read-only Agency Owner dashboard against the canonical membership records once the schema and rules are ready.
 5. Only then connect the same trusted membership snapshot to wallet/gift/revenue transactions.
 
 ## Deployment boundary
 
-This audit does not authorize deployment. Do not deploy Firestore rules, Worker code, secrets, or payment changes without separate explicit user approval. Do not enable real wallet debit, recharge, gift settlement, or revenue posting until the trusted server transaction flow is implemented and tested.
+This audit does not authorize deployment. Do not deploy Firestore rules, Worker code, secrets, or payment changes without separate explicit user approval. Do not deploy the current partial rules file as a full replacement: the user/profile, chat, and notification rules still require a complete field-level design. Do not enable real wallet debit, recharge, gift settlement, or revenue posting until the trusted server transaction flow is implemented and tested.
