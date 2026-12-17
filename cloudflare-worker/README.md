@@ -29,6 +29,45 @@ The token endpoint expects an Authorization Bearer Firebase ID token and JSON bo
 The room must exist at `live_rooms/{channelName}` and have `status: "live"`.
 The host (`hostUid`) and users assigned to a guest seat receive publisher tokens; other authenticated users receive subscriber tokens.
 
+## Wallet and gift API
+
+The Worker source now also contains these authenticated, server-side endpoints:
+
+- `GET /api/wallet/balance` — reads the signed-in user's server-owned wallet balance.
+- `POST /api/gifts/send` — atomically debits the sender's coins, writes the gift transaction, and credits separate revenue-ledger entries.
+
+Gift request body:
+
+```json
+{
+  "roomId": "LIVE_ROOM_DOCUMENT_ID",
+  "giftId": "rose",
+  "idempotencyKey": "a-unique-random-key-at-least-16-chars"
+}
+```
+
+The sender UID is taken from the verified Firebase ID token. The receiver and room status are read from Firestore. Gift IDs/prices and revenue shares are server-owned; the app must not send a price, recipient UID, wallet balance, or percentage.
+
+Before these endpoints can work, configure the following directly in Cloudflare Worker Settings → Variables and Secrets:
+
+- Secret `FIREBASE_SERVICE_ACCOUNT_JSON`: the complete Firebase service-account JSON. The service account must belong to project `hum-live-41aa8` and have only the Firestore permissions needed to read/write the wallet, live-room, agency, transaction, and revenue documents. Never commit this JSON or share its private key.
+- Variable `SUPER_OWNER_UID`: the Firebase Auth UID of the approved Super Owner account.
+- Existing secrets `AGORA_APP_CERTIFICATE` remains required for RTC token issuance.
+
+The service account is used only server-side. It is never included in Flutter or returned by an endpoint. The endpoints are source code only until configured and separately deployed.
+
+### Required Firestore document contract
+
+- `wallet_accounts/{uid}`: server-managed integer `coinBalance` and optional integer `totalCoinsSpent`. A wallet with no document is treated as having zero coins; the app cannot create or change balances.
+- `agency_members/{streamerUid}`: an approved membership uses `status: "approved"` and `agencyId`.
+- `agencies/{agencyId}`: the trusted agency record contains `ownerUid`.
+- `revenue_accounts/{accountId}`: server-managed `balanceMinor` in PKR paisa.
+- `wallet_transactions`, `gift_transactions`, `revenue_ledger`, and `wallet_idempotency`: written only by the Worker in the same Firestore transaction.
+
+An approved membership whose agency record or owner UID is missing is rejected rather than silently assigning an incorrect share. Without an approved membership, the agency's 10% goes to the Application Fund (30% total). If the streamer is also the agency owner, two distinct ledger entries are recorded for that UID.
+
+**Recharge is not implemented by these endpoints.** Do not credit coins based on an app callback or client request. Recharge remains disabled until a payment provider and verified server-side webhook are implemented.
+
 ## Flutter integration still required
 
 The Flutter app must obtain the signed-in user's Firebase ID token, call `/api/rtc-token`, initialize Agora RTC Engine with the returned app ID, join the returned channel with the token and numeric UID, publish camera/microphone for hosts and guests, join as a viewer for other rooms, and leave/dispose the engine when the room ends.
