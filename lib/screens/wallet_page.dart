@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../main.dart';
+import '../models/coin_pricing_model.dart';
 
 enum _WalletAction { recharge, withdrawal }
 
@@ -34,6 +35,49 @@ class _WalletPageState extends State<WalletPage> {
 
   List<_PaymentMethod> get _methods =>
       _action == _WalletAction.recharge ? _rechargeMethods : _withdrawalMethods;
+
+  static const CoinPricingConfig _coinPricing = CoinPricingConfig(
+    coinsPerRupee: 5,
+    version: 1,
+    effectiveFrom: DateTime.utc(2026, 12, 18),
+    updatedBy: 'HUM-LIVE-LAUNCH-DEFAULT',
+  );
+
+  Widget _coinPackagePresets() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Coin Packages · 1 PKR = 5 Coins',
+          style: TextStyle(fontWeight: FontWeight.bold, color: Colors.black87),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: humLiveRechargePackagesPkr.map((amount) {
+            final coins = _coinPricing.coinsForAmountPaisa(amount * 100);
+            return ActionChip(
+              label: Text('Rs $amount · $coins coins'),
+              onPressed: () {
+                setState(() {
+                  _amountController.text = amount.toString();
+                  _amountController.selection = TextSelection.collapsed(
+                    offset: _amountController.text.length,
+                  );
+                });
+              },
+            );
+          }).toList(),
+        ),
+        const SizedBox(height: 6),
+        const Text(
+          'Package selection only fills the amount. Recharge is not active until a secure payment provider is connected and verified.',
+          style: TextStyle(color: Colors.black54, fontSize: 12),
+        ),
+      ],
+    );
+  }
 
   @override
   void dispose() {
@@ -266,6 +310,10 @@ class _WalletPageState extends State<WalletPage> {
                   borderSide: BorderSide.none),
             ),
           ),
+          if (_action == _WalletAction.recharge) ...[
+            const SizedBox(height: 14),
+            _coinPackagePresets(),
+          ],
           _sectionTitle('Select Payment Method'),
           for (final method in _methods) _methodTile(method),
           const SizedBox(height: 8),
