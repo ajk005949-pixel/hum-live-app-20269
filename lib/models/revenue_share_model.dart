@@ -39,7 +39,7 @@ class RevenueShareConfig {
     required this.updatedBy,
   });
 
-  int get totalBasisPoints =>
+  int get calculatedTotalBasisPoints =>
       streamerBasisPoints +
       agencyOwnerBasisPoints +
       superOwnerBasisPoints +
@@ -50,18 +50,16 @@ class RevenueShareConfig {
       agencyOwnerBasisPoints >= 0 &&
       superOwnerBasisPoints >= 0 &&
       applicationFundBasisPoints >= 0 &&
-      totalBasisPoints == totalBasisPointsConstant &&
+      calculatedTotalBasisPoints == totalBasisPoints &&
       version > 0 &&
       updatedBy.trim().isNotEmpty;
-
-  static const int totalBasisPointsConstant = 10000;
 
   Map<String, dynamic> toMap() => {
         'streamerBasisPoints': streamerBasisPoints,
         'agencyOwnerBasisPoints': agencyOwnerBasisPoints,
         'superOwnerBasisPoints': superOwnerBasisPoints,
         'applicationFundBasisPoints': applicationFundBasisPoints,
-        'totalBasisPoints': totalBasisPoints,
+        'totalBasisPoints': calculatedTotalBasisPoints,
         'version': version,
         'effectiveFrom': effectiveFrom.toUtc().toIso8601String(),
         'updatedBy': updatedBy,
