@@ -53,6 +53,10 @@ class StreamerDashboardPage extends StatelessWidget {
                     .where((room) => room.data()['status'] != 'live')
                     .toList()
                   ..sort(_newestFirst);
+                final recordedDuration = history.fold<Duration>(
+                  Duration.zero,
+                  (total, room) => total + _recordedDuration(room.data()),
+                );
 
                 return ListView(
                   padding: const EdgeInsets.all(16),
@@ -78,7 +82,7 @@ class StreamerDashboardPage extends StatelessWidget {
                                   fontWeight: FontWeight.bold)),
                           SizedBox(height: 5),
                           Text(
-                            'Live room records linked to your signed-in account',
+                            'Live room activity from your HUM LIVE account',
                             style: TextStyle(color: Colors.white),
                           ),
                         ],
@@ -91,13 +95,21 @@ class StreamerDashboardPage extends StatelessWidget {
                           child: _summaryCard('Total Sessions',
                               rooms.length.toString(), Icons.history),
                         ),
-                        const SizedBox(width: 12),
+                        const SizedBox(width: 10),
                         Expanded(
                           child: _summaryCard('Live Now',
                               liveRooms.length.toString(), Icons.live_tv),
                         ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _summaryCard('Ended',
+                              history.length.toString(), Icons.check_circle),
+                        ),
                       ],
                     ),
+                    const SizedBox(height: 12),
+                    _summaryCard('Recorded Live Time',
+                        _durationLabel(recordedDuration), Icons.schedule),
                     const SizedBox(height: 22),
                     const Text('Currently Live',
                         style: TextStyle(
@@ -119,7 +131,7 @@ class StreamerDashboardPage extends StatelessWidget {
                       ...history.map((room) => _roomCard(room, false)),
                     const SizedBox(height: 18),
                     const Text(
-                      'Earnings, received gifts, and audience analytics will appear here after their secure backend records are connected. No estimated or demo figures are shown.',
+                      'Gift totals, wallet earnings, and revenue shares are not displayed until verified backend transaction records are available. No demo amounts are shown.',
                       style: TextStyle(color: Colors.black54, fontSize: 12),
                     ),
                   ],
@@ -142,9 +154,42 @@ class StreamerDashboardPage extends StatelessWidget {
     return DateTime.fromMillisecondsSinceEpoch(0);
   }
 
+  static DateTime? _endedDate(Map<String, dynamic> data) {
+    final value = data['endedAt'];
+    if (value is Timestamp) return value.toDate();
+    if (value is DateTime) return value;
+    return null;
+  }
+
+  static Duration _recordedDuration(Map<String, dynamic> data) {
+    final start = _roomDate(data);
+    final end = _endedDate(data);
+    if (start.millisecondsSinceEpoch == 0 || end == null || end.isBefore(start)) {
+      return Duration.zero;
+    }
+    return end.difference(start);
+  }
+
+  static String _durationLabel(Duration duration) {
+    final hours = duration.inHours;
+    final minutes = duration.inMinutes.remainder(60);
+    if (hours == 0) return '${minutes}m';
+    return '${hours}h ${minutes}m';
+  }
+
+  static String _dateTimeLabel(DateTime date) {
+    if (date.millisecondsSinceEpoch == 0) return 'Date unavailable';
+    final local = date.toLocal();
+    return '${local.year.toString().padLeft(4, '0')}-'
+        '${local.month.toString().padLeft(2, '0')}-'
+        '${local.day.toString().padLeft(2, '0')} '
+        '${local.hour.toString().padLeft(2, '0')}:'
+        '${local.minute.toString().padLeft(2, '0')}';
+  }
+
   static Widget _summaryCard(String title, String value, IconData icon) {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(14),
@@ -152,12 +197,12 @@ class StreamerDashboardPage extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: humPink, size: 25),
+          Icon(icon, color: humPink, size: 23),
           const SizedBox(height: 8),
           Text(value,
               style:
-                  const TextStyle(fontSize: 23, fontWeight: FontWeight.bold)),
-          Text(title, style: const TextStyle(fontSize: 12)),
+                  const TextStyle(fontSize: 21, fontWeight: FontWeight.bold)),
+          Text(title, style: const TextStyle(fontSize: 11)),
         ],
       ),
     );
@@ -177,12 +222,13 @@ class StreamerDashboardPage extends StatelessWidget {
   ) {
     final data = room.data();
     final title = (data['title'] ?? 'Untitled Live').toString();
-    final date = _roomDate(data);
-    final dateLabel = date.millisecondsSinceEpoch == 0
-        ? 'Date unavailable'
-        : '${date.year.toString().padLeft(4, '0')}-'
-            '${date.month.toString().padLeft(2, '0')}-'
-            '${date.day.toString().padLeft(2, '0')}';
+    final startedAt = _roomDate(data);
+    final endedAt = _endedDate(data);
+    final details = isLive
+        ? 'Started: ${_dateTimeLabel(startedAt)}'
+        : endedAt == null
+            ? 'Started: ${_dateTimeLabel(startedAt)} • End time unavailable'
+            : 'Duration: ${_durationLabel(_recordedDuration(data))} • Ended: ${_dateTimeLabel(endedAt)}';
 
     return Card(
       margin: const EdgeInsets.only(bottom: 9),
@@ -194,7 +240,8 @@ class StreamerDashboardPage extends StatelessWidget {
         ),
         title: Text(title,
             style: const TextStyle(fontWeight: FontWeight.w600)),
-        subtitle: Text(dateLabel),
+        subtitle: Text(details),
+        isThreeLine: !isLive,
         trailing: Text(isLive ? 'LIVE' : 'ENDED',
             style: TextStyle(
                 color: isLive ? Colors.red : Colors.black54,
