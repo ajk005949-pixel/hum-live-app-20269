@@ -25,6 +25,8 @@ class LiveRoomScreen extends StatefulWidget {
 class _LiveRoomScreenState extends State<LiveRoomScreen> {
   RtcEngine? _engine;
   RtcEngineEventHandler? _eventHandler;
+  VideoViewController? _localVideoController;
+  final Map<int, VideoViewController> _remoteVideoControllers = {};
   final Set<int> _remoteUids = <int>{};
   bool _joining = true;
   bool _joined = false;
@@ -64,6 +66,10 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
 
       if (widget.isHost) {
         await engine.enableVideo();
+        _localVideoController = VideoViewController(
+          rtcEngine: engine,
+          canvas: const VideoCanvas(uid: 0),
+        );
       }
 
       _eventHandler = RtcEngineEventHandler(
@@ -76,9 +82,16 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
           },
           onUserJoined: (connection, remoteUid, elapsed) {
             if (!mounted) return;
+            _remoteVideoControllers[remoteUid] =
+                VideoViewController.remote(
+              rtcEngine: engine,
+              canvas: VideoCanvas(uid: remoteUid),
+              connection: RtcConnection(channelId: widget.roomId),
+            );
             setState(() => _remoteUids.add(remoteUid));
           },
           onUserOffline: (connection, remoteUid, reason) {
+            _remoteVideoControllers.remove(remoteUid)?.dispose();
             if (!mounted) return;
             setState(() => _remoteUids.remove(remoteUid));
           },
@@ -145,6 +158,14 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     _engine = null;
     if (engine == null) return;
     try {
+      _localVideoController?.dispose();
+      _localVideoController = null;
+      for (final controller in _remoteVideoControllers.values) {
+        controller.dispose();
+      }
+      _remoteVideoControllers.clear();
+      _remoteUids.clear();
+
       final handler = _eventHandler;
       if (handler != null) {
         engine.unregisterEventHandler(handler);
@@ -190,19 +211,10 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
   }
 
   Widget _videoTile(int uid, {required bool local}) {
-    final engine = _engine;
-    if (engine == null) return const SizedBox.shrink();
-
     final controller = local
-        ? VideoViewController(
-            rtcEngine: engine,
-            canvas: const VideoCanvas(uid: 0),
-          )
-        : VideoViewController.remote(
-            rtcEngine: engine,
-            canvas: VideoCanvas(uid: uid),
-            connection: RtcConnection(channelId: widget.roomId),
-          );
+        ? _localVideoController
+        : _remoteVideoControllers[uid];
+    if (controller == null) return const SizedBox.shrink();
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(14),
