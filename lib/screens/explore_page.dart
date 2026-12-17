@@ -550,6 +550,7 @@ class _ExplorePageState extends State<ExplorePage> {
                       builder: (_) => LiveRoomScreen(
                         roomId: roomDoc.id,
                         title: title,
+                        isHost: room['hostUid'] == _auth.currentUser?.uid,
                       ),
                     ),
                   );
