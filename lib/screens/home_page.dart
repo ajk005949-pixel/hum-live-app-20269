@@ -9,6 +9,7 @@ import 'chat_page.dart';
 import 'wallet_page.dart';
 import 'profile_page.dart';
 import 'settings_page.dart';
+import 'super_owner_dashboard_page.dart';
 
 const Color humPink = Color(0xFFD94391);
 const Color humLightPink = Color(0xFFFFF5FA);
@@ -216,6 +217,24 @@ class _HomePageState extends State<HomePage> {
             ],
           ),
         ),
+        if (currentRole == 'Super Owner') ...[
+          const SizedBox(height: 14),
+          SizedBox(
+            height: 50,
+            child: OutlinedButton.icon(
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const SuperOwnerDashboardPage(),
+                  ),
+                );
+              },
+              icon: const Icon(Icons.admin_panel_settings),
+              label: const Text('Super Owner Dashboard'),
+            ),
+          ),
+        ],
         const SizedBox(height: 20),
         SizedBox(
           height: 52,
