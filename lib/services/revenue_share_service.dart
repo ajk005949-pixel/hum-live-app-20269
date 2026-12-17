@@ -70,7 +70,8 @@ class RevenueShareService {
     if (!allocation.isBalanced) {
       throw StateError('Revenue allocation is not balanced.');
     }
-    if (agencyOwnerId == null && allocation.agencyOwnerAmountMinor != 0) {
+    final hasAgencyOwner = agencyOwnerId != null;
+    if (hasAgencyOwner != (allocation.agencyOwnerAmountMinor > 0)) {
       throw ArgumentError(
         'Agency owner mapping and calculated agency allocation do not match.',
       );
