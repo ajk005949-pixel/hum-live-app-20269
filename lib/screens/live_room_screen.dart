@@ -249,7 +249,12 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return PopScope(
+      canPop: _leaving,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) _leaveRoom();
+      },
+      child: Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
         backgroundColor: Colors.black,
@@ -340,6 +345,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
               ),
             ),
         ],
+      ),
       ),
     );
   }
