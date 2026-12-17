@@ -95,6 +95,65 @@ void main() {
         RevenueShareRecipient.values.toSet());
   });
 
+  test('no-agency streamer receives 50%, agency share rolls into fund', () {
+    final allocation = service.calculateAllocation(
+      grossAmountMinor: 10000,
+      config: config,
+      hasAgencyOwner: false,
+    );
+    expect(allocation.streamerAmountMinor, 5000);
+    expect(allocation.agencyOwnerAmountMinor, 0);
+    expect(allocation.superOwnerAmountMinor, 2000);
+    expect(allocation.applicationFundAmountMinor, 3000);
+    expect(allocation.isBalanced, isTrue);
+
+    final entries = service.buildLedgerEntries(
+      transactionId: 'gift-no-agency',
+      streamerId: 'streamer-1',
+      agencyOwnerId: null,
+      superOwnerId: 'owner-1',
+      allocation: allocation,
+    );
+    expect(entries, hasLength(3));
+    expect(entries.any((e) => e.recipient == RevenueShareRecipient.agencyOwner),
+        isFalse);
+    expect(
+      entries.firstWhere(
+        (e) => e.recipient == RevenueShareRecipient.applicationFund,
+      ).amountMinor,
+      3000,
+    );
+  });
+
+  test('streamer who owns the agency receives two separate ledger entries', () {
+    final allocation = service.calculateAllocation(
+      grossAmountMinor: 10000,
+      config: config,
+      hasAgencyOwner: true,
+    );
+    final entries = service.buildLedgerEntries(
+      transactionId: 'gift-self-agency',
+      streamerId: 'same-user',
+      agencyOwnerId: 'same-user',
+      superOwnerId: 'owner-1',
+      allocation: allocation,
+    );
+
+    final personalEntries = entries
+        .where((e) => e.accountId == 'same-user')
+        .toList();
+    expect(personalEntries, hasLength(2));
+    expect(
+      personalEntries.map((e) => e.recipient).toSet(),
+      {RevenueShareRecipient.streamer, RevenueShareRecipient.agencyOwner},
+    );
+    expect(
+      personalEntries.fold<int>(0, (sum, e) => sum + e.amountMinor),
+      6000,
+    );
+    expect(entries.fold<int>(0, (sum, e) => sum + e.amountMinor), 10000);
+  });
+
   test('only Super Owner can create a new versioned split', () {
     expect(
       () => service.createUpdatedConfig(
