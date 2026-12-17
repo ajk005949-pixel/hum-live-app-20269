@@ -82,6 +82,15 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
             if (!mounted) return;
             setState(() => _remoteUids.remove(remoteUid));
           },
+          onTokenPrivilegeWillExpire: (connection, token) async {
+            try {
+              final renewed =
+                  await AgoraLiveService().fetchToken(widget.roomId);
+              await engine.renewToken(renewed.token);
+            } catch (error) {
+              debugPrint('Agora token renewal failed: $error');
+            }
+          },
           onError: (errorCode, message) {
             debugPrint('Agora error: $errorCode $message');
           },
