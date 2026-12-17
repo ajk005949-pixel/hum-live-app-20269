@@ -57,7 +57,7 @@ jobs:
               if declaration not in source:
                   source = re.sub(
                       r'(<manifest[^>]*>)',
-                      lambda match: match.group(1) + "\\n    " + declaration,
+                      lambda match: match.group(1) + "\n    " + declaration,
                       source,
                       count=1
                   )
