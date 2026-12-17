@@ -48,6 +48,10 @@ class _LivePageState extends State<LivePage> {
           titleController.text =
               result.docs.first.data()['title']?.toString() ?? '';
         });
+      } else {
+        setState(() {
+          activeRoomId = null;
+        });
       }
     } catch (e) {
       debugPrint('Active room error: $e');
