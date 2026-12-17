@@ -2,6 +2,7 @@
 
 import 'package:flutter/material.dart';
 import '../main.dart';
+import 'withdrawal_approval_page.dart';
 
 class SuperOwnerDashboardPage extends StatefulWidget {
   const SuperOwnerDashboardPage({super.key});
@@ -169,9 +170,18 @@ class _SuperOwnerDashboardPageState
                   subtitle: Text(item['subtitle'] as String),
                   trailing: const Icon(Icons.arrow_forward_ios, size: 16),
                   onTap: () {
-                    _showMessage(
-                      '${item['title']} - Demo section',
-                    );
+                    if (item['title'] == 'Wallet and Withdrawals') {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const WithdrawalApprovalPage(),
+                        ),
+                      );
+                    } else {
+                      _showMessage(
+                        '${item['title']} - Demo section',
+                      );
+                    }
                   },
                 ),
               );
