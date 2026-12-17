@@ -46,6 +46,19 @@ exports.requestAccountDeletion = onCall({ region: REGION }, async (request) => {
 
     if (jobSnapshot.exists) {
       const existing = jobSnapshot.data();
+      if (existing.scheduledFor &&
+          existing.scheduledFor.toMillis() <= Date.now()) {
+        throw new HttpsError(
+          "failed-precondition",
+          "The seven-day cancellation period has ended.",
+        );
+      }
+      if (existing.status === "processing") {
+        throw new HttpsError(
+          "failed-precondition",
+          "Account deletion is already being processed.",
+        );
+      }
       if (existing.status === "pending" && existing.scheduledFor) {
         return { scheduledForMillis: existing.scheduledFor.toMillis() };
       }
@@ -199,6 +212,35 @@ async function permanentlyDeleteAccount(uid) {
   await db.collection("account_deletion_jobs").doc(uid).delete().catch(() => {});
 }
 
+async function claimDeletionJob(jobRef) {
+  return db.runTransaction(async (transaction) => {
+    const snapshot = await transaction.get(jobRef);
+    if (!snapshot.exists) return false;
+
+    const job = snapshot.data();
+    const nowMillis = Date.now();
+    if (!job.scheduledFor || job.scheduledFor.toMillis() > nowMillis) {
+      return false;
+    }
+
+    const leaseIsActive = job.status === "processing" &&
+      job.leaseUntil && job.leaseUntil.toMillis() > nowMillis;
+    if (leaseIsActive) return false;
+    if (job.status !== "pending" && job.status !== "processing") {
+      return false;
+    }
+
+    transaction.update(jobRef, {
+      status: "processing",
+      leaseUntil: admin.firestore.Timestamp.fromMillis(
+        nowMillis + 30 * 60 * 1000,
+      ),
+      processingStartedAt: admin.firestore.FieldValue.serverTimestamp(),
+    });
+    return true;
+  });
+}
+
 exports.processExpiredAccountDeletions = onSchedule({
   schedule: "every 15 minutes",
   timeZone: "Etc/UTC",
@@ -214,10 +256,19 @@ exports.processExpiredAccountDeletions = onSchedule({
 
   for (const job of dueJobs.docs) {
     const uid = job.id;
+    const claimed = await claimDeletionJob(job.ref);
+    if (!claimed) continue;
+
     try {
       await permanentlyDeleteAccount(uid);
       console.log("Completed seven-day account deletion.", { uid });
     } catch (error) {
+      await job.ref.set({
+        status: "pending",
+        leaseUntil: admin.firestore.FieldValue.delete(),
+        lastError: String(error.message || "Unknown deletion error").slice(0, 500),
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      }, { merge: true });
       console.error("Account deletion will be retried.", {
         uid,
         message: error.message,
