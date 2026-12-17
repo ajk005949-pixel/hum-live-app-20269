@@ -1,6 +1,7 @@
-
 import 'package:flutter/material.dart';
 import '../main.dart';
+
+enum _WalletAction { recharge, withdrawal }
 
 class WalletPage extends StatefulWidget {
   const WalletPage({super.key});
@@ -10,191 +11,130 @@ class WalletPage extends StatefulWidget {
 }
 
 class _WalletPageState extends State<WalletPage> {
-  final List<Map<String, dynamic>> paymentMethods = [
-    {
-      'name': 'JazzCash',
-      'subtitle': 'JazzCash · enter details for this transaction only',
-      'icon': Icons.account_balance_wallet,
-      'color': Color(0xFFE53935),
-    },
-    {
-      'name': 'Easypaisa',
-      'subtitle': 'Easypaisa · enter details for this transaction only',
-      'icon': Icons.phone_android,
-      'color': Color(0xFF43A047),
-    },
-    {
-      'name': 'Google Play',
-      'subtitle': 'Recharge only · Google Play billing',
-      'icon': Icons.shop,
-      'color': Color(0xFF4285F4),
-    },
-    {
-      'name': 'Visa Debit Card',
-      'subtitle': 'Card payment · provider connection required',
-      'icon': Icons.credit_card,
-      'color': Color(0xFF3949AB),
-    },
-    {
-      'name': 'Bank Account',
-      'subtitle': 'Bank transfer · enter details for this transaction only',
-      'icon': Icons.account_balance,
-      'color': Color(0xFF8E24AA),
-    },
+  _WalletAction _action = _WalletAction.recharge;
+  String? _selectedMethod;
+  final TextEditingController _amountController = TextEditingController();
+
+  static const List<_PaymentMethod> _rechargeMethods = [
+    _PaymentMethod('JazzCash', Icons.account_balance_wallet, Color(0xFFE53935)),
+    _PaymentMethod('Easypaisa', Icons.phone_android, Color(0xFF43A047)),
+    _PaymentMethod('Bank Account', Icons.account_balance, Color(0xFF8E24AA)),
+    _PaymentMethod('Google Play', Icons.shop, Color(0xFF4285F4)),
+    _PaymentMethod('Visa Debit Card', Icons.credit_card, Color(0xFF3949AB)),
   ];
 
-  void showMessage(String message) {
+  static const List<_PaymentMethod> _withdrawalMethods = [
+    _PaymentMethod('JazzCash', Icons.account_balance_wallet, Color(0xFFE53935)),
+    _PaymentMethod('Easypaisa', Icons.phone_android, Color(0xFF43A047)),
+    _PaymentMethod('Bank Account', Icons.account_balance, Color(0xFF8E24AA)),
+    _PaymentMethod('Visa Debit Card', Icons.credit_card, Color(0xFF3949AB)),
+  ];
+
+  List<_PaymentMethod> get _methods =>
+      _action == _WalletAction.recharge ? _rechargeMethods : _withdrawalMethods;
+
+  @override
+  void dispose() {
+    _amountController.dispose();
+    super.dispose();
+  }
+
+  void _changeAction(_WalletAction action) {
+    setState(() {
+      _action = action;
+      _selectedMethod = null;
+      _amountController.clear();
+    });
+  }
+
+  Future<void> _continueTransaction() async {
+    final amount = double.tryParse(_amountController.text.trim());
+    if (amount == null || !amount.isFinite || amount <= 0) {
+      _showMessage('Please enter a valid amount.');
+      return;
+    }
+    if (_selectedMethod == null) {
+      _showMessage('Please select a payment method.');
+      return;
+    }
+
+    final actionName =
+        _action == _WalletAction.recharge ? 'recharge' : 'withdrawal';
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: Text(_action == _WalletAction.recharge
+            ? 'Recharge is not available yet'
+            : 'Withdrawals are not available yet'),
+        content: Text(
+          'Your $actionName request for PKR ${amount.toStringAsFixed(2)} '
+          'using $_selectedMethod cannot be processed yet because HUM LIVE '
+          'does not have a connected payment provider and secure payment '
+          'backend. No payment details have been collected or saved, and '
+          'no money has been charged or transferred.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    // Keep no payment credentials or destination details in the app.
+    _amountController.clear();
+    setState(() => _selectedMethod = null);
+  }
+
+  void _showMessage(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message)),
     );
   }
 
-  void openPaymentMethod(String method) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(25),
-        ),
-      ),
-      builder: (context) {
-        return Padding(
-          padding: const EdgeInsets.all(22),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(
-                Icons.account_balance_wallet,
-                size: 55,
-                color: humPink,
-              ),
-              const SizedBox(height: 15),
-              Text(
-                method,
-                style: const TextStyle(
-                  fontSize: 21,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 12),
-              const Text(
-                'This payment service is not connected yet. '
-                'No money will be charged.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Colors.black54,
-                  fontSize: 14,
-                ),
-              ),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: humPink,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.all(14),
-                  ),
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Close'),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
+  Widget _sectionTitle(String title) => Padding(
+        padding: const EdgeInsets.only(top: 22, bottom: 11),
+        child: Text(title,
+            style: const TextStyle(
+                fontSize: 18, fontWeight: FontWeight.bold, color: Colors.black)),
+      );
 
-  Widget sectionTitle(String title) {
-    return Padding(
-      padding: const EdgeInsets.only(
-        top: 22,
-        bottom: 12,
-      ),
-      child: Text(
-        title,
-        style: const TextStyle(
-          fontSize: 18,
-          fontWeight: FontWeight.bold,
-          color: Colors.black,
-        ),
-      ),
-    );
-  }
-
-  Widget paymentTile(Map<String, dynamic> method) {
+  Widget _methodTile(_PaymentMethod method) {
+    final selected = _selectedMethod == method.name;
     return Card(
       color: Colors.white,
-      elevation: 1,
-      margin: const EdgeInsets.only(bottom: 10),
+      elevation: selected ? 2 : 1,
+      margin: const EdgeInsets.only(bottom: 9),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(13),
+        side: BorderSide(
+          color: selected ? humPink : Colors.transparent,
+          width: 1.5,
+        ),
       ),
       child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 15,
-          vertical: 7,
-        ),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
         leading: CircleAvatar(
-          backgroundColor:
-              (method['color'] as Color).withOpacity(0.12),
-          child: Icon(
-            method['icon'] as IconData,
-            color: method['color'] as Color,
-          ),
+          backgroundColor: method.color.withOpacity(0.12),
+          child: Icon(method.icon, color: method.color),
         ),
-        title: Text(
-          method['name'] as String,
-          style: const TextStyle(
-            fontWeight: FontWeight.bold,
-          ),
+        title: Text(method.name,
+            style: const TextStyle(fontWeight: FontWeight.w600)),
+        subtitle: Text(
+          method.name == 'Google Play'
+              ? 'Google Play billing · recharge only'
+              : method.name == 'Visa Debit Card'
+                  ? 'Secure provider checkout required'
+                  : 'Details will be requested only when secure processing is available',
+          style: const TextStyle(fontSize: 12),
         ),
-        subtitle: Text(method['subtitle'] as String),
-        trailing: const Icon(
-          Icons.arrow_forward_ios,
-          size: 16,
-          color: humPink,
+        trailing: Icon(
+          selected ? Icons.radio_button_checked : Icons.radio_button_off,
+          color: selected ? humPink : Colors.grey,
         ),
-        onTap: () {
-          openPaymentMethod(method['name'] as String);
-        },
-      ),
-    );
-  }
-
-  Widget walletAction({
-    required IconData icon,
-    required String title,
-    required String subtitle,
-    required VoidCallback onTap,
-  }) {
-    return Card(
-      color: Colors.white,
-      elevation: 1,
-      margin: const EdgeInsets.only(bottom: 10),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(13),
-      ),
-      child: ListTile(
-        leading: Icon(
-          icon,
-          color: humPink,
-          size: 27,
-        ),
-        title: Text(
-          title,
-          style: const TextStyle(
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        subtitle: Text(subtitle),
-        trailing: const Icon(
-          Icons.arrow_forward_ios,
-          size: 16,
-        ),
-        onTap: onTap,
+        onTap: () => setState(() => _selectedMethod = method.name),
       ),
     );
   }
@@ -204,210 +144,169 @@ class _WalletPageState extends State<WalletPage> {
     return Scaffold(
       backgroundColor: humLightPink,
       appBar: AppBar(
-        title: const Text(
-          'My Wallet',
-          style: TextStyle(
-            color: Colors.black,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
+        title: const Text('My Wallet',
+            style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
         centerTitle: true,
         backgroundColor: humLightPink,
         elevation: 0,
-        iconTheme: const IconThemeData(
-          color: humPink,
-        ),
+        iconTheme: const IconThemeData(color: humPink),
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.all(23),
+            padding: const EdgeInsets.all(22),
             decoration: BoxDecoration(
               gradient: const LinearGradient(
-                colors: [
-                  humPink,
-                  Color(0xFFE878AD),
-                ],
+                colors: [humPink, Color(0xFFE878AD)],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
               borderRadius: BorderRadius.circular(20),
             ),
-            child: Column(
+            child: const Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Row(
-                  children: [
-                    Icon(
-                      Icons.account_balance_wallet,
-                      color: Colors.white,
-                      size: 28,
-                    ),
-                    SizedBox(width: 10),
-                    Text(
-                      'HUM LIVE WALLET',
+                Row(children: [
+                  Icon(Icons.account_balance_wallet,
+                      color: Colors.white, size: 27),
+                  SizedBox(width: 10),
+                  Text('HUM LIVE WALLET',
                       style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 17)),
+                ]),
+                SizedBox(height: 24),
+                Text('Available Balance',
+                    style: TextStyle(color: Colors.white70, fontSize: 14)),
+                SizedBox(height: 7),
+                Text('Not Connected',
+                    style: TextStyle(
                         color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 17,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 25),
-                const Text(
-                  'Available Balance',
-                  style: TextStyle(
-                    color: Colors.white70,
-                    fontSize: 14,
-                  ),
-                ),
-                const SizedBox(height: 7),
-                const Text(
-                  'Not Connected',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 25,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                const Text(
-                  'Your real wallet balance will appear '
-                  'after secure wallet connection.',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 12,
-                  ),
-                ),
+                        fontSize: 25,
+                        fontWeight: FontWeight.bold)),
+                SizedBox(height: 9),
+                Text('Balance will appear after secure wallet integration.',
+                    style: TextStyle(color: Colors.white, fontSize: 12)),
               ],
             ),
           ),
-
-          sectionTitle('Recharge Wallet'),
-
-          const Text(
-            'Select your preferred payment method:',
-            style: TextStyle(
-              color: Colors.black54,
+          const SizedBox(height: 20),
+          SegmentedButton<_WalletAction>(
+            segments: const [
+              ButtonSegment(
+                value: _WalletAction.recharge,
+                icon: Icon(Icons.add_circle_outline),
+                label: Text('Recharge'),
+              ),
+              ButtonSegment(
+                value: _WalletAction.withdrawal,
+                icon: Icon(Icons.payments_outlined),
+                label: Text('Withdraw'),
+              ),
+            ],
+            selected: {_action},
+            onSelectionChanged: (selection) => _changeAction(selection.first),
+            style: ButtonStyle(
+              foregroundColor: WidgetStateProperty.resolveWith(
+                (states) => states.contains(WidgetState.selected)
+                    ? Colors.white
+                    : humPink,
+              ),
+              backgroundColor: WidgetStateProperty.resolveWith(
+                (states) => states.contains(WidgetState.selected)
+                    ? humPink
+                    : Colors.white,
+              ),
             ),
           ),
-
+          _sectionTitle(_action == _WalletAction.recharge
+              ? 'Recharge Wallet'
+              : 'Withdraw Earnings'),
+          Text(
+            _action == _WalletAction.recharge
+                ? 'Enter the amount you want to add to your wallet.'
+                : 'Enter the amount you want to withdraw. Withdrawal requests will require Super Owner approval.',
+            style: const TextStyle(color: Colors.black54),
+          ),
           const SizedBox(height: 12),
-
-          for (final method in paymentMethods)
-            paymentTile(method),
-
-          sectionTitle('Wallet Activities'),
-
-          walletAction(
-            icon: Icons.history,
-            title: 'Transaction History',
-            subtitle: 'Recharge and payment records',
-            onTap: () {
-              showMessage(
-                'Transaction History is not connected yet.',
-              );
-            },
+          TextField(
+            controller: _amountController,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(
+              labelText: 'Amount (PKR)',
+              prefixIcon: const Icon(Icons.currency_exchange, color: humPink),
+              filled: true,
+              fillColor: Colors.white,
+              border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(13),
+                  borderSide: BorderSide.none),
+            ),
           ),
-
-          walletAction(
-            icon: Icons.account_balance_wallet,
-            title: 'My Earnings',
-            subtitle: 'View your earnings',
-            onTap: () {
-              showMessage(
-                'Earnings feature is not connected yet.',
-              );
-            },
+          _sectionTitle('Select Payment Method'),
+          for (final method in _methods) _methodTile(method),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 52,
+            child: ElevatedButton(
+              onPressed: _continueTransaction,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: humPink,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(13)),
+              ),
+              child: Text(
+                _action == _WalletAction.recharge
+                    ? 'Continue to Recharge'
+                    : 'Submit Withdrawal Request',
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
           ),
-
-          walletAction(
-            icon: Icons.card_giftcard,
-            title: 'Gift History',
-            subtitle: 'View sent and received gifts',
-            onTap: () {
-              showMessage(
-                'Gift History is coming soon.',
-              );
-            },
-          ),
-
-          walletAction(
-            icon: Icons.money,
-            title: 'Withdraw Money',
-            subtitle: 'Choose a supported payout method; no details are saved',
-            onTap: () {
-              showMessage(
-                'Withdrawal service is not connected yet.',
-              );
-            },
-          ),
-
-          walletAction(
-            icon: Icons.receipt_long,
-            title: 'Withdrawal History',
-            subtitle: 'View your withdrawal records',
-            onTap: () {
-              showMessage(
-                'Withdrawal History is coming soon.',
-              );
-            },
-          ),
-
-          const SizedBox(height: 20),
-
+          const SizedBox(height: 18),
           Container(
             padding: const EdgeInsets.all(15),
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(13),
-              border: Border.all(
-                color: humPink.withOpacity(0.25),
-              ),
+              border: Border.all(color: humPink.withOpacity(0.25)),
             ),
             child: const Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(
-                  Icons.info_outline,
-                  color: humPink,
-                ),
+                Icon(Icons.lock_outline, color: humPink),
                 SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    'Payment gateways and secure wallet '
-                    'backend are not connected yet. '
-                    'No real recharge, payment, or withdrawal '
-                    'will take place at this stage.',
-                    style: TextStyle(
-                      color: Colors.black54,
-                      fontSize: 13,
-                    ),
+                    'Privacy and security: HUM LIVE will not save your JazzCash, Easypaisa, bank or card details for future use. Payment destination details must be entered afresh for each transaction through a secure provider. Card numbers and CVV must never be stored by HUM LIVE. Payment processing is not enabled yet.',
+                    style: TextStyle(color: Colors.black54, fontSize: 12),
                   ),
                 ),
               ],
             ),
           ),
-
-          const SizedBox(height: 25),
-
+          const SizedBox(height: 24),
           const Center(
-            child: Text(
-              'HUM LIVE WALLET',
-              style: TextStyle(
-                color: humPink,
-                fontWeight: FontWeight.bold,
-                fontSize: 18,
-              ),
-            ),
+            child: Text('HUM LIVE WALLET',
+                style: TextStyle(
+                    color: humPink,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 17)),
           ),
-
           const SizedBox(height: 20),
         ],
       ),
     );
   }
+}
+
+class _PaymentMethod {
+  final String name;
+  final IconData icon;
+  final Color color;
+
+  const _PaymentMethod(this.name, this.icon, this.color);
 }
