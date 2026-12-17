@@ -323,6 +323,14 @@ class _LivePageState extends State<LivePage> {
                           ),
                   ),
                 ),
+                if (isLive)
+                  TextButton(
+                    onPressed: isEnding ? null : stopLive,
+                    child: const Text(
+                      'End Live Room',
+                      style: TextStyle(color: Colors.white),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -371,7 +379,7 @@ class _LivePageState extends State<LivePage> {
                   ),
                   const SizedBox(height: 12),
                   const Text(
-                    'Camera and microphone streaming require a streaming service.',
+                    'Your room is active. Resume it to continue streaming.',
                     style: TextStyle(
                       color: Colors.white70,
                       fontSize: 11,
