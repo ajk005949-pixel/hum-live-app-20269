@@ -6,7 +6,7 @@ import {
   batchGetFirestoreDocuments,
   beginFirestoreTransaction,
   commitFirestoreTransaction,
-  getFirestoreDocument,
+  getFirestoreDocument,\n  getFirestoreAccessToken,
 } from "../src/firestore-admin.js";
 
 const { privateKey } = generateKeyPairSync("rsa", {
@@ -26,10 +26,32 @@ const env = {
 
 test("Firestore admin obtains scoped Google OAuth token using service account JWT", async () => {
   let request;
-  const token = await (await import("../src/firestore-admin.js")).getFirestoreAccessTokenForTest;
-  assert.equal(token, undefined);
-  const { default: unused } = {};
-  assert.equal(unused, undefined);
+  const token = await getFirestoreAccessToken(env, async (url, options) => {
+    request = { url, options };
+    return Response.json({ access_token: "google-access-token", expires_in: 3600 });
+  }, () => 1_800_000_000);
+  assert.equal(token, "google-access-token");
+  assert.equal(request.url, "https://oauth2.googleapis.com/token");
+  assert.equal(request.options.method, "POST");
+  const form = new URLSearchParams(request.options.body);
+  assert.equal(form.get("grant_type"), "urn:ietf:params:oauth:grant-type:jwt-bearer");
+  const assertion = form.get("assertion");
+  assert.equal(typeof assertion, "string");
+  assert.ok(assertion.split(".").length === 3);
+});
+
+test("service-account configuration must match the Firebase project", async () => {
+  await assert.rejects(
+    getFirestoreAccessToken({
+      ...env,
+      FIREBASE_SERVICE_ACCOUNT_JSON: JSON.stringify({
+        project_id: "another-project",
+        client_email: "worker@example.iam.gserviceaccount.com",
+        private_key: privateKey,
+      }),
+    }, async () => Response.json({ access_token: "no" })),
+    /mismatched/,
+  );
 });
 
 test("begin transaction sends read-write request", async () => {
