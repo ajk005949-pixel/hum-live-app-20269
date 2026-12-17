@@ -36,3 +36,16 @@ The Flutter app must obtain the signed-in user's Firebase ID token, call `/api/r
 Firestore security rules must allow authenticated users to read the required live room document. Review and test those rules before production use.
 
 This source package is not a completed deployment. It must be installed, configured, deployed, and tested in your Cloudflare account before it is live.
+
+
+## Flutter release configuration
+
+The Flutter client reads the public Worker base URL from the compile-time
+value `AGORA_TOKEN_SERVER_URL`. In the GitHub repository, add an Actions
+configuration variable named `AGORA_TOKEN_SERVER_URL` with the deployed
+Worker origin (for example, the origin only; do not append
+`/api/rtc-token`). The APK workflow appends that endpoint automatically.
+
+The Worker must already be deployed and its `AGORA_APP_CERTIFICATE` secret
+must be configured in Cloudflare. Never add the certificate to GitHub
+variables, Flutter build arguments, or source control.
