@@ -39,11 +39,16 @@ async function verifyFirebaseToken(request, env) {
   const jwks = createRemoteJWKSet(
     new URL("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com")
   );
-  const { payload } = await jwtVerify(match[1], jwks, {
-    issuer: `https://securetoken.google.com/${projectId}`,
-    audience: projectId,
-    algorithms: ["RS256"]
-  });
+  let payload;
+  try {
+    ({ payload } = await jwtVerify(match[1], jwks, {
+      issuer: `https://securetoken.google.com/${projectId}`,
+      audience: projectId,
+      algorithms: ["RS256"]
+    }));
+  } catch {
+    throw new Error("Invalid Firebase ID token.");
+  }
   if (!payload.sub) throw new Error("Invalid Firebase user.");
   return { uid: payload.sub, idToken: match[1] };
 }
