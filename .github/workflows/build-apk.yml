@@ -20,6 +20,10 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Install Worker dependencies
+        working-directory: cloudflare-worker
+        run: npm install --ignore-scripts
+
       - name: Test secure finance policy
         working-directory: cloudflare-worker
         run: npm test
