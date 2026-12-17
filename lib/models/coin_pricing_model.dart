@@ -32,6 +32,9 @@ class CoinPricingConfig {
     if (!isValid || amountPaisa <= 0) {
       throw ArgumentError('A valid pricing configuration and positive amount are required.');
     }
+    if (amountPaisa > (0x7fffffffffffffff ~/ coinsPerRupee)) {
+      throw ArgumentError('Recharge amount is too large to calculate safely.');
+    }
     return (amountPaisa * coinsPerRupee) ~/ 100;
   }
 
