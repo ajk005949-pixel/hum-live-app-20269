@@ -8,11 +8,11 @@ This Firebase Functions package implements the approved seven-day account deleti
 - `cancelAccountDeletion`: authenticated callable; allows cancellation only before the trusted deadline.
 - `processExpiredAccountDeletions`: scheduled server job that runs every 15 minutes and permanently removes due accounts.
 
-The client must reauthenticate with the linked Google or email/password provider before calling either callable.
+The client must reauthenticate with the linked Google or email/password provider before calling either callable. The server independently checks that the Firebase ID token authentication time is no more than five minutes old.
 
 ## Data handling
 
-The cleanup removes the user's profile and its followers, following, and notifications subcollections; removes reciprocal social-graph references; deletes live rooms hosted by the account; and removes messages authored by the account while retaining the other participant's conversation history with a "Deleted account" label.
+The cleanup removes the user's profile and its followers, following, and notifications subcollections; removes reciprocal social-graph references; deletes live rooms hosted by the account; and removes messages authored by the account while retaining the other participant's conversation history with a "Deleted account" label. A transaction-based processing lease prevents overlapping scheduled runs from deleting the same account concurrently; failed jobs return to the retry queue.
 
 Financial and platform audit ledgers are deliberately retained. The cleanup does not recursively delete root-level financial collections.
 
