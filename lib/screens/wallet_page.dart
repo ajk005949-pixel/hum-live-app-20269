@@ -36,12 +36,7 @@ class _WalletPageState extends State<WalletPage> {
   List<_PaymentMethod> get _methods =>
       _action == _WalletAction.recharge ? _rechargeMethods : _withdrawalMethods;
 
-  static const CoinPricingConfig _coinPricing = CoinPricingConfig(
-    coinsPerRupee: 5,
-    version: 1,
-    effectiveFrom: DateTime.utc(2026, 12, 18),
-    updatedBy: 'HUM-LIVE-LAUNCH-DEFAULT',
-  );
+  static final CoinPricingConfig _coinPricing = CoinPricingConfig.launchDefault;
 
   Widget _coinPackagePresets() {
     return Column(
