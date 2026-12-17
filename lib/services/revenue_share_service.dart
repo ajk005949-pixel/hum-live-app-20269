@@ -67,8 +67,17 @@ class RevenueShareService {
         superOwnerId.trim().isEmpty) {
       throw ArgumentError('Transaction and recipient IDs are required.');
     }
-    if (!allocation.isBalanced) {
-      throw StateError('Revenue allocation is not balanced.');
+    if (!allocation.isBalanced ||
+        allocation.grossAmountMinor < 0 ||
+        allocation.streamerAmountMinor < 0 ||
+        allocation.agencyOwnerAmountMinor < 0 ||
+        allocation.superOwnerAmountMinor < 0 ||
+        allocation.applicationFundAmountMinor < 0 ||
+        allocation.configVersion <= 0) {
+      throw StateError('Revenue allocation contains invalid amounts or version.');
+    }
+    if (currency.trim().isEmpty) {
+      throw ArgumentError('A valid currency code is required.');
     }
     final hasAgencyOwner = agencyOwnerId != null;
     if (hasAgencyOwner != (allocation.agencyOwnerAmountMinor > 0)) {
