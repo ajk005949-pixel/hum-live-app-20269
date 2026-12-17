@@ -41,7 +41,7 @@ class LiveService {
       title: title,
       description: description,
       coverImage: coverImage,
-      roomType: isPremiumEnabled ? 'premium' : 'public',
+      roomType: isPremiumEnabled ? 'Premium' : 'Public',
       viewerCount: 0,
       totalLikes: 0,
       premiumEntryPrice: isPremiumEnabled ? premiumEntryPrice : 0,
