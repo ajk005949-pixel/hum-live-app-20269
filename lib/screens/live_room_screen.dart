@@ -24,6 +24,7 @@ class LiveRoomScreen extends StatefulWidget {
 
 class _LiveRoomScreenState extends State<LiveRoomScreen> {
   RtcEngine? _engine;
+  RtcEngineEventHandler? _eventHandler;
   final Set<int> _remoteUids = <int>{};
   bool _joining = true;
   bool _joined = false;
@@ -64,8 +65,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
         await engine.enableVideo();
       }
 
-      engine.registerEventHandler(
-        RtcEngineEventHandler(
+      _eventHandler = RtcEngineEventHandler(
           onJoinChannelSuccess: (connection, elapsed) {
             if (!mounted) return;
             setState(() {
@@ -84,8 +84,8 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
           onError: (errorCode, message) {
             debugPrint('Agora error: $errorCode $message');
           },
-        ),
-      );
+        );
+      engine.registerEventHandler(_eventHandler!);
 
       if (widget.isHost) {
         await engine.startPreview();
@@ -135,9 +135,11 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     _engine = null;
     if (engine == null) return;
     try {
-      engine.unregisterEventHandler(
-        RtcEngineEventHandler(),
-      );
+      final handler = _eventHandler;
+      if (handler != null) {
+        engine.unregisterEventHandler(handler);
+        _eventHandler = null;
+      }
       await engine.leaveChannel();
       await engine.release();
     } catch (error) {
