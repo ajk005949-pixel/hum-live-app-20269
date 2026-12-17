@@ -16,6 +16,19 @@ function requireUid(request) {
   return request.auth.uid;
 }
 
+function requireRecentAuthentication(request) {
+  const uid = requireUid(request);
+  const authTimeSeconds = Number(request.auth.token.auth_time || 0);
+  const ageSeconds = Math.floor(Date.now() / 1000) - authTimeSeconds;
+  if (!authTimeSeconds || ageSeconds < 0 || ageSeconds > 5 * 60) {
+    throw new HttpsError(
+      "failed-precondition",
+      "Please verify your identity again before changing account deletion settings.",
+    );
+  }
+  return uid;
+}
+
 exports.requestAccountDeletion = onCall({ region: REGION }, async (request) => {
   const uid = requireUid(request);
   const userRef = db.collection("users").doc(uid);
