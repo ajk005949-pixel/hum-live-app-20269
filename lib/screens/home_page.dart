@@ -81,12 +81,14 @@ class _HomePageState extends State<HomePage> {
 
       final data = document.data() ?? <String, dynamic>{};
 
-      final savedRole = (data['role'] ?? 'User').toString().trim();
+      // Privileged roles must come from trusted Firebase Custom Claims.
+      // Never grant platform access from the client-editable user document.
+      final tokenResult = await user.getIdTokenResult(true);
+      final claims = tokenResult.claims ?? <String, dynamic>{};
+      final claimedRole = (claims['role'] ?? 'User').toString().trim();
 
-      // Elevated roles are valid only when Firestore Rules prevent
-      // ordinary users from changing the role field themselves.
-      final verifiedRole = allowedRoles.contains(savedRole)
-          ? savedRole
+      final verifiedRole = allowedRoles.contains(claimedRole)
+          ? claimedRole
           : 'User';
 
       if (!mounted) return;
