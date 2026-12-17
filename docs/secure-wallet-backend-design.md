@@ -22,6 +22,14 @@ Status: design contract only. This document does not enable payments, credit coi
 - The existing Cloudflare Worker issues Agora RTC tokens only. It has no wallet endpoint or trusted Firestore transaction service.
 - Current `firestore.rules` only define `withdrawal_requests`; they are not a complete application ruleset. Do not deploy a partial replacement.
 
+## Agency membership governance requirements
+
+The approved agency policy requires one active agency membership per streamer at a time. Agency creation, owner assignment, member approval, suspension, and agency transfer must be authorized by the trusted Super Owner role on the backend. Agency owners may submit or review requests only within the permissions explicitly granted by the Super Owner; they cannot independently activate a revenue-bearing membership.
+
+The existing `lib/models/agency_model.dart` is a data model, while `lib/services/agency_service.dart` is an in-memory demo service. Its current member approval path checks the agency owner, not the Super Owner, and it does not enforce cross-agency uniqueness. It must not be used as the source of truth for revenue attribution.
+
+For each gift/revenue event, the backend must resolve the streamer’s single active membership and agency owner inside the same trusted transaction boundary, then persist an immutable attribution snapshot (streamer UID, agency ID if any, agency-owner UID if any, membership/version identifier, and effective timestamp) with the transaction. Later agency changes must not rewrite historical attribution. If there is no active approved membership, no agency-owner ledger entry is created and the 10% agency share is credited to the Application Fund, making its share 30% for that event.
+
 ## Proposed server-owned Firestore records
 
 These are proposed names and fields for implementation review; they are not live collections yet.
