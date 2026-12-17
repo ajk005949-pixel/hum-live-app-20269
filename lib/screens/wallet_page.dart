@@ -13,31 +13,31 @@ class _WalletPageState extends State<WalletPage> {
   final List<Map<String, dynamic>> paymentMethods = [
     {
       'name': 'JazzCash',
-      'subtitle': 'Pay through JazzCash',
+      'subtitle': 'JazzCash · enter details for this transaction only',
       'icon': Icons.account_balance_wallet,
       'color': Color(0xFFE53935),
     },
     {
       'name': 'Easypaisa',
-      'subtitle': 'Pay through Easypaisa',
+      'subtitle': 'Easypaisa · enter details for this transaction only',
       'icon': Icons.phone_android,
       'color': Color(0xFF43A047),
     },
     {
       'name': 'Google Play',
-      'subtitle': 'Google Play payment',
+      'subtitle': 'Recharge only · Google Play billing',
       'icon': Icons.shop,
       'color': Color(0xFF4285F4),
     },
     {
-      'name': 'Debit / Credit Card',
-      'subtitle': 'Visa and Mastercard',
+      'name': 'Visa Debit Card',
+      'subtitle': 'Card payment · provider connection required',
       'icon': Icons.credit_card,
       'color': Color(0xFF3949AB),
     },
     {
       'name': 'Bank Account',
-      'subtitle': 'Bank transfer payment',
+      'subtitle': 'Bank transfer · enter details for this transaction only',
       'icon': Icons.account_balance,
       'color': Color(0xFF8E24AA),
     },
@@ -338,7 +338,7 @@ class _WalletPageState extends State<WalletPage> {
           walletAction(
             icon: Icons.money,
             title: 'Withdraw Money',
-            subtitle: 'Withdrawal service',
+            subtitle: 'Choose a supported payout method; no details are saved',
             onTap: () {
               showMessage(
                 'Withdrawal service is not connected yet.',
