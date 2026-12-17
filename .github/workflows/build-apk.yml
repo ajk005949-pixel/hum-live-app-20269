@@ -236,18 +236,6 @@ jobs:
           grep -E 'namespace|applicationId|ndkVersion' \
             android/app/build.gradle.kts
 
-      - name: Get SHA fingerprints
-        run: |
-          cd android
-          chmod +x gradlew
-
-          echo "===== HUM LIVE SHA FINGERPRINTS ====="
-
-          ./gradlew :app:signingReport \
-            --console=plain --no-daemon
-
-          echo "===== SIGNING REPORT COMPLETED ====="
-
       - name: Build HUM LIVE APK
         env:
           AGORA_TOKEN_SERVER_URL: ${{ vars.AGORA_TOKEN_SERVER_URL }}
