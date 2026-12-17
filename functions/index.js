@@ -194,7 +194,6 @@ exports.processExpiredAccountDeletions = onSchedule({
 }, async () => {
   const now = admin.firestore.Timestamp.now();
   const dueJobs = await db.collection("account_deletion_jobs")
-    .where("status", "==", "pending")
     .where("scheduledFor", "<=", now)
     .orderBy("scheduledFor")
     .limit(50)
