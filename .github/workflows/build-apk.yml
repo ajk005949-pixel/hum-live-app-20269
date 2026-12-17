@@ -30,6 +30,42 @@ jobs:
       - name: Create Android platform
         run: flutter create --platforms=android .
 
+      - name: Add Agora Android permissions
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          if not manifest.exists():
+              raise Exception("Generated AndroidManifest.xml is missing")
+
+          source = manifest.read_text()
+          permissions = [
+              "android.permission.INTERNET",
+              "android.permission.CAMERA",
+              "android.permission.RECORD_AUDIO",
+              "android.permission.MODIFY_AUDIO_SETTINGS",
+              "android.permission.ACCESS_WIFI_STATE",
+              "android.permission.ACCESS_NETWORK_STATE",
+              "android.permission.BLUETOOTH",
+              "android.permission.BLUETOOTH_CONNECT",
+          ]
+
+          for permission in permissions:
+              declaration = f'<uses-permission android:name="{permission}" />'
+              if declaration not in source:
+                  source = re.sub(
+                      r'(<manifest[^>]*>)',
+                      r'\\1\\n    ' + declaration,
+                      source,
+                      count=1
+                  )
+
+          manifest.write_text(source)
+          print("Agora camera, microphone and network permissions configured.")
+          PY
+
       - name: Restore Android Debug Keystore
         uses: actions/cache@v4
         with:
@@ -209,7 +245,11 @@ jobs:
           echo "===== SIGNING REPORT COMPLETED ====="
 
       - name: Build HUM LIVE APK
-        run: flutter build apk --release
+        env:
+          AGORA_TOKEN_SERVER_URL: ${{ vars.AGORA_TOKEN_SERVER_URL }}
+        run: |
+          flutter build apk --release \\
+            --dart-define=AGORA_TOKEN_SERVER_URL="${AGORA_TOKEN_SERVER_URL}"
 
       - name: Verify APK
         run: |
