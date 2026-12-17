@@ -269,3 +269,5 @@ jobs:
 # Keep the integration branch continuously build-validated.
 
 # Validate the complete live-room recovery and video-controller updates.
+
+# Validate host self-entry routing from Home and Explore.
