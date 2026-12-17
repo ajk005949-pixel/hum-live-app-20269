@@ -197,6 +197,38 @@ class _LivePageState extends State<LivePage> {
     }
   }
 
+  Future<void> _resumeLive() async {
+    final roomId = activeRoomId;
+    if (roomId == null) return;
+
+    try {
+      final room = await _firestore.collection('live_rooms').doc(roomId).get();
+      if (!room.exists || room.data()?['status'] != 'live') {
+        if (mounted) setState(() => activeRoomId = null);
+        _showMessage('Your previous live room is no longer active.');
+        return;
+      }
+
+      final title = (room.data()?['title'] ?? titleController.text).toString();
+      if (!mounted) return;
+
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => LiveRoomScreen(
+            roomId: roomId,
+            title: title,
+            isHost: true,
+          ),
+        ),
+      );
+
+      if (mounted) setState(() => activeRoomId = null);
+    } catch (error) {
+      debugPrint('Resume live error: $error');
+      _showMessage('Could not reopen your live room.');
+    }
+  }
+
   void _showMessage(String message) {
     if (!mounted) return;
 
@@ -274,7 +306,7 @@ class _LivePageState extends State<LivePage> {
                     ),
                     onPressed: isStarting || isEnding
                         ? null
-                        : (isLive ? stopLive : startLive),
+                        : (isLive ? _resumeLive : startLive),
                     child: isStarting || isEnding
                         ? const SizedBox(
                             height: 20,
@@ -284,7 +316,7 @@ class _LivePageState extends State<LivePage> {
                             ),
                           )
                         : Text(
-                            isLive ? 'End Live Room' : 'Start Live',
+                            isLive ? 'Resume Live Room' : 'Start Live',
                             style: const TextStyle(
                               fontWeight: FontWeight.bold,
                             ),
