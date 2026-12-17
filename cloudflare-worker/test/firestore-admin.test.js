@@ -6,7 +6,8 @@ import {
   batchGetFirestoreDocuments,
   beginFirestoreTransaction,
   commitFirestoreTransaction,
-  getFirestoreDocument,\n  getFirestoreAccessToken,
+  getFirestoreDocument,
+  getFirestoreAccessToken,
 } from "../src/firestore-admin.js";
 
 const { privateKey } = generateKeyPairSync("rsa", {
