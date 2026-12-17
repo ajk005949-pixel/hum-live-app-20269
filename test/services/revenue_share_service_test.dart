@@ -125,6 +125,39 @@ void main() {
     );
   });
 
+  test('agency recipient mapping must match the calculated allocation', () {
+    final noAgencyAllocation = service.calculateAllocation(
+      grossAmountMinor: 10000,
+      config: config,
+      hasAgencyOwner: false,
+    );
+    expect(
+      () => service.buildLedgerEntries(
+        transactionId: 'mismatch-no-agency',
+        streamerId: 'streamer-1',
+        agencyOwnerId: 'unexpected-owner',
+        superOwnerId: 'owner-1',
+        allocation: noAgencyAllocation,
+      ),
+      throwsArgumentError,
+    );
+
+    final agencyAllocation = service.calculateAllocation(
+      grossAmountMinor: 10000,
+      config: config,
+    );
+    expect(
+      () => service.buildLedgerEntries(
+        transactionId: 'mismatch-missing-owner',
+        streamerId: 'streamer-1',
+        agencyOwnerId: null,
+        superOwnerId: 'owner-1',
+        allocation: agencyAllocation,
+      ),
+      throwsArgumentError,
+    );
+  });
+
   test('streamer who owns the agency receives two separate ledger entries', () {
     final allocation = service.calculateAllocation(
       grossAmountMinor: 10000,
