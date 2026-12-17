@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../main.dart';
+import 'live_room_page.dart';
 
 class LivePage extends StatefulWidget {
   const LivePage({super.key});
@@ -51,6 +52,18 @@ class _LivePageState extends State<LivePage> {
     } catch (e) {
       debugPrint('Active room error: $e');
     }
+  }
+
+  Future<void> _openActiveRoom() async {
+    final roomId = activeRoomId;
+    if (roomId == null) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => LiveRoomPage(roomId: roomId, isHost: true),
+      ),
+    );
+    await _findMyActiveRoom();
   }
 
   Future<void> startLive() async {
@@ -135,7 +148,8 @@ class _LivePageState extends State<LivePage> {
         activeRoomId = roomRef.id;
       });
 
-      _showMessage('Your live room has started.');
+      _showMessage('Your live room has been created. Connecting camera and microphone…');
+      await _openActiveRoom();
     } catch (e) {
       _showMessage('Could not start live. Please try again.');
       debugPrint('Start live error: $e');
@@ -147,32 +161,12 @@ class _LivePageState extends State<LivePage> {
   }
 
   Future<void> stopLive() async {
-    final roomId = activeRoomId;
-    if (roomId == null || isEnding) return;
-
+    if (isEnding || activeRoomId == null) return;
     setState(() => isEnding = true);
-
     try {
-      await _firestore.collection('live_rooms').doc(roomId).update({
-        'status': 'ended',
-        'endedAt': FieldValue.serverTimestamp(),
-      });
-
-      if (!mounted) return;
-
-      setState(() {
-        activeRoomId = null;
-      });
-
-      titleController.clear();
-      _showMessage('Your live room has ended.');
-    } catch (e) {
-      _showMessage('Could not end live. Please try again.');
-      debugPrint('End live error: $e');
+      await _openActiveRoom();
     } finally {
-      if (mounted) {
-        setState(() => isEnding = false);
-      }
+      if (mounted) setState(() => isEnding = false);
     }
   }
 
@@ -300,6 +294,12 @@ class _LivePageState extends State<LivePage> {
                     color: Colors.white,
                     size: 55,
                   ),
+                  const SizedBox(height: 12),
+                  ElevatedButton.icon(
+                    onPressed: isEnding ? null : _openActiveRoom,
+                    icon: const Icon(Icons.play_arrow),
+                    label: const Text('Open Live Room'),
+                  ),
                   const SizedBox(height: 10),
                   Text(
                     titleController.text,
@@ -318,7 +318,7 @@ class _LivePageState extends State<LivePage> {
                   ),
                   const SizedBox(height: 12),
                   const Text(
-                    'Camera and microphone streaming require a streaming service.',
+                    'Open the room to start your camera and microphone stream.',
                     style: TextStyle(
                       color: Colors.white70,
                       fontSize: 11,
