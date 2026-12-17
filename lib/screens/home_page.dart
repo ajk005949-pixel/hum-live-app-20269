@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -10,6 +9,7 @@ import 'wallet_page.dart';
 import 'profile_page.dart';
 import 'settings_page.dart';
 import 'super_owner_dashboard_page.dart';
+import 'streamer_dashboard_page.dart';
 
 const Color humPink = Color(0xFFD94391);
 const Color humLightPink = Color(0xFFFFF5FA);
@@ -37,11 +37,9 @@ class _HomePageState extends State<HomePage> {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
   int selectedIndex = 0;
-
   String userName = '';
   String currentRole = 'User';
   String country = 'Not set';
-
   bool isLoadingProfile = true;
 
   static const Set<String> allowedRoles = {
@@ -60,7 +58,6 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _loadUserData() async {
     final user = _auth.currentUser;
-
     if (user == null) {
       if (!mounted) return;
       setState(() {
@@ -71,44 +68,31 @@ class _HomePageState extends State<HomePage> {
     }
 
     try {
-      final document = await _firestore
-          .collection('users')
-          .doc(user.uid)
-          .get();
-
+      final document =
+          await _firestore.collection('users').doc(user.uid).get();
       if (!document.exists) {
         throw Exception('User profile does not exist');
       }
-
       final data = document.data() ?? <String, dynamic>{};
 
       // Privileged roles must come from trusted Firebase Custom Claims.
-      // Never grant platform access from the client-editable user document.
       final tokenResult = await user.getIdTokenResult(true);
       final claims = tokenResult.claims ?? <String, dynamic>{};
       final claimedRole = (claims['role'] ?? 'User').toString().trim();
-
-      final verifiedRole = allowedRoles.contains(claimedRole)
-          ? claimedRole
-          : 'User';
+      final verifiedRole =
+          allowedRoles.contains(claimedRole) ? claimedRole : 'User';
 
       if (!mounted) return;
-
       setState(() {
-        userName = (data['name'] ??
-                user.displayName ??
-                widget.name)
-            .toString();
-
+        userName =
+            (data['name'] ?? user.displayName ?? widget.name).toString();
         country = (data['country'] ?? widget.country).toString();
         currentRole = verifiedRole;
         isLoadingProfile = false;
       });
     } catch (e) {
       debugPrint('HUM LIVE profile loading error: $e');
-
       if (!mounted) return;
-
       setState(() {
         currentRole = 'User';
         isLoadingProfile = false;
@@ -141,19 +125,22 @@ class _HomePageState extends State<HomePage> {
   void _openSettings() {
     Navigator.push(
       context,
+      MaterialPageRoute(builder: (_) => const SettingsPage()),
+    );
+  }
+
+  void _openStreamerDashboard() {
+    Navigator.push(
+      context,
       MaterialPageRoute(
-        builder: (_) => const SettingsPage(),
-      ),
+          builder: (_) => const StreamerDashboardPage()),
     );
   }
 
   Widget _buildHomeContent() {
     final user = _auth.currentUser;
-
     if (user == null) {
-      return const Center(
-        child: Text('Please sign in to continue.'),
-      );
+      return const Center(child: Text('Please sign in to continue.'));
     }
 
     return ListView(
@@ -164,9 +151,7 @@ class _HomePageState extends State<HomePage> {
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: humPink.withOpacity(0.18),
-            ),
+            border: Border.all(color: humPink.withOpacity(0.18)),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -174,44 +159,33 @@ class _HomePageState extends State<HomePage> {
               const Text(
                 'Welcome to HUM LIVE',
                 style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.black,
-                ),
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.black),
               ),
               const SizedBox(height: 8),
-              Text(
-                userName,
-                style: const TextStyle(
-                  fontSize: 18,
-                  color: humPink,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
+              Text(userName,
+                  style: const TextStyle(
+                      fontSize: 18,
+                      color: humPink,
+                      fontWeight: FontWeight.w600)),
               const SizedBox(height: 5),
               Row(
                 children: [
-                  const Text(
-                    'Role: ',
-                    style: TextStyle(color: Colors.black87),
-                  ),
+                  const Text('Role: ',
+                      style: TextStyle(color: Colors.black87)),
                   if (isLoadingProfile)
                     const SizedBox(
                       height: 14,
                       width: 14,
                       child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: humPink,
-                      ),
+                          strokeWidth: 2, color: humPink),
                     )
                   else
-                    Text(
-                      currentRole,
-                      style: const TextStyle(
-                        color: Colors.black87,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
+                    Text(currentRole,
+                        style: const TextStyle(
+                            color: Colors.black87,
+                            fontWeight: FontWeight.w600)),
                 ],
               ),
             ],
@@ -226,8 +200,7 @@ class _HomePageState extends State<HomePage> {
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (_) => const SuperOwnerDashboardPage(),
-                  ),
+                      builder: (_) => const SuperOwnerDashboardPage()),
                 );
               },
               icon: const Icon(Icons.admin_panel_settings),
@@ -235,38 +208,37 @@ class _HomePageState extends State<HomePage> {
             ),
           ),
         ],
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 50,
+          child: OutlinedButton.icon(
+            onPressed: _openStreamerDashboard,
+            icon: const Icon(Icons.video_camera_front),
+            label: const Text('Streamer Dashboard'),
+          ),
+        ),
         const SizedBox(height: 20),
         SizedBox(
           height: 52,
           child: ElevatedButton.icon(
-            onPressed: () {
-              setState(() {
-                selectedIndex = 2;
-              });
-            },
+            onPressed: () => setState(() => selectedIndex = 2),
             icon: const Icon(Icons.video_call),
-            label: const Text(
-              'Start Live Streaming',
-              style: TextStyle(fontWeight: FontWeight.bold),
-            ),
+            label: const Text('Start Live Streaming',
+                style: TextStyle(fontWeight: FontWeight.bold)),
             style: ElevatedButton.styleFrom(
               backgroundColor: humPink,
               foregroundColor: Colors.white,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
+                  borderRadius: BorderRadius.circular(14)),
             ),
           ),
         ),
         const SizedBox(height: 24),
-        const Text(
-          'Live Rooms',
-          style: TextStyle(
-            fontSize: 20,
-            fontWeight: FontWeight.bold,
-            color: Colors.black,
-          ),
-        ),
+        const Text('Live Rooms',
+            style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+                color: Colors.black)),
         const SizedBox(height: 12),
         StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
           stream: _firestore
@@ -277,80 +249,54 @@ class _HomePageState extends State<HomePage> {
             if (snapshot.hasError) {
               return const Padding(
                 padding: EdgeInsets.all(16),
-                child: Text(
-                  'Unable to load live rooms.',
-                  style: TextStyle(color: Colors.grey),
-                ),
+                child: Text('Unable to load live rooms.',
+                    style: TextStyle(color: Colors.grey)),
               );
             }
-
             if (snapshot.connectionState == ConnectionState.waiting) {
               return const Center(
-                child: CircularProgressIndicator(color: humPink),
-              );
+                  child: CircularProgressIndicator(color: humPink));
             }
-
             final rooms = snapshot.data?.docs ?? [];
-
             if (rooms.isEmpty) {
               return Container(
                 padding: const EdgeInsets.all(22),
                 decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(15),
-                ),
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(15)),
                 child: const Column(
                   children: [
-                    Icon(
-                      Icons.live_tv,
-                      size: 42,
-                      color: humPink,
-                    ),
+                    Icon(Icons.live_tv, size: 42, color: humPink),
                     SizedBox(height: 10),
-                    Text(
-                      'No one is live right now.',
-                      style: TextStyle(color: Colors.black87),
-                    ),
+                    Text('No one is live right now.',
+                        style: TextStyle(color: Colors.black87)),
                   ],
                 ),
               );
             }
-
             return Column(
               children: rooms.map((room) {
                 final data = room.data();
-                final title =
-                    (data['title'] ?? 'Live Room').toString();
+                final title = (data['title'] ?? 'Live Room').toString();
                 final hostName =
                     (data['hostName'] ?? 'HUM LIVE Host').toString();
-
                 return Card(
                   color: Colors.white,
                   margin: const EdgeInsets.only(bottom: 12),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
+                      borderRadius: BorderRadius.circular(14)),
                   child: ListTile(
                     leading: const CircleAvatar(
                       backgroundColor: humLightPink,
-                      child: Icon(
-                        Icons.live_tv,
-                        color: humPink,
-                      ),
+                      child: Icon(Icons.live_tv, color: humPink),
                     ),
-                    title: Text(
-                      title,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: Colors.black,
-                      ),
-                    ),
+                    title: Text(title,
+                        style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: Colors.black)),
                     subtitle: Text('Host: $hostName'),
-                    trailing: const Icon(
-                      Icons.circle,
-                      color: Colors.red,
-                      size: 12,
-                    ),
+                    trailing: const Icon(Icons.circle,
+                        color: Colors.red, size: 12),
                   ),
                 );
               }).toList(),
@@ -359,22 +305,16 @@ class _HomePageState extends State<HomePage> {
         ),
         const SizedBox(height: 20),
         const Center(
-          child: Text(
-            'HUM LIVE',
-            style: TextStyle(
-              fontSize: 23,
-              fontWeight: FontWeight.bold,
-              color: humPink,
-            ),
-          ),
+          child: Text('HUM LIVE',
+              style: TextStyle(
+                  fontSize: 23,
+                  fontWeight: FontWeight.bold,
+                  color: humPink)),
         ),
         const SizedBox(height: 5),
         const Center(
-          child: Text(
-            'Your Live Streaming Community',
-            style: TextStyle(color: Colors.grey),
-          ),
-        ),
+            child: Text('Your Live Streaming Community',
+                style: TextStyle(color: Colors.grey))),
         const SizedBox(height: 20),
       ],
     );
@@ -397,30 +337,21 @@ class _HomePageState extends State<HomePage> {
         backgroundColor: humLightPink,
         elevation: 0,
         centerTitle: true,
-        title: Text(
-          titles[selectedIndex],
-          style: const TextStyle(
-            color: Colors.black,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
+        title: Text(titles[selectedIndex],
+            style: const TextStyle(
+                color: Colors.black, fontWeight: FontWeight.bold)),
         iconTheme: const IconThemeData(color: humPink),
         actions: [
           IconButton(
-            onPressed: _openSettings,
-            icon: const Icon(Icons.settings_outlined),
-            tooltip: 'Settings',
-          ),
+              onPressed: _openSettings,
+              icon: const Icon(Icons.settings_outlined),
+              tooltip: 'Settings'),
         ],
       ),
       body: _selectedPage(),
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: selectedIndex,
-        onTap: (index) {
-          setState(() {
-            selectedIndex = index;
-          });
-        },
+        onTap: (index) => setState(() => selectedIndex = index),
         type: BottomNavigationBarType.fixed,
         backgroundColor: Colors.white,
         selectedItemColor: humPink,
@@ -429,35 +360,29 @@ class _HomePageState extends State<HomePage> {
         unselectedFontSize: 10,
         items: const [
           BottomNavigationBarItem(
-            icon: Icon(Icons.home_outlined),
-            activeIcon: Icon(Icons.home),
-            label: 'Home',
-          ),
+              icon: Icon(Icons.home_outlined),
+              activeIcon: Icon(Icons.home),
+              label: 'Home'),
           BottomNavigationBarItem(
-            icon: Icon(Icons.explore_outlined),
-            activeIcon: Icon(Icons.explore),
-            label: 'Discover',
-          ),
+              icon: Icon(Icons.explore_outlined),
+              activeIcon: Icon(Icons.explore),
+              label: 'Discover'),
           BottomNavigationBarItem(
-            icon: Icon(Icons.video_call_outlined),
-            activeIcon: Icon(Icons.video_call),
-            label: 'On Live',
-          ),
+              icon: Icon(Icons.video_call_outlined),
+              activeIcon: Icon(Icons.video_call),
+              label: 'On Live'),
           BottomNavigationBarItem(
-            icon: Icon(Icons.chat_bubble_outline),
-            activeIcon: Icon(Icons.chat),
-            label: 'Message',
-          ),
+              icon: Icon(Icons.chat_bubble_outline),
+              activeIcon: Icon(Icons.chat),
+              label: 'Message'),
           BottomNavigationBarItem(
-            icon: Icon(Icons.account_balance_wallet_outlined),
-            activeIcon: Icon(Icons.account_balance_wallet),
-            label: 'Wallet',
-          ),
+              icon: Icon(Icons.account_balance_wallet_outlined),
+              activeIcon: Icon(Icons.account_balance_wallet),
+              label: 'Wallet'),
           BottomNavigationBarItem(
-            icon: Icon(Icons.person_outline),
-            activeIcon: Icon(Icons.person),
-            label: 'Profile',
-          ),
+              icon: Icon(Icons.person_outline),
+              activeIcon: Icon(Icons.person),
+              label: 'Profile'),
         ],
       ),
     );
