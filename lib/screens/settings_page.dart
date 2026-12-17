@@ -596,8 +596,11 @@ class SettingsPage extends StatelessWidget {
 
     try {
       await FirebaseAuth.instance.signOut();
-      // Also clear the Google Sign-In session so the next login starts cleanly.
-      await GoogleSignIn().signOut();
+      // Clear the Google session when available; Firebase sign-out must still
+      // navigate away even if the Google plugin has no active session.
+      try {
+        await GoogleSignIn().signOut();
+      } catch (_) {}
 
       if (!context.mounted) return;
       Navigator.of(context).pushAndRemoveUntil(
