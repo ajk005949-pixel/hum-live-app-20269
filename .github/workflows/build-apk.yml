@@ -259,3 +259,5 @@ jobs:
 # Validate the complete live-room recovery and video-controller updates.
 
 # Validate host self-entry routing from Home and Explore.
+
+# Validate Android back-button cleanup for active streaming rooms.
