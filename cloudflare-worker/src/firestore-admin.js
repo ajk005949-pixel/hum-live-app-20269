@@ -1,0 +1,169 @@
+import { SignJWT, importPKCS8 } from "jose";
+
+const FIRESTORE_SCOPE = "https://www.googleapis.com/auth/datastore";
+const TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
+
+function serviceAccountFromEnv(env) {
+  let account;
+  try {
+    account = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT_JSON || "");
+  } catch {
+    throw new Error("Firebase service-account secret is missing or invalid JSON.");
+  }
+  if (!account || typeof account.client_email !== "string" ||
+      typeof account.private_key !== "string" ||
+      typeof account.project_id !== "string" ||
+      account.project_id !== env.FIREBASE_PROJECT_ID) {
+    throw new Error("Firebase service-account configuration is incomplete or mismatched.");
+  }
+  if (account.token_uri && account.token_uri !== TOKEN_ENDPOINT) {
+    throw new Error("Unexpected Google OAuth token endpoint.");
+  }
+  return account;
+}
+
+async function googleAccessToken(env, fetchImpl = fetch, nowSeconds = () => Math.floor(Date.now() / 1000)) {
+  const account = serviceAccountFromEnv(env);
+  const privateKey = await importPKCS8(account.private_key, "RS256");
+  const now = nowSeconds();
+  const assertion = await new SignJWT({
+    scope: FIRESTORE_SCOPE,
+  })
+    .setProtectedHeader({ alg: "RS256", typ: "JWT" })
+    .setIssuer(account.client_email)
+    .setAudience(TOKEN_ENDPOINT)
+    .setIssuedAt(now)
+    .setExpirationTime(now + 300)
+    .sign(privateKey);
+
+  const body = new URLSearchParams({
+    grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+    assertion,
+  });
+  const response = await fetchImpl(TOKEN_ENDPOINT, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body,
+  });
+  if (!response.ok) {
+    throw new Error(`Google OAuth token request failed (${response.status}).`);
+  }
+  const token = await response.json();
+  if (typeof token.access_token !== "string" || !token.access_token) {
+    throw new Error("Google OAuth did not return an access token.");
+  }
+  return token.access_token;
+}
+
+function databaseRoot(env) {
+  const projectId = encodeURIComponent(env.FIREBASE_PROJECT_ID || "");
+  if (!projectId) throw new Error("FIREBASE_PROJECT_ID is required.");
+  return `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)`;
+}
+
+async function firestoreRequest(url, accessToken, options = {}, fetchImpl = fetch) {
+  const response = await fetchImpl(url, {
+    ...options,
+    headers: {
+      authorization: `Bearer ${accessToken}`,
+      ...(options.body ? { "content-type": "application/json" } : {}),
+      ...(options.headers || {}),
+    },
+  });
+  if (!response.ok) {
+    const detail = (await response.text()).slice(0, 500);
+    const error = new Error(`Firestore request failed (${response.status}).`);
+    error.status = response.status;
+    error.detail = detail;
+    throw error;
+  }
+  if (response.status === 204) return null;
+  return response.json();
+}
+
+export async function beginFirestoreTransaction(env, accessToken, fetchImpl = fetch) {
+  return firestoreRequest(
+    `${databaseRoot(env)}:beginTransaction`,
+    accessToken,
+    {
+      method: "POST",
+      body: JSON.stringify({ options: { readWrite: {} } }),
+    },
+    fetchImpl,
+  );
+}
+
+export async function batchGetFirestoreDocuments(env, accessToken, documentNames, transaction, fetchImpl = fetch) {
+  if (!Array.isArray(documentNames) || documentNames.length === 0 ||
+      documentNames.some((name) => typeof name !== "string" || !name.startsWith(
+        `projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/`,
+      ))) {
+    throw new TypeError("A non-empty list of project-local Firestore document names is required.");
+  }
+  const response = await fetchImpl(`${databaseRoot(env)}/documents:batchGet`, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${accessToken}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ documents: documentNames, transaction }),
+  });
+  if (!response.ok) {
+    const detail = (await response.text()).slice(0, 500);
+    const error = new Error(`Firestore batchGet failed (${response.status}).`);
+    error.status = response.status;
+    error.detail = detail;
+    throw error;
+  }
+  const raw = await response.text();
+  if (!raw.trim()) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [parsed];
+  } catch {
+    return raw.split("\n").filter(Boolean).map((line) => JSON.parse(line));
+  }
+}
+
+export async function commitFirestoreTransaction(env, accessToken, transaction, writes, fetchImpl = fetch) {
+  if (!Array.isArray(writes) || writes.length === 0) {
+    throw new TypeError("A Firestore transaction must contain at least one write.");
+  }
+  return firestoreRequest(
+    `${databaseRoot(env)}:commit`,
+    accessToken,
+    {
+      method: "POST",
+      body: JSON.stringify({ transaction, writes }),
+    },
+    fetchImpl,
+  );
+}
+
+export async function abortFirestoreTransaction(env, accessToken, transaction, fetchImpl = fetch) {
+  if (!transaction) return;
+  return firestoreRequest(
+    `${databaseRoot(env)}:rollback`,
+    accessToken,
+    {
+      method: "POST",
+      body: JSON.stringify({ transaction }),
+    },
+    fetchImpl,
+  );
+}
+
+export async function getFirestoreDocument(env, accessToken, documentPath, fetchImpl = fetch) {
+  if (typeof documentPath !== "string" || !/^[A-Za-z0-9_/-]+$/.test(documentPath) ||
+      documentPath.startsWith("/") || documentPath.endsWith("/") ||
+      documentPath.split("/").some((part) => !part || part === "." || part === "..")) {
+    throw new TypeError("Invalid Firestore document path.");
+  }
+  const encodedPath = documentPath.split("/").map(encodeURIComponent).join("/");
+  return firestoreRequest(
+    `${databaseRoot(env)}/documents/${encodedPath}`,
+    accessToken,
+    { method: "GET" },
+    fetchImpl,
+  );
+}
