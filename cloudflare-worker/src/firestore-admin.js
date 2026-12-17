@@ -22,7 +22,7 @@ function serviceAccountFromEnv(env) {
   return account;
 }
 
-async function googleAccessToken(env, fetchImpl = fetch, nowSeconds = () => Math.floor(Date.now() / 1000)) {
+export async function getFirestoreAccessToken(env, fetchImpl = fetch, nowSeconds = () => Math.floor(Date.now() / 1000)) {
   const account = serviceAccountFromEnv(env);
   const privateKey = await importPKCS8(account.private_key, "RS256");
   const now = nowSeconds();
