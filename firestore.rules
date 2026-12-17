@@ -9,6 +9,33 @@ service cloud.firestore {
       return signedIn() && request.auth.token.role == 'Super Owner';
     }
 
+    match /live_rooms/{roomId} {
+      allow read: if signedIn();
+
+      allow create: if signedIn()
+        && request.resource.data.hostUid == request.auth.uid
+        && request.resource.data.roomId == roomId
+        && request.resource.data.status == 'live'
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 100
+        && request.resource.data.seats is map
+        && request.resource.data.keys().hasOnly([
+          'roomId', 'title', 'hostUid', 'hostName', 'country',
+          'status', 'createdAt', 'seats'
+        ]);
+
+      allow update: if signedIn()
+        && resource.data.hostUid == request.auth.uid
+        && resource.data.status == 'live'
+        && request.resource.data.status == 'ended'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'endedAt'
+        ]);
+
+      allow delete: if false;
+    }
+
     match /withdrawal_requests/{requestId} {
       allow create: if signedIn()
         && request.resource.data.userId == request.auth.uid
