@@ -13,6 +13,7 @@ class RevenueShareService {
   RevenueShareAllocation calculateAllocation({
     required int grossAmountMinor,
     required RevenueShareConfig config,
+    bool hasAgencyOwner = true,
   }) {
     if (grossAmountMinor < 0) {
       throw ArgumentError.value(
@@ -29,7 +30,10 @@ class RevenueShareService {
         (grossAmountMinor * basisPoints) ~/ RevenueShareConfig.totalBasisPoints;
 
     final streamer = portion(config.streamerBasisPoints);
-    final agencyOwner = portion(config.agencyOwnerBasisPoints);
+    // When no trusted agency owner is assigned, the agency's 10% is
+    // redirected to the Application Fund (not to the streamer or Super Owner).
+    final agencyOwner =
+        hasAgencyOwner ? portion(config.agencyOwnerBasisPoints) : 0;
     final superOwner = portion(config.superOwnerBasisPoints);
 
     // Assign integer-minor-unit rounding remainder to the Application Fund
@@ -51,7 +55,7 @@ class RevenueShareService {
   List<RevenueLedgerEntry> buildLedgerEntries({
     required String transactionId,
     required String streamerId,
-    required String agencyOwnerId,
+    required String? agencyOwnerId,
     required String superOwnerId,
     required RevenueShareAllocation allocation,
     DateTime? createdAt,
@@ -59,37 +63,50 @@ class RevenueShareService {
   }) {
     if (transactionId.trim().isEmpty ||
         streamerId.trim().isEmpty ||
-        agencyOwnerId.trim().isEmpty ||
+        (agencyOwnerId != null && agencyOwnerId.trim().isEmpty) ||
         superOwnerId.trim().isEmpty) {
       throw ArgumentError('Transaction and recipient IDs are required.');
     }
     if (!allocation.isBalanced) {
       throw StateError('Revenue allocation is not balanced.');
     }
+    if ((agencyOwnerId == null && allocation.agencyOwnerAmountMinor != 0) ||
+        (agencyOwnerId != null && allocation.agencyOwnerAmountMinor == 0 &&
+            allocation.grossAmountMinor > 0)) {
+      throw ArgumentError(
+        'Agency owner mapping and calculated agency allocation do not match.',
+      );
+    }
 
     final timestamp = (createdAt ?? DateTime.now()).toUtc();
     final amounts = <RevenueShareRecipient, int>{
       RevenueShareRecipient.streamer: allocation.streamerAmountMinor,
-      RevenueShareRecipient.agencyOwner: allocation.agencyOwnerAmountMinor,
       RevenueShareRecipient.superOwner: allocation.superOwnerAmountMinor,
       RevenueShareRecipient.applicationFund:
           allocation.applicationFundAmountMinor,
     };
     final accountIds = <RevenueShareRecipient, String>{
       RevenueShareRecipient.streamer: streamerId,
-      RevenueShareRecipient.agencyOwner: agencyOwnerId,
       RevenueShareRecipient.superOwner: superOwnerId,
       RevenueShareRecipient.applicationFund: applicationFundAccountId,
     };
+    if (agencyOwnerId != null) {
+      amounts[RevenueShareRecipient.agencyOwner] =
+          allocation.agencyOwnerAmountMinor;
+      accountIds[RevenueShareRecipient.agencyOwner] = agencyOwnerId;
+    }
 
-    return RevenueShareRecipient.values.map((recipient) {
+    // Keep streamer and agency-owner entries separate even when both roles
+    // belong to the same UID. This preserves the approved 50% + 10% audit trail.
+    return amounts.entries.map((entry) {
+      final recipient = entry.key;
       return RevenueLedgerEntry(
         id: '${transactionId}_${recipient.name}',
         transactionId: transactionId,
         accountId: accountIds[recipient]!,
         recipient: recipient,
         type: RevenueLedgerEntryType.revenueCredit,
-        amountMinor: amounts[recipient]!,
+        amountMinor: entry.value,
         currency: currency,
         configVersion: allocation.configVersion,
         createdAt: timestamp,
