@@ -56,7 +56,8 @@ class HumLiveGiftReceipt {
   factory HumLiveGiftReceipt.fromJson(Map<String, dynamic> json) {
     int readInt(String key) {
       final value = json[key];
-      if (value is! num || !value.isFinite || value != value.roundToDouble()) {
+      if (value is! num || !value.isFinite || value < 0 ||
+          value != value.roundToDouble()) {
         throw FormatException('Invalid gift response field: $key');
       }
       return value.toInt();
