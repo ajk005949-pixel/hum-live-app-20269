@@ -1,5 +1,9 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { RtcTokenBuilder, RtcRole } from "agora-token";
+import {
+  getWalletBalance,
+  sendGiftTransaction,
+} from "./gift-transaction-service.js";
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), {
@@ -70,6 +74,64 @@ export default {
     if (request.method === "GET" && url.pathname === "/health") {
       return json({ ok: true, service: "HUM LIVE Agora Token Server" });
     }
+    if (request.method === "GET" && url.pathname === "/api/wallet/balance") {
+      try {
+        if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+          return json({ error: "Wallet backend is not configured." }, 503);
+        }
+        const { uid } = await verifyFirebaseToken(request, env);
+        const balance = await getWalletBalance({ uid, env });
+        return json({ ok: true, ...balance });
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 :
+          error.status || (error.message?.includes("not configured") ? 503 : 500);
+        return json({
+          error: status === 401 ? "Authentication required." :
+            status === 503 ? "Wallet backend is not configured." :
+            "Could not load wallet balance.",
+        }, status);
+      }
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/gifts/send") {
+      try {
+        if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON ||
+            !env.SUPER_OWNER_UID) {
+          return json({ error: "Gift transaction backend is not configured." }, 503);
+        }
+        const { uid } = await verifyFirebaseToken(request, env);
+        const rawBody = await request.text();
+        if (rawBody.length > 4096) {
+          return json({ error: "Request is too large." }, 413);
+        }
+        let body;
+        try {
+          body = JSON.parse(rawBody);
+        } catch {
+          return json({ error: "A valid JSON request is required." }, 400);
+        }
+        const result = await sendGiftTransaction({
+          uid,
+          roomId: body.roomId,
+          giftId: body.giftId,
+          idempotencyKey: body.idempotencyKey,
+          env,
+        });
+        return json({ ok: true, ...result });
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 :
+          error.status || (error.message?.includes("not configured") ? 503 :
+            error instanceof TypeError ? 400 : 500);
+        const safeMessage = status === 401 ? "Authentication required." :
+          status === 400 ? "Gift request is invalid." :
+          status === 404 ? "Live room not found or not active." :
+          status === 409 ? "Gift could not be completed. Check your balance and retry safely." :
+          status === 503 ? "Gift transaction backend is not configured." :
+          "Gift transaction could not be completed.";
+        return json({ error: safeMessage }, status);
+      }
+    }
+
     if (request.method !== "POST" || url.pathname !== "/api/rtc-token") {
       return json({ error: "Not found" }, 404);
     }
