@@ -188,6 +188,9 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Run HUM LIVE unit tests
+        run: flutter test
+
       - name: Verify Android configuration
         run: |
           grep -E 'namespace|applicationId|ndkVersion' \
