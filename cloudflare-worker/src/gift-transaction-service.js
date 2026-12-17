@@ -188,6 +188,9 @@ export async function sendGiftTransaction({
   }
 
   const keyHash = await sha256Hex(`${senderUid}:${idempotencyKey}`);
+  // Bind an idempotency key to the original gift intent so accidental key
+  // reuse for a different room or gift cannot be mistaken for a successful retry.
+  const requestHash = await sha256Hex(JSON.stringify({ roomId: roomKey, giftId }));
   const transactionId = `gift_${keyHash}`;
   const projectId = env.FIREBASE_PROJECT_ID;
   const roomName = documentName(projectId, "live_rooms", roomKey);
@@ -209,6 +212,13 @@ export async function sendGiftTransaction({
     );
     const prior = initial.get(idempotencyName);
     if (prior) {
+      const priorFields = decodeDocument(prior);
+      if (priorFields.requestHash && priorFields.requestHash !== requestHash) {
+        throw Object.assign(
+          new Error("Idempotency key was already used for a different gift request."),
+          { status: 409 },
+        );
+      }
       const result = storedResult(prior);
       await abortFirestoreTransaction(env, accessToken, transactionToken).catch(() => {});
       return { ...result, alreadyProcessed: true };
@@ -397,6 +407,7 @@ export async function sendGiftTransaction({
       userId: senderUid,
       operation: "gift",
       keyHash,
+      requestHash,
       transactionId,
       result,
       createdAt,
