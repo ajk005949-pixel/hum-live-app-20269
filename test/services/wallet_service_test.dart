@@ -163,7 +163,30 @@ void main() {
       );
     });
 
-    test('recharge rejects payment methods outside the approved list', () {\n      expect(\n        () => service.createDemoRecharge(\n          userId: 'user-1',\n          coins: 100,\n          amount: 100,\n          paymentMethod: 'Unknown Provider',\n        ),\n        throwsArgumentError,\n      );\n    });\n\n    test('Google Play is not an allowed withdrawal method', () {\n      expect(\n        () => service.createWithdrawalRequest(\n          userId: 'user-1',\n          amount: 100,\n          paymentMethod: 'Google Play',\n        ),\n        throwsArgumentError,\n      );\n    });\n\n    test('withdrawal rejects incomplete or non-positive details', () {
+    test('recharge rejects payment methods outside the approved list', () {
+      expect(
+        () => service.createDemoRecharge(
+          userId: 'user-1',
+          coins: 100,
+          amount: 100,
+          paymentMethod: 'Unknown Provider',
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('Google Play is not an allowed withdrawal method', () {
+      expect(
+        () => service.createWithdrawalRequest(
+          userId: 'user-1',
+          amount: 100,
+          paymentMethod: 'Google Play',
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('withdrawal rejects incomplete or non-positive details', () {
       expect(
         () => service.createWithdrawalRequest(
           userId: 'user-1',
