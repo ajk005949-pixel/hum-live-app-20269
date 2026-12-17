@@ -70,9 +70,7 @@ class RevenueShareService {
     if (!allocation.isBalanced) {
       throw StateError('Revenue allocation is not balanced.');
     }
-    if ((agencyOwnerId == null && allocation.agencyOwnerAmountMinor != 0) ||
-        (agencyOwnerId != null && allocation.agencyOwnerAmountMinor == 0 &&
-            allocation.grossAmountMinor > 0)) {
+    if (agencyOwnerId == null && allocation.agencyOwnerAmountMinor != 0) {
       throw ArgumentError(
         'Agency owner mapping and calculated agency allocation do not match.',
       );
@@ -81,20 +79,20 @@ class RevenueShareService {
     final timestamp = (createdAt ?? DateTime.now()).toUtc();
     final amounts = <RevenueShareRecipient, int>{
       RevenueShareRecipient.streamer: allocation.streamerAmountMinor,
-      RevenueShareRecipient.superOwner: allocation.superOwnerAmountMinor,
-      RevenueShareRecipient.applicationFund:
-          allocation.applicationFundAmountMinor,
     };
     final accountIds = <RevenueShareRecipient, String>{
       RevenueShareRecipient.streamer: streamerId,
-      RevenueShareRecipient.superOwner: superOwnerId,
-      RevenueShareRecipient.applicationFund: applicationFundAccountId,
     };
     if (agencyOwnerId != null) {
       amounts[RevenueShareRecipient.agencyOwner] =
           allocation.agencyOwnerAmountMinor;
       accountIds[RevenueShareRecipient.agencyOwner] = agencyOwnerId;
     }
+    amounts[RevenueShareRecipient.superOwner] = allocation.superOwnerAmountMinor;
+    amounts[RevenueShareRecipient.applicationFund] =
+        allocation.applicationFundAmountMinor;
+    accountIds[RevenueShareRecipient.superOwner] = superOwnerId;
+    accountIds[RevenueShareRecipient.applicationFund] = applicationFundAccountId;
 
     // Keep streamer and agency-owner entries separate even when both roles
     // belong to the same UID. This preserves the approved 50% + 10% audit trail.
