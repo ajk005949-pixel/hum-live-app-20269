@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import '../main.dart';
 
 enum _WalletAction { recharge, withdrawal }
@@ -58,34 +60,53 @@ class _WalletPageState extends State<WalletPage> {
       return;
     }
 
-    final actionName =
-        _action == _WalletAction.recharge ? 'recharge' : 'withdrawal';
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        title: Text(_action == _WalletAction.recharge
-            ? 'Recharge is not available yet'
-            : 'Withdrawals are not available yet'),
-        content: Text(
-          'Your $actionName request for PKR ${amount.toStringAsFixed(2)} '
-          'using $_selectedMethod cannot be processed yet because HUM LIVE '
-          'does not have a connected payment provider and secure payment '
-          'backend. No payment details have been collected or saved, and '
-          'no money has been charged or transferred.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('OK'),
+    if (_action == _WalletAction.recharge) {
+      _showMessage('Secure recharge provider is not connected yet. No money was charged.');
+      return;
+    }
+
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      _showMessage('Please sign in again before requesting a withdrawal.');
+      return;
+    }
+
+    try {
+      await FirebaseFirestore.instance.collection('withdrawal_requests').add({
+        'userId': user.uid,
+        'amount': amount,
+        'currency': 'PKR',
+        'paymentMethod': _selectedMethod,
+        'status': 'pending',
+        'adminNote': '',
+        'requestedAt': FieldValue.serverTimestamp(),
+      });
+      if (!mounted) return;
+      _amountController.clear();
+      setState(() => _selectedMethod = null);
+      _showMessage('Withdrawal request submitted for Super Owner approval.');
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Request submitted'),
+          content: const Text(
+            'Your withdrawal request is now Pending. The Super Owner can review it in the Dashboard. This is only an approval request; no money has been transferred. Payment details are not saved.',
           ),
-        ],
-      ),
-    );
-    if (!mounted) return;
-    // Keep no payment credentials or destination details in the app.
-    _amountController.clear();
-    setState(() => _selectedMethod = null);
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
+    } on FirebaseException catch (error) {
+      if (!mounted) return;
+      _showMessage('Could not submit request: ${error.message ?? error.code}');
+    } catch (error) {
+      if (!mounted) return;
+      _showMessage('Could not submit withdrawal request.');
+    }
   }
 
   void _showMessage(String message) {
