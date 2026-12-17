@@ -57,6 +57,66 @@ void main() {
       );
     });
 
+    test('recharge rejects missing identity, payment method and non-finite amount', () {
+      for (final invalidAmount in [double.nan, double.infinity]) {
+        expect(
+          () => service.createDemoRecharge(
+            userId: 'user-1',
+            coins: 100,
+            amount: invalidAmount,
+            paymentMethod: 'JazzCash',
+          ),
+          throwsArgumentError,
+        );
+      }
+      expect(
+        () => service.createDemoRecharge(
+          userId: ' ',
+          coins: 100,
+          amount: 100,
+          paymentMethod: 'JazzCash',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => service.createDemoRecharge(
+          userId: 'user-1',
+          coins: 100,
+          amount: 100,
+          paymentMethod: ' ',
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('gift rejects invalid or self-directed recipients before changing balance', () {
+      for (final pair in [
+        ('sender-1', ''),
+        ('sender-1', 'sender-1'),
+        (' ', 'receiver-1'),
+      ]) {
+        expect(
+          () => service.createDemoGiftTransaction(
+            senderId: pair.$1,
+            receiverId: pair.$2,
+            coins: 1,
+            giftName: 'Rose',
+          ),
+          throwsArgumentError,
+        );
+      }
+      expect(
+        () => service.createDemoGiftTransaction(
+          senderId: 'sender-1',
+          receiverId: 'receiver-1',
+          coins: 1,
+          giftName: ' ',
+        ),
+        throwsArgumentError,
+      );
+      expect(service.getWallet('sender-1').coinBalance, 0);
+    });
+
     test('gift spending cannot create a negative balance', () {
       expect(
         () => service.createDemoGiftTransaction(
@@ -82,6 +142,31 @@ void main() {
       expect(request.status, WithdrawalStatus.pending);
       expect(service.getWithdrawalRequests('user-1'), hasLength(1));
       expect(service.getWallet('user-1').withdrawableBalance, 0);
+    });
+
+    test('withdrawal rejects non-finite amounts and missing user identity', () {
+      for (final invalidAmount in [double.nan, double.infinity]) {
+        expect(
+          () => service.createWithdrawalRequest(
+            userId: 'user-1',
+            amount: invalidAmount,
+            paymentMethod: 'Bank Transfer',
+            accountHolderName: 'Test User',
+            accountNumber: '0000000000',
+          ),
+          throwsArgumentError,
+        );
+      }
+      expect(
+        () => service.createWithdrawalRequest(
+          userId: ' ',
+          amount: 100,
+          paymentMethod: 'Bank Transfer',
+          accountHolderName: 'Test User',
+          accountNumber: '0000000000',
+        ),
+        throwsArgumentError,
+      );
     });
 
     test('withdrawal rejects incomplete or non-positive details', () {
