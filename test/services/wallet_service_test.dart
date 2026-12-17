@@ -134,7 +134,7 @@ void main() {
       final request = service.createWithdrawalRequest(
         userId: 'user-1',
         amount: 500,
-        paymentMethod: 'Bank Transfer',
+        paymentMethod: 'Bank Account',
       );
 
       expect(request.status, WithdrawalStatus.pending);
@@ -148,7 +148,7 @@ void main() {
           () => service.createWithdrawalRequest(
             userId: 'user-1',
             amount: invalidAmount,
-            paymentMethod: 'Bank Transfer',
+            paymentMethod: 'Bank Account',
           ),
           throwsArgumentError,
         );
@@ -157,18 +157,18 @@ void main() {
         () => service.createWithdrawalRequest(
           userId: ' ',
           amount: 100,
-          paymentMethod: 'Bank Transfer',
+          paymentMethod: 'Bank Account',
         ),
         throwsArgumentError,
       );
     });
 
-    test('withdrawal rejects incomplete or non-positive details', () {
+    test('recharge rejects payment methods outside the approved list', () {\n      expect(\n        () => service.createDemoRecharge(\n          userId: 'user-1',\n          coins: 100,\n          amount: 100,\n          paymentMethod: 'Unknown Provider',\n        ),\n        throwsArgumentError,\n      );\n    });\n\n    test('Google Play is not an allowed withdrawal method', () {\n      expect(\n        () => service.createWithdrawalRequest(\n          userId: 'user-1',\n          amount: 100,\n          paymentMethod: 'Google Play',\n        ),\n        throwsArgumentError,\n      );\n    });\n\n    test('withdrawal rejects incomplete or non-positive details', () {
       expect(
         () => service.createWithdrawalRequest(
           userId: 'user-1',
           amount: -1,
-          paymentMethod: 'Bank Transfer',
+          paymentMethod: 'Bank Account',
         ),
         throwsArgumentError,
       );
