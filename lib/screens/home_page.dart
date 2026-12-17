@@ -339,6 +339,7 @@ class _HomePageState extends State<HomePage> {
                           builder: (_) => LiveRoomScreen(
                             roomId: room.id,
                             title: title,
+                            isHost: data['hostUid'] == _auth.currentUser?.uid,
                           ),
                         ),
                       );
