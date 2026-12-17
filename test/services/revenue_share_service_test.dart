@@ -266,4 +266,63 @@ void main() {
     expect(transfer.status, 'recorded');
     expect(transfer.amountMinor, 100);
   });
+  test('ledger rejects balanced allocations containing negative shares', () {
+    final forged = RevenueShareAllocation(
+      grossAmountMinor: 10000,
+      streamerAmountMinor: 11000,
+      agencyOwnerAmountMinor: -1000,
+      superOwnerAmountMinor: 0,
+      applicationFundAmountMinor: 0,
+      configVersion: 1,
+    );
+
+    expect(
+      () => service.buildLedgerEntries(
+        transactionId: 'forged-negative-share',
+        streamerId: 'streamer-1',
+        agencyOwnerId: null,
+        superOwnerId: 'owner-1',
+        allocation: forged,
+      ),
+      throwsStateError,
+    );
+  });
+
+  test('ledger rejects invalid config versions and empty currency', () {
+    final invalidVersion = RevenueShareAllocation(
+      grossAmountMinor: 100,
+      streamerAmountMinor: 50,
+      agencyOwnerAmountMinor: 10,
+      superOwnerAmountMinor: 20,
+      applicationFundAmountMinor: 20,
+      configVersion: 0,
+    );
+    expect(
+      () => service.buildLedgerEntries(
+        transactionId: 'bad-version',
+        streamerId: 'streamer-1',
+        agencyOwnerId: 'agency-1',
+        superOwnerId: 'owner-1',
+        allocation: invalidVersion,
+      ),
+      throwsStateError,
+    );
+
+    final valid = service.calculateAllocation(
+      grossAmountMinor: 100,
+      config: config,
+    );
+    expect(
+      () => service.buildLedgerEntries(
+        transactionId: 'bad-currency',
+        streamerId: 'streamer-1',
+        agencyOwnerId: 'agency-1',
+        superOwnerId: 'owner-1',
+        allocation: valid,
+        currency: '   ',
+      ),
+      throwsArgumentError,
+    );
+  });
+
 }
