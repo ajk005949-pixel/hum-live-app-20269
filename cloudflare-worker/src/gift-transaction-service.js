@@ -195,7 +195,10 @@ export async function sendGiftTransaction({
   const idempotencyName = documentName(projectId, "wallet_idempotency", keyHash);
   const accessToken = await getFirestoreAccessToken(env);
   const transaction = await beginFirestoreTransaction(env, accessToken);
-  const transactionToken = transaction.transaction;
+  const transactionToken = transaction?.transaction;
+  if (!transactionToken) {
+    throw new Error("Firestore did not start a transaction.");
+  }
 
   try {
     const initial = await getDocuments(
@@ -219,6 +222,9 @@ export async function sendGiftTransaction({
     }
 
     const room = decodeDocument(roomDocument);
+    if (room.roomId !== roomKey) {
+      throw Object.assign(new Error("Live room identity does not match its document."), { status: 404 });
+    }
     let intent;
     try {
       intent = validateGiftIntent({
