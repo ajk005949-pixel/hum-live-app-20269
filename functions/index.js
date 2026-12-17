@@ -198,8 +198,14 @@ async function permanentlyDeleteAccount(uid) {
     await db.recursiveDelete(room.ref);
   }
 
-  // Remove the profile and its followers/following/notifications subcollections.
-  await db.recursiveDelete(db.collection("users").doc(uid));
+  // Delete only the currently implemented social and notification subcollections.
+  // Do not recursively erase unknown user subcollections: future wallet or
+  // accounting ledgers must survive account deletion for audit/compliance.
+  const userRef = db.collection("users").doc(uid);
+  for (const subcollection of ["followers", "following", "notifications"]) {
+    await db.recursiveDelete(userRef.collection(subcollection));
+  }
+  await userRef.delete().catch(() => {});
 
   // Financial and platform audit ledgers are intentionally not deleted here.
   // They must remain available for accounting, dispute handling and compliance.
