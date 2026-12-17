@@ -149,8 +149,6 @@ class WithdrawalRequest {
   final double amount;
   final String currency;
   final String paymentMethod;
-  final String accountHolderName;
-  final String accountNumber;
   final WithdrawalStatus status;
   final String adminNote;
   final DateTime? requestedAt;
@@ -162,8 +160,6 @@ class WithdrawalRequest {
     required this.amount,
     this.currency = 'PKR',
     required this.paymentMethod,
-    required this.accountHolderName,
-    required this.accountNumber,
     this.status = WithdrawalStatus.pending,
     this.adminNote = '',
     this.requestedAt,
@@ -177,8 +173,6 @@ class WithdrawalRequest {
       'amount': amount,
       'currency': currency,
       'paymentMethod': paymentMethod,
-      'accountHolderName': accountHolderName,
-      'accountNumber': accountNumber,
       'status': status.name,
       'adminNote': adminNote,
       'requestedAt': requestedAt?.toIso8601String(),
@@ -201,9 +195,6 @@ class WithdrawalRequest {
       amount: (map['amount'] as num?)?.toDouble() ?? 0,
       currency: map['currency']?.toString() ?? 'PKR',
       paymentMethod: map['paymentMethod']?.toString() ?? '',
-      accountHolderName:
-          map['accountHolderName']?.toString() ?? '',
-      accountNumber: map['accountNumber']?.toString() ?? '',
       status: status,
       adminNote: map['adminNote']?.toString() ?? '',
       requestedAt: map['requestedAt'] == null
@@ -217,9 +208,5 @@ class WithdrawalRequest {
 }
 
 // Supported payment methods
-const List<String> supportedPaymentMethods = [
-  'JazzCash',
-  'Easypaisa',
-  'Bank Transfer',
-  'Google Pay',
-];
+const List<String> rechargePaymentMethods = ['JazzCash', 'Easypaisa', 'Bank Transfer', 'Google Play', 'Visa Debit Card'];
+const List<String> withdrawalPaymentMethods = ['JazzCash', 'Easypaisa', 'Bank Transfer', 'Visa Debit Card'];
