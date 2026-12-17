@@ -37,7 +37,7 @@ class WalletService {
     required String paymentMethod,
   }) {
     if (userId.trim().isEmpty ||
-        paymentMethod.trim().isEmpty ||
+        !rechargePaymentMethods.contains(paymentMethod) ||
         coins <= 0 ||
         !amount.isFinite ||
         amount <= 0) {
