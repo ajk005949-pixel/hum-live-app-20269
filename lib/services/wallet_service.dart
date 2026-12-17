@@ -101,22 +101,16 @@ class WalletService {
     return transaction;
   }
 
-  // Create a demo withdrawal request.
-  // No money is transferred by this method.
+  // Stores only amount and method; destination details are never accepted.
+  // This is a demo record and does not transfer money.
   WithdrawalRequest createWithdrawalRequest({
     required String userId,
     required double amount,
     required String paymentMethod,
-    required String accountHolderName,
-    required String accountNumber,
   }) {
-    if (userId.trim().isEmpty ||
-        !amount.isFinite ||
-        amount <= 0 ||
-        paymentMethod.trim().isEmpty ||
-        accountHolderName.trim().isEmpty ||
-        accountNumber.trim().isEmpty) {
-      throw ArgumentError('Please enter valid withdrawal details.');
+    if (userId.trim().isEmpty || !amount.isFinite || amount <= 0 ||
+        !withdrawalPaymentMethods.contains(paymentMethod)) {
+      throw ArgumentError('Please enter a valid amount and supported withdrawal method.');
     }
 
     final request = WithdrawalRequest(
@@ -124,12 +118,9 @@ class WalletService {
       userId: userId,
       amount: amount,
       paymentMethod: paymentMethod,
-      accountHolderName: accountHolderName,
-      accountNumber: accountNumber,
       status: WithdrawalStatus.pending,
       requestedAt: DateTime.now(),
     );
-
     _withdrawals.add(request);
     return request;
   }
