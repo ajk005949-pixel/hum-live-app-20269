@@ -1,0 +1,32 @@
+name: Validate HUM LIVE Cloudflare Worker
+
+on:
+  push:
+    paths:
+      - "cloudflare-worker/**"
+      - ".github/workflows/validate-cloudflare-worker.yml"
+  pull_request:
+    paths:
+      - "cloudflare-worker/**"
+      - ".github/workflows/validate-cloudflare-worker.yml"
+  workflow_dispatch:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cloudflare-worker
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: cloudflare-worker/package.json
+      - name: Install Worker dependencies
+        run: npm install
+      - name: Validate Worker bundle without deploying
+        run: npx wrangler deploy --dry-run
