@@ -38,6 +38,16 @@ class _WalletPageState extends State<WalletPage> {
 
   static final CoinPricingConfig _coinPricing = CoinPricingConfig.launchDefault;
 
+  int? get _customRechargeCoins {
+    final amount = int.tryParse(_amountController.text.trim());
+    if (amount == null || amount <= 0) return null;
+    try {
+      return humLiveCoinsForCustomRecharge(_coinPricing, amount);
+    } on ArgumentError {
+      return null;
+    }
+  }
+
   Widget _coinPackagePresets() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -67,7 +77,7 @@ class _WalletPageState extends State<WalletPage> {
         ),
         const SizedBox(height: 6),
         const Text(
-          'Package selection only fills the amount. Recharge is not active until a secure payment provider is connected and verified.',
+          'Choose a package or enter a custom amount, including larger amounts. Final limits depend on secure provider verification.',
           style: TextStyle(color: Colors.black54, fontSize: 12),
         ),
       ],
@@ -89,8 +99,12 @@ class _WalletPageState extends State<WalletPage> {
   }
 
   Future<void> _continueTransaction() async {
-    final amount = double.tryParse(_amountController.text.trim());
-    if (amount == null || !amount.isFinite || amount <= 0) {
+    final amountText = _amountController.text.trim();
+    final amount = _action == _WalletAction.recharge
+        ? int.tryParse(amountText)?.toDouble()
+        : double.tryParse(amountText);
+    if (amount == null || !amount.isFinite || amount <= 0 ||
+        (_action == _WalletAction.recharge && amount != amount.truncateToDouble())) {
       _showMessage('Please enter a valid amount.');
       return;
     }
@@ -294,7 +308,7 @@ class _WalletPageState extends State<WalletPage> {
           const SizedBox(height: 12),
           TextField(
             controller: _amountController,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            keyboardType: TextInputType.number,
             decoration: InputDecoration(
               labelText: 'Amount (PKR)',
               prefixIcon: const Icon(Icons.currency_exchange, color: humPink),
@@ -304,10 +318,27 @@ class _WalletPageState extends State<WalletPage> {
                   borderRadius: BorderRadius.circular(13),
                   borderSide: BorderSide.none),
             ),
+            onChanged: (_) {
+              if (_action == _WalletAction.recharge) setState(() {});
+            },
           ),
           if (_action == _WalletAction.recharge) ...[
             const SizedBox(height: 14),
             _coinPackagePresets(),
+            const SizedBox(height: 8),
+            if (_customRechargeCoins != null)
+              Text(
+                'Estimated coins: ${_customRechargeCoins!} · 1 PKR = 5 Coins',
+                style: const TextStyle(
+                  color: humPink,
+                  fontWeight: FontWeight.bold,
+                ),
+              )
+            else
+              const Text(
+                'Enter a whole amount in PKR to preview your coins.',
+                style: TextStyle(color: Colors.black54, fontSize: 12),
+              ),
           ],
           _sectionTitle('Select Payment Method'),
           for (final method in _methods) _methodTile(method),
