@@ -28,6 +28,9 @@ dependencies:
   image_picker: ^1.1.2
   shared_preferences: ^2.5.3
 
+  # Agora Live Streaming
+  agora_rtc_engine: ^6.6.4
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
