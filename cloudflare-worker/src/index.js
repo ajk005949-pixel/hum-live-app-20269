@@ -77,7 +77,7 @@ export default {
 
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/health") {
-      return json({ ok: true, service: "HUM LIVE Agora Token Server" });
+      return json({ ok: true, service: "HUM LIVE API Worker" });
     }
     if (request.method === "GET" && url.pathname === "/api/wallet/balance") {
       try {
