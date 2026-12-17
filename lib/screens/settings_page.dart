@@ -445,6 +445,7 @@ class SettingsPage extends StatelessWidget {
         idToken: googleAuth.idToken,
       );
       await user.reauthenticateWithCredential(credential);
+      await user.getIdToken(true);
       return true;
     }
 
