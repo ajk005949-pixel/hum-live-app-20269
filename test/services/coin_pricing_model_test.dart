@@ -23,6 +23,8 @@ void main() {
       expect(humLiveCoinsForCustomRecharge(pricing, 10000), 50000);
       expect(humLiveCoinsForCustomRecharge(pricing, 100000), 500000);
       expect(humLiveCoinsForCustomRecharge(pricing, 500000), 2500000);
+      expect(humLiveCoinsForCustomRecharge(pricing, 1000000), 5000000);
+      expect(humLiveCoinsForCustomRecharge(pricing, 5000000), 25000000);
     });
 
     test('custom recharge rejects zero and negative amounts', () {
