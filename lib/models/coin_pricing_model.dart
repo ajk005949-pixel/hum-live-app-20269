@@ -88,4 +88,17 @@ const List<int> humLiveRechargePackagesPkr = [
   1000,
   2000,
   5000,
+  10000,
 ];
+
+/// Calculates the preview for a custom whole-rupee recharge amount.
+/// This is a display calculation only; the trusted backend must validate
+/// amount, provider limits, payment status and coin credit independently.
+int humLiveCoinsForCustomRecharge(CoinPricingConfig pricing, int amountPkr) {
+  if (!pricing.isValid || amountPkr <= 0 ||
+      amountPkr > (0x7fffffffffffffff ~/ pricing.coinsPerRupee)) {
+    throw ArgumentError('A valid positive recharge amount is required.');
+  }
+  return amountPkr * pricing.coinsPerRupee;
+}
+
