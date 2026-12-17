@@ -1,0 +1,177 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hum_live/models/revenue_share_model.dart';
+import 'package:hum_live/services/revenue_share_service.dart';
+
+void main() {
+  late RevenueShareService service;
+  late RevenueShareConfig config;
+
+  setUp(() {
+    service = RevenueShareService();
+    config = RevenueShareConfig(
+      effectiveFrom: DateTime.utc(2026, 12, 17),
+      updatedBy: 'owner-1',
+    );
+  });
+
+  test('default configuration is the approved 50/10/20/20 split', () {
+    expect(config.isValid, isTrue);
+    expect(config.streamerBasisPoints, 5000);
+    expect(config.agencyOwnerBasisPoints, 1000);
+    expect(config.superOwnerBasisPoints, 2000);
+    expect(config.applicationFundBasisPoints, 2000);
+    expect(config.totalBasisPoints, 10000);
+  });
+
+  test('allocation is exact for normal and small minor-unit amounts', () {
+    final allocation = service.calculateAllocation(
+      grossAmountMinor: 10000,
+      config: config,
+    );
+
+    expect(allocation.streamerAmountMinor, 5000);
+    expect(allocation.agencyOwnerAmountMinor, 1000);
+    expect(allocation.superOwnerAmountMinor, 2000);
+    expect(allocation.applicationFundAmountMinor, 2000);
+    expect(allocation.isBalanced, isTrue);
+
+    final small = service.calculateAllocation(
+      grossAmountMinor: 3,
+      config: config,
+    );
+    expect(small.isBalanced, isTrue);
+    expect(small.allocatedAmountMinor, 3);
+  });
+
+  test('invalid split and negative amount are rejected', () {
+    final invalid = RevenueShareConfig(
+      streamerBasisPoints: 5000,
+      agencyOwnerBasisPoints: 1000,
+      superOwnerBasisPoints: 2000,
+      applicationFundBasisPoints: 1999,
+      effectiveFrom: DateTime.utc(2026, 12, 17),
+      updatedBy: 'owner-1',
+    );
+
+    expect(
+      () => service.calculateAllocation(
+        grossAmountMinor: 100,
+        config: invalid,
+      ),
+      throwsArgumentError,
+    );
+    expect(
+      () => service.calculateAllocation(
+        grossAmountMinor: -1,
+        config: config,
+      ),
+      throwsArgumentError,
+    );
+  });
+
+  test('ledger has four separate balanced recipient entries', () {
+    final allocation = service.calculateAllocation(
+      grossAmountMinor: 10000,
+      config: config,
+    );
+    final entries = service.buildLedgerEntries(
+      transactionId: 'gift-1',
+      streamerId: 'streamer-1',
+      agencyOwnerId: 'agency-owner-1',
+      superOwnerId: 'owner-1',
+      allocation: allocation,
+    );
+
+    expect(entries, hasLength(4));
+    expect(
+      entries.fold<int>(0, (sum, entry) => sum + entry.amountMinor),
+      10000,
+    );
+    expect(
+      entries.last.accountId,
+      RevenueShareService.applicationFundAccountId,
+    );
+    expect(entries.map((entry) => entry.recipient).toSet(),
+        RevenueShareRecipient.values.toSet());
+  });
+
+  test('only Super Owner can create a new versioned split', () {
+    expect(
+      () => service.createUpdatedConfig(
+        actorRole: 'Agency Owner',
+        actorId: 'agency-1',
+        current: config,
+        streamerBasisPoints: 5000,
+        agencyOwnerBasisPoints: 1000,
+        superOwnerBasisPoints: 2000,
+        applicationFundBasisPoints: 2000,
+      ),
+      throwsStateError,
+    );
+
+    final updated = service.createUpdatedConfig(
+      actorRole: 'Super Owner',
+      actorId: 'owner-1',
+      current: config,
+      streamerBasisPoints: 5000,
+      agencyOwnerBasisPoints: 1000,
+      superOwnerBasisPoints: 2000,
+      applicationFundBasisPoints: 2000,
+    );
+    expect(updated.version, 2);
+    expect(updated.isValid, isTrue);
+
+    final audit = service.buildConfigAuditLog(
+      actorId: 'owner-1',
+      previous: config,
+      updated: updated,
+    );
+    expect(audit.previousConfigVersion, 1);
+    expect(audit.newConfigVersion, 2);
+  });
+
+  test('unused Application Fund rolls forward as closing balance', () {
+    final period = service.closeApplicationFundPeriod(
+      periodId: '2026-12',
+      openingBalanceMinor: 1000,
+      revenueCreditMinor: 500,
+      approvedExpenseMinor: 300,
+    );
+    expect(period.closingBalanceMinor, 1200);
+  });
+
+  test('Application Fund cannot overspend', () {
+    expect(
+      () => service.closeApplicationFundPeriod(
+        periodId: '2026-12',
+        openingBalanceMinor: 100,
+        revenueCreditMinor: 50,
+        approvedExpenseMinor: 151,
+      ),
+      throwsStateError,
+    );
+  });
+
+  test('owner profit transfer is separately recorded and role-gated', () {
+    expect(
+      () => service.buildOwnerProfitTransfer(
+        actorRole: 'Agency Owner',
+        actorId: 'agency-1',
+        ownerId: 'owner-1',
+        amountMinor: 100,
+        transferId: 'transfer-1',
+      ),
+      throwsStateError,
+    );
+
+    final transfer = service.buildOwnerProfitTransfer(
+      actorRole: 'Super Owner',
+      actorId: 'owner-1',
+      ownerId: 'owner-1',
+      amountMinor: 100,
+      transferId: 'transfer-1',
+    );
+    expect(transfer.status, 'recorded');
+    expect(transfer.amountMinor, 100);
+  });
+}
