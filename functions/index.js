@@ -30,7 +30,7 @@ function requireRecentAuthentication(request) {
 }
 
 exports.requestAccountDeletion = onCall({ region: REGION }, async (request) => {
-  const uid = requireUid(request);
+  const uid = requireRecentAuthentication(request);
   const userRef = db.collection("users").doc(uid);
   const jobRef = db.collection("account_deletion_jobs").doc(uid);
 
@@ -74,7 +74,7 @@ exports.requestAccountDeletion = onCall({ region: REGION }, async (request) => {
 });
 
 exports.cancelAccountDeletion = onCall({ region: REGION }, async (request) => {
-  const uid = requireUid(request);
+  const uid = requireRecentAuthentication(request);
   const userRef = db.collection("users").doc(uid);
   const jobRef = db.collection("account_deletion_jobs").doc(uid);
 
