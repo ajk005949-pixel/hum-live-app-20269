@@ -40,6 +40,7 @@ function makeFirestoreHarness({
   membership = null,
   agency = null,
   idempotencyResult = null,
+  idempotencyRequestHash = null,
 } = {}) {
   const project = env.FIREBASE_PROJECT_ID;
   const prefix = `projects/${project}/databases/(default)/documents/`;
@@ -62,6 +63,7 @@ function makeFirestoreHarness({
     const keyHash = idempotencyResult.keyHash;
     documents.set(name("wallet_idempotency", keyHash), {
       result: idempotencyResult.result,
+      ...(idempotencyRequestHash ? { requestHash: idempotencyRequestHash } : {}),
     });
   }
 
@@ -273,6 +275,48 @@ test("repeated idempotency key returns the prior result without committing twice
     assert.ok(generatedHash);
     globalThis.fetch = originalFetch;
     firstHarness.restore();
+  } finally {
+    harness.restore();
+  }
+});
+
+
+test("reusing an idempotency key for a different gift intent is rejected", async () => {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode("sender-user:gift-request-000006"),
+  );
+  const keyHash = Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+  const requestDigest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(JSON.stringify({ roomId: "room-1", giftId: "heart" })),
+  );
+  const priorRequestHash = Array.from(new Uint8Array(requestDigest), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+  const harness = makeFirestoreHarness({
+    idempotencyResult: {
+      keyHash,
+      result: { transactionId: "gift_existing", status: "completed" },
+    },
+    idempotencyRequestHash: priorRequestHash,
+  });
+
+  try {
+    await assert.rejects(
+      sendGiftTransaction({
+        uid: "sender-user",
+        roomId: "room-1",
+        giftId: "rose",
+        idempotencyKey: "gift-request-000006",
+        env,
+      }),
+      (error) => error.status === 409,
+    );
+    assert.equal(harness.committedWrites, null);
+    assert.equal(harness.rollbackCount, 1);
   } finally {
     harness.restore();
   }
