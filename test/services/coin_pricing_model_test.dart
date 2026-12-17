@@ -29,7 +29,7 @@ void main() {
       expect(() => pricing.coinsForAmountPaisa(0), throwsArgumentError);
       expect(() => pricing.coinsForAmountPaisa(-100), throwsArgumentError);
       expect(
-        () => const CoinPricingConfig(
+        () => CoinPricingConfig(
           coinsPerRupee: 0,
           effectiveFrom: DateTime.utc(2026, 12, 18),
           updatedBy: 'owner',
