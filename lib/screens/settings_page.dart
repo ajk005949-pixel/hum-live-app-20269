@@ -432,6 +432,7 @@ class SettingsPage extends StatelessWidget {
         password: password,
       );
       await user.reauthenticateWithCredential(credential);
+      await user.getIdToken(true);
       return true;
     }
 
