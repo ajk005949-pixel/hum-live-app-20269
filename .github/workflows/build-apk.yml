@@ -5,7 +5,20 @@ on:
   push:
     branches:
       - main
+    paths:
+      - 'lib/**'
+      - 'test/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - 'assets/**'
+      - 'android/**'
+      - 'google-services.json'
+      - '.github/workflows/build-apk.yml'
   workflow_dispatch:
+
+concurrency:
+  group: hum-live-apk-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
