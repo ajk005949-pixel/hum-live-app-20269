@@ -18,6 +18,16 @@ void main() {
       expect(pricing.coinsForAmountPaisa(100000), 5000);
       expect(pricing.coinsForAmountPaisa(200000), 10000);
       expect(pricing.coinsForAmountPaisa(500000), 25000);
+      expect(pricing.coinsForAmountPaisa(1000000), 50000);
+      expect(humLiveRechargePackagesPkr, contains(10000));
+      expect(humLiveCoinsForCustomRecharge(pricing, 10000), 50000);
+      expect(humLiveCoinsForCustomRecharge(pricing, 100000), 500000);
+      expect(humLiveCoinsForCustomRecharge(pricing, 500000), 2500000);
+    });
+
+    test('custom recharge rejects zero and negative amounts', () {
+      expect(() => humLiveCoinsForCustomRecharge(pricing, 0), throwsArgumentError);
+      expect(() => humLiveCoinsForCustomRecharge(pricing, -100), throwsArgumentError);
     });
 
     test('fractional coin results are rounded down safely', () {
