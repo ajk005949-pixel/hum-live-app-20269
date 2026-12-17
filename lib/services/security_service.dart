@@ -57,12 +57,14 @@ class SecurityService {
     required String ownerId,
     required String blockedUserId,
   }) {
-    return _blockedUsers.removeWhere(
-          (item) =>
-              item['ownerId'] == ownerId &&
-              item['blockedUserId'] == blockedUserId,
-        ) >=
-        0;
+    final previousLength = _blockedUsers.length;
+    _blockedUsers.removeWhere(
+      (item) =>
+          item['ownerId'] == ownerId &&
+          item['blockedUserId'] == blockedUserId,
+    );
+
+    return _blockedUsers.length < previousLength;
   }
 
   List<String> getBlockedUsers(String ownerId) {
