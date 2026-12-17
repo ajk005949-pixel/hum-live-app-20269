@@ -210,8 +210,8 @@ class _WalletPageState extends State<WalletPage> {
             selected: {_action},
             onSelectionChanged: (selection) => _changeAction(selection.first),
             style: ButtonStyle(
-              foregroundColor: WidgetStateProperty.resolveWith(
-                (states) => states.contains(WidgetState.selected)
+              foregroundColor: MaterialStateProperty.resolveWith(
+                (states) => states.contains(MaterialState.selected)
                     ? Colors.white
                     : humPink,
               ),
