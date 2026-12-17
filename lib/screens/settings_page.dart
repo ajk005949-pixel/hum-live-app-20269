@@ -2,7 +2,9 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import '../main.dart';
+import 'login_page.dart';
 
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
@@ -275,6 +277,15 @@ class SettingsPage extends StatelessWidget {
             },
           ),
 
+          const SizedBox(height: 12),
+
+          _actionTile(
+            icon: Icons.logout,
+            title: 'Logout',
+            subtitle: 'اپنے اکاؤنٹ سے محفوظ طریقے سے سائن آؤٹ کریں',
+            onTap: () => _confirmLogout(context),
+          ),
+
           const SizedBox(height: 25),
 
           const Center(
@@ -356,6 +367,49 @@ class SettingsPage extends StatelessWidget {
         onTap: onTap,
       ),
     );
+  }
+
+  Future<void> _confirmLogout(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Logout from HUM LIVE?'),
+        content: const Text(
+          'Are you sure you want to sign out of this account?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Logout'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !context.mounted) return;
+
+    try {
+      await FirebaseAuth.instance.signOut();
+      // Also clear the Google Sign-In session so the next login starts cleanly.
+      await GoogleSignIn().signOut();
+
+      if (!context.mounted) return;
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const LoginPage()),
+        (route) => false,
+      );
+    } catch (error) {
+      if (context.mounted) {
+        _showMessage(
+          context,
+          'Could not sign out. Please check your connection and try again.',
+        );
+      }
+    }
   }
 
   Future<void> _saveField(
