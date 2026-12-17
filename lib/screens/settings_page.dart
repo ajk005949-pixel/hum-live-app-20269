@@ -4,7 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import '../main.dart';
-import 'login_page.dart';
+import 'login_page.dart' show LoginPage;
 
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
