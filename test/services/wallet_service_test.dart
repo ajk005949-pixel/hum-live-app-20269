@@ -135,8 +135,6 @@ void main() {
         userId: 'user-1',
         amount: 500,
         paymentMethod: 'Bank Transfer',
-        accountHolderName: 'Test User',
-        accountNumber: '0000000000',
       );
 
       expect(request.status, WithdrawalStatus.pending);
@@ -151,8 +149,6 @@ void main() {
             userId: 'user-1',
             amount: invalidAmount,
             paymentMethod: 'Bank Transfer',
-            accountHolderName: 'Test User',
-            accountNumber: '0000000000',
           ),
           throwsArgumentError,
         );
@@ -162,8 +158,6 @@ void main() {
           userId: ' ',
           amount: 100,
           paymentMethod: 'Bank Transfer',
-          accountHolderName: 'Test User',
-          accountNumber: '0000000000',
         ),
         throwsArgumentError,
       );
@@ -175,8 +169,6 @@ void main() {
           userId: 'user-1',
           amount: -1,
           paymentMethod: 'Bank Transfer',
-          accountHolderName: 'Test User',
-          accountNumber: '0000000000',
         ),
         throwsArgumentError,
       );
@@ -185,8 +177,6 @@ void main() {
           userId: 'user-1',
           amount: 100,
           paymentMethod: '',
-          accountHolderName: 'Test User',
-          accountNumber: '0000000000',
         ),
         throwsArgumentError,
       );
