@@ -6,6 +6,9 @@ on:
     branches:
       - main
       - work/agora-live-room-integration
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 jobs:
