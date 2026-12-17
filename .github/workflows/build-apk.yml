@@ -265,3 +265,5 @@ jobs:
           name: HUM-LIVE-APK
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
+
+# Keep the integration branch continuously build-validated.
