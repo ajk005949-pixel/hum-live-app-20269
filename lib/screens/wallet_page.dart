@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../main.dart';
 import '../models/coin_pricing_model.dart';
+import '../services/hum_live_wallet_api.dart';
 
 enum _WalletAction { recharge, withdrawal }
 
@@ -18,6 +19,40 @@ class _WalletPageState extends State<WalletPage> {
   _WalletAction _action = _WalletAction.recharge;
   String? _selectedMethod;
   final TextEditingController _amountController = TextEditingController();
+  late final HumLiveWalletApi _walletApi;
+  HumLiveWalletBalance? _walletBalance;
+  bool _isLoadingBalance = false;
+  String? _walletBalanceMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _walletApi = HumLiveWalletApi();
+    if (_walletApi.isConfigured) {
+      _loadWalletBalance();
+    }
+  }
+
+  Future<void> _loadWalletBalance() async {
+    if (!_walletApi.isConfigured || _isLoadingBalance) return;
+    setState(() {
+      _isLoadingBalance = true;
+      _walletBalanceMessage = null;
+    });
+    try {
+      final balance = await _walletApi.fetchBalance();
+      if (!mounted) return;
+      setState(() => _walletBalance = balance);
+    } on HumLiveApiException catch (error) {
+      if (!mounted) return;
+      setState(() => _walletBalanceMessage = error.message);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _walletBalanceMessage = 'Could not load wallet balance.');
+    } finally {
+      if (mounted) setState(() => _isLoadingBalance = false);
+    }
+  }
 
   static const List<_PaymentMethod> _rechargeMethods = [
     _PaymentMethod('JazzCash', Icons.account_balance_wallet, Color(0xFFE53935)),
@@ -88,6 +123,7 @@ class _WalletPageState extends State<WalletPage> {
   @override
   void dispose() {
     _amountController.dispose();
+    _walletApi.close();
     super.dispose();
   }
 
@@ -240,10 +276,10 @@ class _WalletPageState extends State<WalletPage> {
               ),
               borderRadius: BorderRadius.circular(20),
             ),
-            child: const Column(
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(children: [
+                const Row(children: [
                   Icon(Icons.account_balance_wallet,
                       color: Colors.white, size: 27),
                   SizedBox(width: 10),
@@ -253,18 +289,39 @@ class _WalletPageState extends State<WalletPage> {
                           fontWeight: FontWeight.bold,
                           fontSize: 17)),
                 ]),
-                SizedBox(height: 24),
-                Text('Available Balance',
+                const SizedBox(height: 24),
+                const Text('Available Balance',
                     style: TextStyle(color: Colors.white70, fontSize: 14)),
-                SizedBox(height: 7),
-                Text('Not Connected',
-                    style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 25,
-                        fontWeight: FontWeight.bold)),
-                SizedBox(height: 9),
-                Text('Balance will appear after secure wallet integration.',
-                    style: TextStyle(color: Colors.white, fontSize: 12)),
+                const SizedBox(height: 7),
+                Text(
+                  _walletBalance != null
+                      ? '${_walletBalance!.coinBalance} Coins'
+                      : _isLoadingBalance
+                          ? 'Loading...'
+                          : 'Not Connected',
+                  style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 25,
+                      fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 9),
+                Text(
+                  _walletBalance != null
+                      ? 'Verified balance from the HUM LIVE wallet server.'
+                      : _walletBalanceMessage ??
+                          'Balance appears when the secure wallet server is configured.',
+                  style: const TextStyle(color: Colors.white, fontSize: 12),
+                ),
+                if (_walletApi.isConfigured && _walletBalance == null)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      onPressed: _isLoadingBalance ? null : _loadWalletBalance,
+                      icon: const Icon(Icons.refresh, color: Colors.white),
+                      label: const Text('Retry',
+                          style: TextStyle(color: Colors.white)),
+                    ),
+                  ),
               ],
             ),
           ),
