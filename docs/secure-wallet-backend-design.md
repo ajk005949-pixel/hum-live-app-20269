@@ -5,7 +5,9 @@ Status: design contract only. This document does not enable payments, credit coi
 ## Approved business rules
 
 - Coin display rate: 1 PKR = 5 coins.
-- Approved revenue allocation: 50% streamer, 10% agency owner, 20% Super Owner, 20% Application Fund.
+- Approved base revenue allocation when a trusted agency owner exists: 50% streamer, 10% agency owner, 20% Super Owner, 20% Application Fund.
+- If a streamer has no agency owner, the agency 10% is redirected to the Application Fund: 50% streamer, 20% Super Owner, 30% Application Fund.
+- If the streamer is also the agency owner, that same UID receives both the 50% streamer share and the 10% agency-owner share. They must remain separate ledger entries for auditability, even though the account UID is identical.
 - The Application Fund rolls unused balance forward. Super Owner expenses and owner-profit transfers are separate audited records.
 - The approved gift catalogue and prices remain defined by `lib/models/hum_live_gift_catalog.dart`.
 - Real recharge stays unavailable until a payment provider, server-side verification, and signed/verified webhook flow are configured.
@@ -41,7 +43,7 @@ All currency values must use integer minor units (paisa for PKR); all coin value
 2. Validate a bounded idempotency key and reject malformed or repeated requests safely.
 3. Read the active live room and derive its host UID from the stored room document.
 4. Resolve the gift ID and price from the approved server-side catalogue, not from the request body.
-5. Resolve the agency owner through trusted agency membership data. If the streamer has no valid agency owner, do not silently allocate that share to an arbitrary account; return a controlled business-rule error until the approved no-agency policy is defined.
+5. Resolve the agency owner through trusted agency membership data. If no valid agency owner exists, calculate the allocation with no agency recipient and redirect that 10% to the Application Fund (30% total fund share). If the streamer UID is also the agency-owner UID, credit two distinct ledger entries (50% streamer and 10% agency owner) to that same account.
 6. In one Firestore transaction, re-read all required documents, verify sufficient sender balance and active room, debit the sender once, credit the streamer and agency-owner accounts, credit Super Owner and Application Fund accounts, write the immutable gift/transaction/ledger records, and write the idempotency result.
 7. Use Firestore transaction conflict detection and deterministic document IDs so concurrent or retried requests cannot double-spend or double-credit.
 8. Return the committed result only after the transaction succeeds.
@@ -55,6 +57,6 @@ All currency values must use integer minor units (paisa for PKR); all coin value
 - Review all application Firestore read/write paths before replacing or deploying Firestore rules. A rules change must preserve legitimate profile, chat, notification, follow, live-room, and withdrawal behavior while blocking client financial writes.
 - Do not deploy the Worker, configure secrets, deploy Firestore rules, or enable real payments as part of source-only implementation without separate explicit approval.
 
-## Open prerequisite
+## Remaining implementation prerequisite
 
-The approved revenue split assigns 10% to an Agency Owner, but the project has not yet established a trusted, persisted agency membership/owner assignment or the business rule for streamers who are not in an agency. This must be resolved in the data model and server validation before real gift revenue can be posted.
+The business policy for no-agency streamers and streamer-owned agencies is now approved and must be enforced as described above. The technical prerequisite remains: the project still needs a trusted, persisted agency membership/owner assignment. Until that mapping exists and is validated by the backend, real gift revenue must not be posted.
