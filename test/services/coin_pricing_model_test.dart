@@ -27,6 +27,20 @@ void main() {
       expect(humLiveCoinsForCustomRecharge(pricing, 5000000), 25000000);
     });
 
+    test('paisa conversion rejects amounts that would overflow integer math', () {
+      const maxInt = 0x7fffffffffffffff;
+      final largestSafePaisa = maxInt ~/ pricing.coinsPerRupee;
+
+      expect(
+        () => pricing.coinsForAmountPaisa(largestSafePaisa + 1),
+        throwsArgumentError,
+      );
+      expect(
+        pricing.coinsForAmountPaisa(largestSafePaisa),
+        greaterThan(0),
+      );
+    });
+
     test('custom recharge rejects zero and negative amounts', () {
       expect(() => humLiveCoinsForCustomRecharge(pricing, 0), throwsArgumentError);
       expect(() => humLiveCoinsForCustomRecharge(pricing, -100), throwsArgumentError);
