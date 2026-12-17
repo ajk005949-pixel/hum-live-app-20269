@@ -219,12 +219,18 @@ export async function sendGiftTransaction({
     }
 
     const room = decodeDocument(roomDocument);
-    const intent = validateGiftIntent({
-      senderUid,
-      giftId,
-      idempotencyKey,
-      room,
-    });
+    let intent;
+    try {
+      intent = validateGiftIntent({
+        senderUid,
+        giftId,
+        idempotencyKey,
+        room,
+      });
+    } catch (error) {
+      const status = error.message?.includes("not active") ? 404 : 400;
+      throw Object.assign(error, { status });
+    }
 
     const senderWallet = decodeDocument(senderWalletDocument);
     const senderBalance = senderWallet.coinBalance;
