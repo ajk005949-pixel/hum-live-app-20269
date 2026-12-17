@@ -41,11 +41,12 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
 
   Future<void> _joinRoom() async {
     try {
-      final permissions = widget.isHost
-          ? await [Permission.camera, Permission.microphone].request()
-          : await [Permission.microphone].request();
-      if (permissions.values.any((status) => !status.isGranted)) {
-        throw Exception('Camera and microphone permissions are required.');
+      if (widget.isHost) {
+        final permissions =
+            await [Permission.camera, Permission.microphone].request();
+        if (permissions.values.any((status) => !status.isGranted)) {
+          throw Exception('Camera and microphone permissions are required.');
+        }
       }
 
       final tokenData =
@@ -200,6 +201,31 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     );
   }
 
+  Widget _buildVideoGrid() {
+    final tiles = <Widget>[];
+    if (widget.isHost) {
+      tiles.add(_videoTile(0, local: true));
+    }
+    tiles.addAll(
+      _remoteUids.map((uid) => _videoTile(uid, local: false)),
+    );
+
+    if (tiles.isEmpty) {
+      return const Text(
+        'Waiting for the host video...',
+        style: TextStyle(color: Colors.white70),
+      );
+    }
+
+    return GridView.count(
+      crossAxisCount: tiles.length == 1 ? 1 : 2,
+      padding: const EdgeInsets.all(8),
+      crossAxisSpacing: 8,
+      mainAxisSpacing: 8,
+      children: tiles,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -252,22 +278,13 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                           ),
                         )
                       : widget.isHost
-                          ? _videoTile(0, local: true)
+                          ? _buildVideoGrid()
                           : _remoteUids.isEmpty
                               ? const Text(
                                   'Waiting for the host video...',
                                   style: TextStyle(color: Colors.white70),
                                 )
-                              : GridView.count(
-                                  crossAxisCount: 2,
-                                  padding: const EdgeInsets.all(8),
-                                  crossAxisSpacing: 8,
-                                  mainAxisSpacing: 8,
-                                  children: _remoteUids
-                                      .map((uid) =>
-                                          _videoTile(uid, local: false))
-                                      .toList(),
-                                ),
+                              : _buildVideoGrid(),
             ),
           ),
           if (_error == null)
@@ -278,17 +295,18 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: [
-                    if (widget.isHost)
+                    if (widget.isHost) ...[
                       IconButton.filled(
                         onPressed: _toggleCamera,
                         icon: Icon(_cameraOff
                             ? Icons.videocam_off
                             : Icons.videocam),
                       ),
-                    IconButton.filled(
-                      onPressed: _toggleMicrophone,
-                      icon: Icon(_muted ? Icons.mic_off : Icons.mic),
-                    ),
+                      IconButton.filled(
+                        onPressed: _toggleMicrophone,
+                        icon: Icon(_muted ? Icons.mic_off : Icons.mic),
+                      ),
+                    ],
                     IconButton.filled(
                       style: IconButton.styleFrom(
                         backgroundColor: Colors.red,
