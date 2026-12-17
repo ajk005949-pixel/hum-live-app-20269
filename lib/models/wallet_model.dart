@@ -208,5 +208,16 @@ class WithdrawalRequest {
 }
 
 // Supported payment methods
-const List<String> rechargePaymentMethods = ['JazzCash', 'Easypaisa', 'Bank Transfer', 'Google Play', 'Visa Debit Card'];
-const List<String> withdrawalPaymentMethods = ['JazzCash', 'Easypaisa', 'Bank Transfer', 'Visa Debit Card'];
+const List<String> rechargePaymentMethods = [
+  'JazzCash',
+  'Easypaisa',
+  'Bank Account',
+  'Google Play',
+  'Visa Debit Card',
+];
+const List<String> withdrawalPaymentMethods = [
+  'JazzCash',
+  'Easypaisa',
+  'Bank Account',
+  'Visa Debit Card',
+];
