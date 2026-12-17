@@ -9,6 +9,7 @@ import 'chat_page.dart';
 import 'wallet_page.dart';
 import 'profile_page.dart';
 import 'settings_page.dart';
+import 'live_room_screen.dart';
 
 const Color humPink = Color(0xFFD94391);
 const Color humLightPink = Color(0xFFFFF5FA);
@@ -332,6 +333,16 @@ class _HomePageState extends State<HomePage> {
                       color: Colors.red,
                       size: 12,
                     ),
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => LiveRoomScreen(
+                            roomId: room.id,
+                            title: title,
+                          ),
+                        ),
+                      );
+                    },
                   ),
                 );
               }).toList(),
