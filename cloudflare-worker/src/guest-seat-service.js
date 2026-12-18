@@ -47,7 +47,7 @@ async function read(env, token, names, transaction) {
   const response=await fetch(url,{method:"POST",headers:{authorization:`Bearer ${token}`,"content-type":"application/json"},body:JSON.stringify({documents:names,transaction})});
   if(!response.ok) { const e=new Error("Firestore read failed."); e.status=response.status; throw e; }
   const raw=await response.text();
-  return mapDocs(raw.trim()?raw.split("\\n").filter(Boolean).map(x=>JSON.parse(x)):[]);
+  return mapDocs(raw.trim()?raw.split("\n").filter(Boolean).map(x=>JSON.parse(x)):[]);
 }
 function writeUpdate(name, value, exists, mask) {
   return {update:{name,fields:fields(value)},updateMask:{fieldPaths:mask || Object.keys(value)},currentDocument:{exists}};
