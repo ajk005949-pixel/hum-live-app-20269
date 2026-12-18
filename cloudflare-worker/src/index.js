@@ -9,6 +9,11 @@ import {
   purchasePremiumRoomEntry,
 } from "./premium-entry-transaction-service.js";
 import {
+  inviteGuestToSeat,
+  respondToGuestInvitation,
+  removeGuestFromSeat,
+} from "./guest-seat-service.js";
+import {
   countFirestoreCollection,
   getFirestoreAccessToken,
   getFirestoreDocument,
