@@ -37,6 +37,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
   bool _ending = false;
   bool _isGuestPublisher = false;
   bool _seatRequestPending = false;
+  bool _seatApproved = false;
   bool get _canPublish => widget.isHost || _isGuestPublisher;
   bool _premiumEntryRequired = false;
   bool _purchasingEntry = false;
@@ -486,6 +487,65 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
                 ],
               ),
             ),
+
+            if (widget.isHost)
+              StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+                stream: _roomRef.snapshots(),
+                builder: (context, snapshot) {
+                  final requests = snapshot.data?.data()?['seatRequests'];
+                  if (requests is! Map) return const SizedBox.shrink();
+                  final pending = requests.entries.where((entry) =>
+                    entry.value is Map && entry.value['status'] == 'pending').toList();
+                  if (pending.isEmpty) return const SizedBox.shrink();
+                  return Container(
+                    width: double.infinity,
+                    constraints: const BoxConstraints(maxHeight: 150),
+                    color: const Color(0xFF202020),
+                    child: ListView(
+                      shrinkWrap: true,
+                      children: pending.map((entry) {
+                        final guestUid = entry.key.toString();
+                        return ListTile(
+                          dense: true,
+                          title: Text('Guest request: $guestUid',
+                            style: const TextStyle(color: Colors.white)),
+                          trailing: Wrap(
+                            spacing: 6,
+                            children: [
+                              IconButton(
+                                tooltip: 'Approve guest',
+                                onPressed: () async {
+                                  try {
+                                    await _guestSeatAction('decision',
+                                      guestUid: guestUid, decision: 'approve');
+                                  } catch (error) {
+                                    if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))));
+                                  }
+                                },
+                                icon: const Icon(Icons.check_circle, color: Colors.greenAccent),
+                              ),
+                              IconButton(
+                                tooltip: 'Reject guest',
+                                onPressed: () async {
+                                  try {
+                                    await _guestSeatAction('decision',
+                                      guestUid: guestUid, decision: 'reject');
+                                  } catch (error) {
+                                    if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))));
+                                  }
+                                },
+                                icon: const Icon(Icons.cancel, color: Colors.redAccent),
+                              ),
+                            ],
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  );
+                },
+              ),
             if (_canPublish)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 18),
@@ -520,10 +580,28 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
-                      'You are watching live',
-                      style: TextStyle(color: Colors.white70),
+                    Expanded(
+                      child: Text(
+                        _isGuestPublisher ? 'You are live as a guest' : 'You are watching live',
+                        style: const TextStyle(color: Colors.white70),
+                      ),
                     ),
+                    if (!_canPublish)
+                      TextButton(
+                        onPressed: _seatRequestPending ? null : _requestGuestSeat,
+                        child: Text(_seatRequestPending ? 'Sending…' :
+                          (_seatApproved ? 'Approved' : 'Request Seat')),
+                      ),
+                    if (_seatApproved && !_canPublish)
+                      TextButton(
+                        onPressed: _joinAsGuest,
+                        child: const Text('Join as Guest'),
+                      ),
+                    if (_isGuestPublisher)
+                      TextButton(
+                        onPressed: _leaveGuestSeat,
+                        child: const Text('Leave Seat'),
+                      ),
                     FilledButton.icon(
                       onPressed: !_joined || _ending
                           ? null
@@ -584,6 +662,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
     try {
       final result = await _guestSeatAction('request');
       if (!mounted) return;
+      setState(() => _seatApproved = result['status'] == 'approved');
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(result['status'] == 'approved'
             ? 'Your guest seat is already approved. Tap Join as Guest.'
