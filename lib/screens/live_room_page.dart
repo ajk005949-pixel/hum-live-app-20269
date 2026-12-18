@@ -100,7 +100,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
         final access = await _requestPremiumAccess();
         if (access['hasAccess'] != true && access['requiresPayment'] == true) {
           final price = access['coinPrice'];
-          if (price is! num || price <= 0) throw Exception('This Premium Room has an invalid entry price.');
+          if (price is! num || price <= 0) throw Exception('Invalid Premium Room price.');
           if (mounted) setState(() {
             _premiumEntryRequired = true;
             _premiumCoinPrice = price.toInt();
@@ -372,15 +372,13 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
                             const SizedBox(height: 8),
                             Text('Entry price: $_premiumCoinPrice Coins', style: const TextStyle(color: Colors.white, fontSize: 18)),
                             const SizedBox(height: 8),
-                            const Text('Pay this exact amount from your coin wallet to unlock this live room.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white70)),
+                            const Text('Pay this exact amount to unlock this live room.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white70)),
                             const SizedBox(height: 18),
                             SizedBox(
                               width: double.infinity,
                               child: FilledButton.icon(
                                 onPressed: _purchasingEntry ? null : _purchasePremiumEntry,
-                                icon: _purchasingEntry
-                                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                                    : const Icon(Icons.lock_open),
+                                icon: _purchasingEntry ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Icon(Icons.lock_open),
                                 label: Text(_purchasingEntry ? 'Processing payment…' : 'Unlock for $_premiumCoinPrice Coins'),
                                 style: FilledButton.styleFrom(backgroundColor: humPink, foregroundColor: Colors.white),
                               ),
@@ -514,18 +512,15 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
   }
 }
 ), '');
-    if (base.isEmpty) throw Exception('Live streaming server is not configured. Please try again later.');
+    if (base.isEmpty) throw Exception('Live streaming server is not configured.');
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) throw Exception('Please sign in again.');
     final idToken = await user.getIdToken(true);
     final uri = Uri.parse('$base/api/premium-room/access').replace(queryParameters: {'roomId': widget.roomId});
-    final response = await http.get(uri, headers: {
-      'Authorization': 'Bearer $idToken',
-      'Content-Type': 'application/json',
-    }).timeout(const Duration(seconds: 20));
+    final response = await http.get(uri, headers: {'Authorization': 'Bearer $idToken'}).timeout(const Duration(seconds: 20));
     final decoded = jsonDecode(response.body);
-    if (decoded is! Map<String, dynamic>) throw Exception('Invalid Premium Room server response.');
-    if (response.statusCode != 200) throw Exception((decoded['error'] ?? 'Could not verify room access.').toString());
+    if (decoded is! Map<String, dynamic>) throw Exception('Invalid Premium Room response.');
+    if (response.statusCode != 200) throw Exception((decoded['error'] ?? 'Could not verify access.').toString());
     return decoded;
   }
 
@@ -949,10 +944,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
 }
 ), '');
     final user = FirebaseAuth.instance.currentUser;
-    if (base.isEmpty || user == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please sign in and try again.')));
-      return;
-    }
+    if (base.isEmpty || user == null) throw Exception('Please sign in again.');
     setState(() => _purchasingEntry = true);
     try {
       final idToken = await user.getIdToken(true);
@@ -965,22 +957,13 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
         body: jsonEncode({'roomId': widget.roomId, 'idempotencyKey': idempotencyKey}),
       ).timeout(const Duration(seconds: 30));
       final decoded = jsonDecode(response.body);
-      if (decoded is! Map<String, dynamic>) throw Exception('Invalid payment server response.');
-      if (response.statusCode != 200 || decoded['ok'] != true) {
-        throw Exception((decoded['error'] ?? 'Premium Room payment failed.').toString());
-      }
+      if (decoded is! Map<String, dynamic>) throw Exception('Invalid payment response.');
+      if (response.statusCode != 200 || decoded['ok'] != true) throw Exception((decoded['error'] ?? 'Payment failed.').toString());
       if (!mounted) return;
-      setState(() {
-        _premiumEntryRequired = false;
-        _premiumCoinPrice = null;
-        _connecting = true;
-        _error = null;
-      });
+      setState(() { _premiumEntryRequired = false; _premiumCoinPrice = null; _connecting = true; _error = null; });
       await _connect();
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
-      );
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))));
     } finally {
       if (mounted) setState(() => _purchasingEntry = false);
     }
