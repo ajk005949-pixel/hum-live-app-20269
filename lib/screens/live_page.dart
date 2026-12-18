@@ -1,5 +1,6 @@
 
 import 'package:flutter/material.dart';
+import '../widgets/live_camera_preview.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../main.dart';
@@ -19,6 +20,7 @@ class _LivePageState extends State<LivePage> {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
   bool isStarting = false;
+  bool _previewReady = false;
   bool isEnding = false;
   String? activeRoomId;
 
@@ -70,6 +72,11 @@ class _LivePageState extends State<LivePage> {
     }
 
     if (isStarting) return;
+
+    if (!_previewReady) {
+      _showMessage('Please wait for the camera preview to become ready.');
+      return;
+    }
 
     setState(() => isStarting = true);
 
@@ -281,6 +288,27 @@ class _LivePageState extends State<LivePage> {
                   ),
                 ),
                 const SizedBox(height: 15),
+                if (!isLive) ...[
+                  LiveCameraPreview(
+                    onReadyChanged: (ready) {
+                      if (mounted && _previewReady != ready) {
+                        setState(() => _previewReady = ready);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    _previewReady
+                        ? 'Camera ready — you can start your live.'
+                        : 'Camera preview is required before going live.',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 TextField(
                   controller: titleController,
                   enabled: !isLive && !isStarting,
@@ -304,7 +332,7 @@ class _LivePageState extends State<LivePage> {
                       foregroundColor: humPink,
                       padding: const EdgeInsets.symmetric(vertical: 14),
                     ),
-                    onPressed: isStarting || isEnding
+                    onPressed: isStarting || isEnding || (!isLive && !_previewReady)
                         ? null
                         : (isLive ? _resumeLive : startLive),
                     child: isStarting || isEnding
@@ -316,7 +344,9 @@ class _LivePageState extends State<LivePage> {
                             ),
                           )
                         : Text(
-                            isLive ? 'Resume Live Room' : 'Start Live',
+                            isLive
+                                ? 'Resume Live Room'
+                                : (_previewReady ? 'Start Live' : 'Camera Starting...'),
                             style: const TextStyle(
                               fontWeight: FontWeight.bold,
                             ),
