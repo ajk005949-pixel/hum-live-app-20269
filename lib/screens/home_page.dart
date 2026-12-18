@@ -10,7 +10,6 @@ import 'profile_page.dart';
 import 'settings_page.dart';
 import 'super_owner_dashboard_page.dart';
 import 'streamer_dashboard_page.dart';
-import 'live_room_page.dart';
 
 const Color humPink = Color(0xFFD94391);
 const Color humLightPink = Color(0xFFFFF5FA);
@@ -279,9 +278,6 @@ class _HomePageState extends State<HomePage> {
                 final title = (data['title'] ?? 'Live Room').toString();
                 final hostName =
                     (data['hostName'] ?? 'HUM LIVE Host').toString();
-                final hostUid = (data['hostUid'] ?? '').toString();
-                final isOwnRoom = hostUid == user.uid;
-                final isPremiumRoom = data['isPremiumEnabled'] == true;
                 return Card(
                   color: Colors.white,
                   margin: const EdgeInsets.only(bottom: 12),
@@ -296,44 +292,9 @@ class _HomePageState extends State<HomePage> {
                         style: const TextStyle(
                             fontWeight: FontWeight.bold,
                             color: Colors.black)),
-                    subtitle: Text(
-                      isPremiumRoom
-                          ? 'Host: $hostName · Premium room'
-                          : 'Host: $hostName · Tap to join',
-                    ),
-                    trailing: Icon(
-                      isPremiumRoom ? Icons.lock_outline : Icons.chevron_right,
-                      color: isPremiumRoom ? Colors.orange : humPink,
-                    ),
-                    onTap: () {
-                      if (isPremiumRoom && !isOwnRoom) {
-                        showDialog<void>(
-                          context: context,
-                          builder: (dialogContext) => AlertDialog(
-                            title: const Text('Premium Live Room'),
-                            content: const Text(
-                              'Secure coin payment and viewer access are not available yet. You will not be charged. Please try a free live room for now.',
-                            ),
-                            actions: [
-                              TextButton(
-                                onPressed: () => Navigator.pop(dialogContext),
-                                child: const Text('Close'),
-                              ),
-                            ],
-                          ),
-                        );
-                        return;
-                      }
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => LiveRoomPage(
-                            roomId: room.id,
-                            isHost: isOwnRoom,
-                          ),
-                        ),
-                      );
-                    },
+                    subtitle: Text('Host: $hostName'),
+                    trailing: const Icon(Icons.circle,
+                        color: Colors.red, size: 12),
                   ),
                 );
               }).toList(),
