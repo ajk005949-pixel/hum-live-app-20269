@@ -14,10 +14,10 @@ class LiveCameraPreview extends StatefulWidget {
   });
 
   @override
-  State<LiveCameraPreview> createState() => _LiveCameraPreviewState();
+  State<LiveCameraPreview> createState() => LiveCameraPreviewState();
 }
 
-class _LiveCameraPreviewState extends State<LiveCameraPreview> {
+class LiveCameraPreviewState extends State<LiveCameraPreview> {
   static const String _agoraAppId = '21c3696a43fd443bb804511b979944d5';
 
   RtcEngine? _engine;
@@ -97,6 +97,14 @@ class _LiveCameraPreviewState extends State<LiveCameraPreview> {
       }
     } finally {
       if (mounted) setState(() => _switchingCamera = false);
+    }
+  }
+
+  Future<void> stopPreview() async {
+    await _releaseEngine();
+    if (mounted) {
+      setState(() => _loading = false);
+      widget.onReadyChanged(false);
     }
   }
 
