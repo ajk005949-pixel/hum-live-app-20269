@@ -44,7 +44,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
   int? _premiumCoinPrice;
   String? _error;
   int? _localUid;
-  int? _hostRemoteUid;
+  final Set<int> _remoteUids = <int>{};
   RtcEngineEventHandler? _eventHandler;
 
   DocumentReference<Map<String, dynamic>> get _roomRef =>
@@ -209,13 +209,11 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
           },
           onUserJoined: (connection, remoteUid, elapsed) {
             if (!mounted) return;
-            setState(() => _hostRemoteUid = remoteUid);
+            setState(() => _remoteUids.add(remoteUid));
           },
           onUserOffline: (connection, remoteUid, reason) {
             if (!mounted) return;
-            if (_hostRemoteUid == remoteUid) {
-              setState(() => _hostRemoteUid = null);
-            }
+            setState(() => _remoteUids.remove(remoteUid));
           },
           onError: (error, message) {
             debugPrint('Agora error: $error $message');
@@ -339,36 +337,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
     super.dispose();
   }
 
-  Widget _videoSurface() {
-    final engine = _engine;
-
-    // The host's local camera preview must be visible as soon as the Agora
-    // engine is initialized; it should not wait for onJoinChannelSuccess.
-    if (_canPublish && engine != null) {
-      return AgoraVideoView(
-        controller: VideoViewController(
-          rtcEngine: engine,
-          canvas: const VideoCanvas(uid: 0),
-        ),
-      );
-    }
-
-    if (!_joined || engine == null) {
-      return const Center(
-        child: Icon(Icons.videocam_off, color: Colors.white70, size: 64),
-      );
-    }
-
-    final remoteUid = _hostRemoteUid;
-    if (remoteUid == null) {
-      return const Center(
-        child: Text(
-          'Waiting for the host video…',
-          style: TextStyle(color: Colors.white70),
-        ),
-      );
-    }
-
+  Widget _remoteVideoTile(RtcEngine engine, int remoteUid) {
     return AgoraVideoView(
       controller: VideoViewController.remote(
         rtcEngine: engine,
@@ -378,6 +347,62 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
           localUid: _localUid!,
         ),
       ),
+    );
+  }
+
+  Widget _videoSurface() {
+    final engine = _engine;
+    if (!_joined && !_canPublish || engine == null) {
+      return const Center(
+        child: Icon(Icons.videocam_off, color: Colors.white70, size: 64),
+      );
+    }
+    final remoteUids = _remoteUids.toList()..sort();
+    if (_canPublish) {
+      return Column(
+        children: [
+          Expanded(
+            child: AgoraVideoView(
+              controller: VideoViewController(
+                rtcEngine: engine,
+                canvas: const VideoCanvas(uid: 0),
+              ),
+            ),
+          ),
+          if (remoteUids.isNotEmpty)
+            SizedBox(
+              height: 132,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                itemCount: remoteUids.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 8),
+                itemBuilder: (context, index) => SizedBox(
+                  width: 112,
+                  child: _remoteVideoTile(engine, remoteUids[index]),
+                ),
+              ),
+            ),
+        ],
+      );
+    }
+    if (remoteUids.isEmpty) {
+      return const Center(
+        child: Text(
+          'Waiting for live video…',
+          style: TextStyle(color: Colors.white70),
+        ),
+      );
+    }
+    return GridView.builder(
+      padding: const EdgeInsets.all(4),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        crossAxisSpacing: 4,
+        mainAxisSpacing: 4,
+      ),
+      itemCount: remoteUids.length,
+      itemBuilder: (context, index) => _remoteVideoTile(engine, remoteUids[index]),
     );
   }
 
