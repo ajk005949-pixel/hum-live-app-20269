@@ -6,6 +6,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../main.dart';
 import 'leaderboard_page.dart';
 import 'live_room_screen.dart';
+import 'live_page.dart';
 
 class ExplorePage extends StatefulWidget {
   const ExplorePage({super.key});
@@ -681,6 +682,21 @@ class _ExplorePageState extends State<ExplorePage> {
             style: TextStyle(
               fontSize: 20,
               fontWeight: FontWeight.bold,
+            ),
+          ),
+
+          const SizedBox(height: 10),
+
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const LivePage()),
+                );
+              },
+              icon: const Icon(Icons.video_call),
+              label: const Text('Go Live — Preview Camera'),
             ),
           ),
 
