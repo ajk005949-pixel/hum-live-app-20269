@@ -266,18 +266,21 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
 
   Widget _videoSurface() {
     final engine = _engine;
-    if (!_joined || engine == null) {
-      return const Center(
-        child: Icon(Icons.videocam_off, color: Colors.white70, size: 64),
-      );
-    }
 
-    if (widget.isHost) {
+    // The host's local camera preview must be visible as soon as the Agora
+    // engine is initialized; it should not wait for onJoinChannelSuccess.
+    if (widget.isHost && engine != null) {
       return AgoraVideoView(
         controller: VideoViewController(
           rtcEngine: engine,
           canvas: const VideoCanvas(uid: 0),
         ),
+      );
+    }
+
+    if (!_joined || engine == null) {
+      return const Center(
+        child: Icon(Icons.videocam_off, color: Colors.white70, size: 64),
       );
     }
 
