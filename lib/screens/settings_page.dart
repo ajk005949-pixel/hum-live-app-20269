@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../main.dart';
 import 'login_page.dart' hide humLightPink, humPink;
+import 'privacy_security_page.dart';
 
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
@@ -230,9 +231,10 @@ class SettingsPage extends StatelessWidget {
             title: 'Privacy & Security',
             subtitle: 'اکاؤنٹ کی حفاظت اور پرائیویسی',
             onTap: () {
-              _showMessage(
-                context,
-                'Security settings are not connected yet.',
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => const PrivacySecurityPage(),
+                ),
               );
             },
           ),
