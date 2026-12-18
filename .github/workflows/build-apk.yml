@@ -2,6 +2,17 @@
 name: Build HUM LIVE APK
 
 on:
+  pull_request:
+    paths:
+      - 'lib/**'
+      - 'test/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - 'assets/**'
+      - 'android/**'
+      - 'google-services.json'
+      - 'firestore.rules'
+      - '.github/workflows/build-apk.yml'
   push:
     branches:
       - main
