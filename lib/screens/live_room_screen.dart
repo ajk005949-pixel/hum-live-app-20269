@@ -32,6 +32,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
   bool _joined = false;
   bool _muted = false;
   bool _cameraOff = false;
+  bool _switchingCamera = false;
   bool _leaving = false;
   String? _error;
 
@@ -151,6 +152,27 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     if (engine == null || !_joined || !widget.isHost) return;
     await engine.muteLocalVideoStream(!_cameraOff);
     if (mounted) setState(() => _cameraOff = !_cameraOff);
+  }
+
+  Future<void> _switchCamera() async {
+    final engine = _engine;
+    if (engine == null || !_joined || !widget.isHost || _switchingCamera) {
+      return;
+    }
+    setState(() => _switchingCamera = true);
+    try {
+      // Agora switches between the device's available front and rear cameras.
+      await engine.switchCamera();
+    } catch (error) {
+      debugPrint('Camera switch failed: $error');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not switch camera.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _switchingCamera = false);
+    }
   }
 
   Future<void> _releaseEngine() async {
@@ -334,6 +356,18 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                         icon: Icon(_cameraOff
                             ? Icons.videocam_off
                             : Icons.videocam),
+                        tooltip: _cameraOff ? 'Turn camera on' : 'Turn camera off',
+                      ),
+                      IconButton.filled(
+                        onPressed: _switchingCamera ? null : _switchCamera,
+                        icon: _switchingCamera
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.flip_camera_android),
+                        tooltip: 'Switch front/rear camera',
                       ),
                       IconButton.filled(
                         onPressed: _toggleMicrophone,
