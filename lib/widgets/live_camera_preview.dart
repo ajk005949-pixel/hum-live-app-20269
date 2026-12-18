@@ -70,6 +70,16 @@ class LiveCameraPreviewState extends State<LiveCameraPreview> {
         canvas: const VideoCanvas(uid: 0),
       );
       _videoController = controller;
+      // Mount AgoraVideoView before starting the camera. Agora's Flutter
+      // renderer attaches to the native local video canvas during widget
+      // creation; starting preview before the view is mounted can leave the
+      // preview black on some Android devices.
+      if (mounted) setState(() {});
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) {
+        await _releaseEngine();
+        return;
+      }
       await engine.startPreview();
 
       if (!mounted) {
