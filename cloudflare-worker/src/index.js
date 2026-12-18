@@ -257,6 +257,11 @@ export default {
           result = await leaveGuestSeat({
             uid, roomId: body.roomId, guestUid: body.guestUid ?? uid, env,
           });
+        } else if (url.pathname === "/api/live/guest/mute") {
+          result = await setGuestMute({
+            uid, roomId: body.roomId, guestUid: body.guestUid,
+            muted: body.muted, env,
+          });
         } else {
           return json({ error: "Not found." }, 404);
         }
