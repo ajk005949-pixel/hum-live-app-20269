@@ -166,6 +166,40 @@ export default {
       }
     }
 
+    if (request.method === "GET" && url.pathname === "/api/premium-room/access") {
+      try {
+        const { uid } = await verifyFirebaseToken(request, env);
+        const roomId = (url.searchParams.get("roomId") || "").trim();
+        if (!/^[A-Za-z0-9_-]{1,64}$/.test(roomId)) {
+          return json({ error: "A valid roomId is required." }, 400);
+        }
+        const idToken = request.headers.get("authorization").replace(/^Bearer\\s+/i, "");
+        const room = await getRoom(roomId, idToken, env);
+        if (!room || room.status !== "live") return json({ error: "Live room not found or not active." }, 404);
+        const isHost = room.hostUid === uid;
+        const isGuest = Object.values(room.seats || {}).some((seat) => seat && seat.uid === uid);
+        if (isHost || isGuest || room.premiumEntryEnabled !== true) {
+          return json({ ok: true, hasAccess: true, requiresPayment: false });
+        }
+        if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+          return json({ error: "Premium Room access verification is unavailable." }, 503);
+        }
+        const accessToken = await getFirestoreAccessToken(env);
+        const hasAccess = await hasPremiumRoomAccess({ roomId, uid, env, accessToken });
+        return json({
+          ok: true,
+          hasAccess,
+          requiresPayment: !hasAccess,
+          coinPrice: room.premiumEntryPrice,
+        });
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 : error.status || 500;
+        return json({ error: status === 401 ? "Authentication required." :
+          status === 404 ? "Live room not found or not active." :
+          "Could not verify Premium Room access." }, status);
+      }
+    }
+
     if (request.method === "POST" && url.pathname === "/api/premium-room/enter") {
       try {
         if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON ||
