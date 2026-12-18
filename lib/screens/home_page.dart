@@ -191,23 +191,21 @@ class _HomePageState extends State<HomePage> {
             ],
           ),
         ),
-        if (currentRole == 'Super Owner') ...[
-          const SizedBox(height: 14),
-          SizedBox(
-            height: 50,
-            child: OutlinedButton.icon(
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (_) => const SuperOwnerDashboardPage()),
-                );
-              },
-              icon: const Icon(Icons.admin_panel_settings),
-              label: const Text('Super Owner Dashboard'),
-            ),
+        const SizedBox(height: 14),
+        SizedBox(
+          height: 50,
+          child: OutlinedButton.icon(
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                    builder: (_) => const SuperOwnerDashboardPage()),
+              );
+            },
+            icon: const Icon(Icons.admin_panel_settings),
+            label: const Text('Super Owner Dashboard'),
           ),
-        ],
+        ),
         const SizedBox(height: 12),
         SizedBox(
           height: 50,
