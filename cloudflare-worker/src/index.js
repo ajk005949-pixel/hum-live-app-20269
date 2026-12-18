@@ -7,6 +7,7 @@ import {
 import {
   hasPremiumRoomAccess,
   purchasePremiumRoomEntry,
+  savePremiumRoomSettings,
 } from "./premium-entry-transaction-service.js";
 import {
   inviteGuestToSeat,
@@ -168,6 +169,34 @@ export default {
             status === 503 ? "Wallet backend is not configured." :
             "Could not load wallet balance.",
         }, status);
+      }
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/premium-room/settings") {
+      try {
+        if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+          return json({ error: "Premium Room settings backend is not configured." }, 503);
+        }
+        const { uid } = await verifyFirebaseToken(request, env);
+        const raw = await request.text();
+        if (raw.length > 4096) return json({ error: "Request is too large." }, 413);
+        let body;
+        try { body = JSON.parse(raw); } catch { return json({ error: "Invalid JSON." }, 400); }
+        const result = await savePremiumRoomSettings({
+          uid, roomId: body.roomId, enabled: body.enabled,
+          coinPrice: body.coinPrice, roomName: body.roomName,
+          description: body.description, env,
+        });
+        return json(result);
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 :
+          error.status || (error instanceof TypeError ? 400 : 500);
+        return json({ error: status === 401 ? "Authentication required." :
+          status === 400 ? "Premium Room settings are invalid." :
+          status === 403 ? "Only the room host can change these settings." :
+          status === 404 ? "Live room not found." :
+          status === 503 ? "Premium Room settings backend is not configured." :
+          "Could not save Premium Room settings." }, status);
       }
     }
 
