@@ -7,6 +7,7 @@ import {
 import {
   countFirestoreCollection,
   getFirestoreAccessToken,
+  getFirestoreDocument,
 } from "./firestore-admin.js";
 
 const json = (data, status = 200) =>
