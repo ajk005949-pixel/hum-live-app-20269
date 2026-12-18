@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../main.dart';
+import 'live_page.dart';
 
 class ProfilePage extends StatelessWidget {
   final String name;
@@ -197,6 +198,26 @@ class ProfilePage extends StatelessWidget {
           ),
 
           const SizedBox(height: 15),
+
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const LivePage()),
+                );
+              },
+              icon: const Icon(Icons.videocam),
+              label: const Text('Start Live Stream'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: humPink,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 18),
 
           const Padding(
             padding: EdgeInsets.only(bottom: 10),
