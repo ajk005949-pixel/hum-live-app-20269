@@ -47,6 +47,8 @@ class _LivePageState extends State<LivePage> {
       if (!mounted) return;
 
       if (result.docs.isNotEmpty) {
+        await _cameraPreviewKey.currentState?.stopPreview();
+        if (!mounted) return;
         setState(() {
           activeRoomId = result.docs.first.id;
           titleController.text =
@@ -176,11 +178,11 @@ class _LivePageState extends State<LivePage> {
           });
         } catch (_) {}
         if (mounted) {
-        setState(() {
-          activeRoomId = null;
-          _previewReady = false;
-        });
-      }
+          setState(() {
+            activeRoomId = null;
+            _previewReady = false;
+          });
+        }
       }
       debugPrint('Start live error: $e');
     } finally {
