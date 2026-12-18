@@ -100,7 +100,9 @@ class _LoginPageState extends State<LoginPage> {
               'User')
           .toString();
 
-      final role = (profile['role'] ?? 'User').toString();
+      // The Home page resolves privileged roles only from trusted Firebase Custom Claims.
+      // Never pass a client-editable Firestore role into the authenticated UI.
+      const role = 'User';
       final country = (profile['country'] ?? 'Not set').toString();
       final callingCode =
           (profile['callingCode'] ?? '').toString();
