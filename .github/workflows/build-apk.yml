@@ -6,9 +6,12 @@ on:
     branches:
       - main
       - work/agora-live-room-integration
+      - work/secure-wallet-gift-backend
   pull_request:
     branches:
       - main
+      - work/agora-live-room-integration
+      - work/secure-wallet-gift-backend
   workflow_dispatch:
 
 jobs:
@@ -239,9 +242,11 @@ jobs:
       - name: Build HUM LIVE APK
         env:
           AGORA_TOKEN_SERVER_URL: ${{ vars.AGORA_TOKEN_SERVER_URL }}
+          HUM_LIVE_API_BASE_URL: ${{ vars.HUM_LIVE_API_BASE_URL }}
         run: |
           flutter build apk --release \
-            --dart-define=AGORA_TOKEN_SERVER_URL="${AGORA_TOKEN_SERVER_URL}"
+            --dart-define=AGORA_TOKEN_SERVER_URL="${AGORA_TOKEN_SERVER_URL}" \\
+            --dart-define=HUM_LIVE_API_BASE_URL="${HUM_LIVE_API_BASE_URL}"
 
       - name: Verify APK
         run: |
