@@ -684,13 +684,18 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
                       ),
                     ),
                     const SizedBox(width: 24),
-                    IconButton.filled(
-                      onPressed: _ending ? null : _endRoom,
-                      style: IconButton.styleFrom(
-                        backgroundColor: Colors.red,
+                    if (widget.isHost)
+                      IconButton.filled(
+                        onPressed: _ending ? null : _endRoom,
+                        style: IconButton.styleFrom(backgroundColor: Colors.red),
+                        icon: const Icon(Icons.call_end),
+                      )
+                    else
+                      IconButton.filled(
+                        onPressed: _leaveGuestSeat,
+                        style: IconButton.styleFrom(backgroundColor: Colors.red),
+                        icon: const Icon(Icons.exit_to_app),
                       ),
-                      icon: const Icon(Icons.call_end),
-                    ),
                   ],
                 ),
               )
