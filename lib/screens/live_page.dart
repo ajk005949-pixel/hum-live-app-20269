@@ -165,10 +165,20 @@ class _LivePageState extends State<LivePage> {
   }
 
   Future<void> stopLive() async {
-    if (isEnding || activeRoomId == null) return;
+    final roomId = activeRoomId;
+    if (isEnding || roomId == null) return;
     setState(() => isEnding = true);
     try {
-      await _openActiveRoom();
+      await _firestore.collection('live_rooms').doc(roomId).update({
+        'status': 'ended',
+        'endedAt': FieldValue.serverTimestamp(),
+      });
+      if (!mounted) return;
+      setState(() => activeRoomId = null);
+      _showMessage('Your live room has ended.');
+    } catch (error) {
+      debugPrint('End live room error: $error');
+      _showMessage('Could not end the live room. Please try again.');
     } finally {
       if (mounted) setState(() => isEnding = false);
     }
