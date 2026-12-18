@@ -22,12 +22,28 @@ The public configuration contains Firebase project ID `hum-live-41aa8` and Agora
 
 - `GET /health`
 - `POST /api/rtc-token`
+- `GET /api/wallet/balance` (Firebase-authenticated wallet balance)
+- `POST /api/gifts/send` (Firebase-authenticated, idempotent gift debit and revenue ledger transaction)
 
 The token endpoint expects an Authorization Bearer Firebase ID token and JSON body:
 `{ "channelName": "<live_rooms document ID>" }`.
 
 The room must exist at `live_rooms/{channelName}` and have `status: "live"`.
 The host (`hostUid`) and users assigned to a guest seat receive publisher tokens; other authenticated users receive subscriber tokens.
+
+## Wallet and gifting setup
+
+Configure these Cloudflare Worker secrets (never commit their values):
+- `FIREBASE_SERVICE_ACCOUNT_JSON`: Firebase service-account JSON with Firestore access. Grant only the minimum Firestore permissions needed by the Worker.
+- `SUPER_OWNER_UID`: the HUM LIVE Super Owner's Firebase UID.
+
+The existing public `FIREBASE_PROJECT_ID` variable must match the service account project. The wallet endpoint returns the signed-in user's coin balance. The gift endpoint accepts a JSON body with `roomId`, `giftId`, and a unique 16–128 character `idempotencyKey`; it derives the recipient from the active room host and the gift price from the server-owned catalog. It atomically debits sender coins and writes the gift transaction plus separate revenue ledger entries. Repeated requests with the same key do not debit twice.
+
+Gift endpoints:
+- `GET /api/wallet/balance`
+- `POST /api/gifts/send` with `{ "roomId": "...", "giftId": "rose", "idempotencyKey": "unique-request-key-0001" }`
+
+The Worker-side automated tests run with `npm test`. CI also performs a Wrangler dry-run; neither step deploys the Worker or connects the Flutter UI.
 
 ## Flutter integration still required
 
