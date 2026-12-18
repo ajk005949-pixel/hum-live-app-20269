@@ -1,5 +1,6 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { RtcTokenBuilder, RtcRole } from "agora-token";
+import { getWalletBalance, sendGiftTransaction } from "./gift-transaction-service.js";
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), {
@@ -70,16 +71,41 @@ export default {
     if (request.method === "GET" && url.pathname === "/health") {
       return json({ ok: true, service: "HUM LIVE Agora Token Server" });
     }
-    if (request.method !== "POST" || url.pathname !== "/api/rtc-token") {
-      return json({ error: "Not found" }, 404);
-    }
+    const supportedRoute =
+      (request.method === "POST" && ["/api/rtc-token", "/api/gifts/send"].includes(url.pathname)) ||
+      (request.method === "GET" && url.pathname === "/api/wallet/balance");
+    if (!supportedRoute) return json({ error: "Not found" }, 404);
 
     try {
-      if (!env.AGORA_APP_ID || !env.AGORA_APP_CERTIFICATE || !env.FIREBASE_PROJECT_ID) {
-        return json({ error: "Worker configuration is incomplete." }, 500);
+      if (!env.FIREBASE_PROJECT_ID) {
+        return json({ error: "Firebase project configuration is incomplete." }, 500);
       }
 
       const { uid, idToken } = await verifyFirebaseToken(request, env);
+
+      if (request.method === "GET" && url.pathname === "/api/wallet/balance") {
+        const balance = await getWalletBalance({ uid, env });
+        return json({ ok: true, uid, ...balance });
+      }
+
+      if (request.method === "POST" && url.pathname === "/api/gifts/send") {
+        if (!env.FIREBASE_SERVICE_ACCOUNT_JSON || !env.SUPER_OWNER_UID) {
+          return json({ error: "Gift transaction backend is not configured." }, 503);
+        }
+        const body = await request.json();
+        const result = await sendGiftTransaction({
+          uid,
+          roomId: body.roomId,
+          giftId: body.giftId,
+          idempotencyKey: body.idempotencyKey,
+          env,
+        });
+        return json({ ok: true, ...result });
+      }
+
+      if (!env.AGORA_APP_ID || !env.AGORA_APP_CERTIFICATE) {
+        return json({ error: "Agora Worker configuration is incomplete." }, 500);
+      }
       const body = await request.json();
       const channelName = String(body.channelName || "").trim();
 
@@ -120,7 +146,11 @@ export default {
         expiresIn: tokenExpirySeconds
       });
     } catch (error) {
-      return json({ error: "Token request failed.", detail: error.message }, 401);
+      const authFailure = /Firebase ID token|Invalid Firebase user|jwt|token/i.test(error.message || "");
+      const status = Number.isInteger(error.status) ? error.status : (authFailure ? 401 : 500);
+      return json({
+        error: status >= 500 ? "Request could not be completed." : error.message,
+      }, status);
     }
   }
 };

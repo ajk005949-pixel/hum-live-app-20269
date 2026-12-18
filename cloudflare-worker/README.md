@@ -22,12 +22,28 @@ The public configuration contains Firebase project ID `hum-live-41aa8` and Agora
 
 - `GET /health`
 - `POST /api/rtc-token`
+- `GET /api/wallet/balance` (Firebase-authenticated wallet balance)
+- `POST /api/gifts/send` (Firebase-authenticated, idempotent gift debit and revenue ledger transaction)
 
 The token endpoint expects an Authorization Bearer Firebase ID token and JSON body:
 `{ "channelName": "<live_rooms document ID>" }`.
 
 The room must exist at `live_rooms/{channelName}` and have `status: "live"`.
 The host (`hostUid`) and users assigned to a guest seat receive publisher tokens; other authenticated users receive subscriber tokens.
+
+## Wallet and gifting setup
+
+Configure these Cloudflare Worker secrets (never commit their values):
+- `FIREBASE_SERVICE_ACCOUNT_JSON`: Firebase service-account JSON with Firestore access. Grant only the minimum Firestore permissions needed by the Worker.
+- `SUPER_OWNER_UID`: the HUM LIVE Super Owner's Firebase UID.
+
+The existing public `FIREBASE_PROJECT_ID` variable must match the service account project. The wallet endpoint returns the signed-in user's coin balance. The gift endpoint accepts a JSON body with `roomId`, `giftId`, and a unique 16–128 character `idempotencyKey`; it derives the recipient from the active room host and the gift price from the server-owned catalog. It atomically debits sender coins and writes the gift transaction plus separate revenue ledger entries. Repeated requests with the same key do not debit twice.
+
+Gift endpoints:
+- `GET /api/wallet/balance`
+- `POST /api/gifts/send` with `{ "roomId": "...", "giftId": "rose", "idempotencyKey": "unique-request-key-0001" }`
+
+The Worker-side automated tests run with `npm test`. CI also performs a Wrangler dry-run; neither step deploys the Worker or connects the Flutter UI.
 
 ## Flutter integration still required
 
@@ -40,12 +56,27 @@ This source package is not a completed deployment. It must be installed, configu
 
 ## Flutter release configuration
 
-The Flutter client reads the public Worker base URL from the compile-time
-value `AGORA_TOKEN_SERVER_URL`. In the GitHub repository, add an Actions
-configuration variable named `AGORA_TOKEN_SERVER_URL` with the deployed
-Worker origin (for example, the origin only; do not append
-`/api/rtc-token`). The APK workflow appends that endpoint automatically.
+The Flutter client reads the deployed Worker origin from two compile-time
+values. In GitHub repository Settings → Secrets and variables → Actions →
+Variables, configure both of these repository variables:
 
-The Worker must already be deployed and its `AGORA_APP_CERTIFICATE` secret
-must be configured in Cloudflare. Never add the certificate to GitHub
-variables, Flutter build arguments, or source control.
+- `AGORA_TOKEN_SERVER_URL`: deployed Worker origin used for Agora RTC tokens.
+- `HUM_LIVE_API_BASE_URL`: deployed Worker origin used for wallet balance and gift transactions.
+
+Use the origin only (for example, `https://your-worker.your-subdomain.workers.dev`);
+do not append endpoint paths. The APK workflow passes both variables to Flutter
+and the client appends the appropriate API routes.
+
+Configure the Worker secrets separately in Cloudflare as described above.
+Never put `AGORA_APP_CERTIFICATE` or `FIREBASE_SERVICE_ACCOUNT_JSON` in
+GitHub variables, Flutter build arguments, or source control. The APK workflow
+does not deploy the Worker and does not configure these secrets.
+
+Direct GitHub Actions Variables page:
+https://github.com/ajk005949-pixel/hum-live-app-20269/settings/variables/actions
+
+Direct Cloudflare dashboard:
+https://dash.cloudflare.com/
+
+The Worker must be deployed and its required secrets configured before live
+wallet and gift transactions can work.

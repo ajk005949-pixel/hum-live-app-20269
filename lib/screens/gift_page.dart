@@ -1,81 +1,137 @@
+import 'dart:math';
 
 import 'package:flutter/material.dart';
-import '../main.dart';
 
+import '../main.dart';
+import '../models/hum_live_gift_catalog.dart';
+import '../services/hum_live_wallet_api.dart';
+
+/// Gift catalogue connected to the trusted, server-authoritative wallet API.
 class GiftPage extends StatefulWidget {
-  const GiftPage({super.key});
+  final String roomId;
+
+  const GiftPage({super.key, required this.roomId});
 
   @override
   State<GiftPage> createState() => _GiftPageState();
 }
 
 class _GiftPageState extends State<GiftPage> {
-  // Demo balance only. Real coins must come from secure Firebase backend.
-  int coins = 1000;
-  int selectedGift = -1;
+  late final HumLiveWalletApi _api;
+  HumLiveWalletBalance? _balance;
+  bool _loadingBalance = true;
+  String? _balanceError;
+  String? _sendingGiftId;
+  final Map<String, String> _pendingIdempotencyKeys = {};
 
-  final List<Map<String, dynamic>> gifts = [
-    {'name': 'Heart', 'emoji': '❤️', 'price': 10},
-    {'name': 'Rose', 'emoji': '🌹', 'price': 20},
-    {'name': 'Star', 'emoji': '⭐', 'price': 30},
-    {'name': 'Cake', 'emoji': '🎂', 'price': 50},
-    {'name': 'Diamond', 'emoji': '💎', 'price': 100},
-    {'name': 'Crown', 'emoji': '👑', 'price': 200},
-    {'name': 'Car', 'emoji': '🚗', 'price': 300},
-    {'name': 'Rocket', 'emoji': '🚀', 'price': 500},
-    {'name': 'Lion', 'emoji': '🦁', 'price': 700},
-    {'name': 'Castle', 'emoji': '🏰', 'price': 1000},
-  ];
+  @override
+  void initState() {
+    super.initState();
+    _api = HumLiveWalletApi();
+    _loadBalance();
+  }
 
-  void sendGift(int index) {
-    final gift = gifts[index];
-    final price = gift['price'] as int;
+  Future<void> _loadBalance() async {
+    if (!mounted) return;
+    setState(() {
+      _loadingBalance = true;
+      _balanceError = null;
+    });
+    try {
+      final balance = await _api.fetchBalance();
+      if (!mounted) return;
+      setState(() => _balance = balance);
+    } on HumLiveApiException catch (error) {
+      if (!mounted) return;
+      setState(() => _balanceError = error.message);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _balanceError = 'Could not load your wallet balance.');
+    } finally {
+      if (mounted) setState(() => _loadingBalance = false);
+    }
+  }
 
-    if (coins < price) {
+  String _idempotencyKeyFor(String giftId) {
+    return _pendingIdempotencyKeys.putIfAbsent(giftId, () {
+      final random = Random.secure();
+      return 'gift-${DateTime.now().microsecondsSinceEpoch}-${random.nextInt(1 << 32)}';
+    });
+  }
+
+  Future<void> _sendGift(HumLiveGift gift) async {
+    if (_sendingGiftId != null) return;
+    setState(() => _sendingGiftId = gift.id);
+    try {
+      final receipt = await _api.sendGift(
+        roomId: widget.roomId,
+        giftId: gift.id,
+        idempotencyKey: _idempotencyKeyFor(gift.id),
+      );
+      _pendingIdempotencyKeys.remove(gift.id);
+      if (!mounted) return;
+      setState(() {
+        _balance = HumLiveWalletBalance(
+          coinBalance: receipt.remainingCoinBalance,
+          totalCoinsPurchased: _balance?.totalCoinsPurchased ?? 0,
+          totalCoinsSpent: (_balance?.totalCoinsSpent ?? 0) + receipt.coinPrice,
+        );
+      });
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Not enough demo coins!'),
+        SnackBar(
+          content: Text(
+            '${receipt.giftName} sent successfully. '
+            '${receipt.remainingCoinBalance} coins remaining.',
+          ),
         ),
       );
-      return;
+    } on HumLiveApiException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.message)),
+      );
+      // Keep the same idempotency key after an uncertain network result.
+      // Retrying this gift therefore cannot debit the wallet twice.
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Gift could not be confirmed. Retry safely.')),
+      );
+    } finally {
+      if (mounted) setState(() => _sendingGiftId = null);
     }
+  }
 
-    setState(() {
-      coins -= price;
-      selectedGift = index;
-    });
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          '${gift['name']} demo gift selected! '
-          'Remaining demo balance: $coins coins. '
-          'No real gift was sent.',
-        ),
-        duration: const Duration(seconds: 3),
-      ),
-    );
+  @override
+  void dispose() {
+    _api.close();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final gifts = HumLiveGiftCatalog.sorted;
     return Scaffold(
       backgroundColor: humLightPink,
       appBar: AppBar(
-        title: const Text(
-          'HUM LIVE Gifts',
-          style: TextStyle(fontWeight: FontWeight.bold),
-        ),
+        title: const Text('HUM LIVE Gifts',
+            style: TextStyle(fontWeight: FontWeight.bold)),
         backgroundColor: Colors.white,
         foregroundColor: Colors.black,
-        elevation: 0,
+        actions: [
+          IconButton(
+            tooltip: 'Refresh wallet balance',
+            onPressed: _loadingBalance ? null : _loadBalance,
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
       ),
       body: Column(
         children: [
           Container(
             width: double.infinity,
             margin: const EdgeInsets.all(16),
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
               gradient: const LinearGradient(
                 colors: [humPink, humGold],
@@ -86,138 +142,129 @@ class _GiftPageState extends State<GiftPage> {
             ),
             child: Column(
               children: [
-                const Icon(
-                  Icons.card_giftcard,
-                  color: Colors.white,
-                  size: 40,
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Your Demo Gift Coins',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 17,
-                  ),
-                ),
+                const Icon(Icons.card_giftcard, color: Colors.white, size: 38),
+                const SizedBox(height: 7),
+                const Text('Your HUM LIVE Coins',
+                    style: TextStyle(color: Colors.white, fontSize: 16)),
                 const SizedBox(height: 5),
                 Text(
-                  '$coins Coins',
+                  _balance != null
+                      ? '${_balance!.coinBalance} Coins'
+                      : _loadingBalance
+                          ? 'Loading balance...'
+                          : 'Balance unavailable',
                   style: const TextStyle(
                     color: Colors.white,
-                    fontSize: 30,
+                    fontSize: 27,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Demo balance only',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 12,
+                if (_balanceError != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(_balanceError!,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: Colors.white, fontSize: 12)),
                   ),
-                ),
               ],
             ),
           ),
-
           const Padding(
             padding: EdgeInsets.symmetric(horizontal: 16),
             child: Align(
               alignment: Alignment.centerLeft,
-              child: Text(
-                'Choose Your Gift',
-                style: TextStyle(
-                  color: Colors.black,
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
+              child: Text('Choose a Gift',
+                  style: TextStyle(
+                    color: Colors.black,
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                  )),
             ),
           ),
-
-          const SizedBox(height: 12),
-
+          const SizedBox(height: 8),
           Expanded(
             child: GridView.builder(
               padding: const EdgeInsets.all(12),
               itemCount: gifts.length,
-              gridDelegate:
-                  const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                crossAxisSpacing: 12,
-                mainAxisSpacing: 12,
-                childAspectRatio: 1,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 3,
+                crossAxisSpacing: 10,
+                mainAxisSpacing: 10,
+                childAspectRatio: 0.78,
               ),
               itemBuilder: (context, index) {
                 final gift = gifts[index];
-                final isSelected = selectedGift == index;
-                final price = gift['price'] as int;
-
+                final sending = _sendingGiftId == gift.id;
+                final disabled = _balance == null ||
+                    _balance!.coinBalance < gift.coinPrice ||
+                    _sendingGiftId != null;
                 return Card(
-                  color: isSelected
-                      ? humLightPink
-                      : Colors.white,
-                  elevation: 2,
+                  color: Colors.white,
+                  elevation: 1,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16),
-                    side: BorderSide(
-                      color: isSelected
-                          ? humPink
-                          : Colors.black12,
-                      width: isSelected ? 2 : 1,
-                    ),
+                    side: const BorderSide(color: Colors.black12),
                   ),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(16),
-                    onTap: () {
-                      setState(() {
-                        selectedGift = index;
-                      });
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.all(10),
-                      child: Column(
-                        mainAxisAlignment:
-                            MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            gift['emoji'] as String,
-                            style: const TextStyle(fontSize: 38),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            gift['name'] as String,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 5, vertical: 8),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(gift.emoji,
+                            style: const TextStyle(fontSize: 34)),
+                        const SizedBox(height: 5),
+                        Text(gift.name,
+                            textAlign: TextAlign.center,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               color: Colors.black,
                               fontWeight: FontWeight.bold,
-                              fontSize: 16,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            '$price Coins',
+                              fontSize: 12,
+                            )),
+                        const SizedBox(height: 4),
+                        Text('${gift.coinPrice} Coins',
                             style: const TextStyle(
-                              color: Colors.black87,
+                                color: Colors.black87,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 11)),
+                        const SizedBox(height: 5),
+                        SizedBox(
+                          width: double.infinity,
+                          child: ElevatedButton(
+                            onPressed: disabled ? null : () => _sendGift(gift),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: humPink,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(vertical: 7),
                             ),
+                            child: sending
+                                ? const SizedBox(
+                                    height: 16,
+                                    width: 16,
+                                    child: CircularProgressIndicator(
+                                        strokeWidth: 2, color: Colors.white),
+                                  )
+                                : const Text('Send',
+                                    style: TextStyle(fontSize: 11)),
                           ),
-                          const SizedBox(height: 8),
-                          SizedBox(
-                            width: double.infinity,
-                            child: ElevatedButton(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: humPink,
-                                foregroundColor: Colors.white,
-                              ),
-                              onPressed: () => sendGift(index),
-                              child: const Text('Demo Send'),
-                            ),
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ),
                 );
               },
+            ),
+          ),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(16, 9, 16, 14),
+            color: Colors.white,
+            child: const Text(
+              'Gifts are charged only after the secure server verifies your balance and the live room. Gift price and revenue shares are calculated on the server.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.black54, fontSize: 11),
             ),
           ),
         ],
