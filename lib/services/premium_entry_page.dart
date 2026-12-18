@@ -222,7 +222,7 @@ class _PremiumEntryPageState extends State<PremiumEntryPage> {
                   const SizedBox(height: 16),
                   Card(
                     child: SwitchListTile(
-                      activeThumbColor: humPink,
+                      activeColor: humPink,
                       title: const Text('Enable Premium Entry',
                           style: TextStyle(fontWeight: FontWeight.bold)),
                       subtitle: const Text(
