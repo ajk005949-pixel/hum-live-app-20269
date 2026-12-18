@@ -167,3 +167,32 @@ export async function getFirestoreDocument(env, accessToken, documentPath, fetch
     fetchImpl,
   );
 }
+
+
+/** Count documents in one top-level collection using Firestore aggregation. */
+export async function countFirestoreCollection(env, accessToken, collectionId, fetchImpl = fetch) {
+  if (typeof collectionId !== "string" || !/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(collectionId)) {
+    throw new TypeError("Invalid Firestore collection ID.");
+  }
+  const response = await firestoreRequest(
+    `${databaseRoot(env)}:runAggregationQuery`,
+    accessToken,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        structuredAggregationQuery: {
+          structuredQuery: { from: [{ collectionId }] },
+          aggregations: [{ count: {}, alias: "documentCount" }],
+        },
+      }),
+    },
+    fetchImpl,
+  );
+  const rows = Array.isArray(response) ? response : [response];
+  const rawCount = rows[0]?.result?.aggregateFields?.documentCount?.integerValue;
+  const count = rawCount === undefined ? 0 : Number(rawCount);
+  if (!Number.isSafeInteger(count) || count < 0) {
+    throw new Error("Firestore returned an invalid collection count.");
+  }
+  return count;
+}
