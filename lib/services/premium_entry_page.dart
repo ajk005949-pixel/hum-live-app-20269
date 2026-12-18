@@ -72,7 +72,9 @@ class _PremiumEntryPageState extends State<PremiumEntryPage> {
           .get();
 
       if (activeRooms.docs.isEmpty) {
-        throw StateError('Start your live room before saving premium entry settings.');
+        throw StateError(
+          'Start your live room before saving premium entry settings.',
+        );
       }
 
       await activeRooms.docs.first.reference.update({
@@ -96,10 +98,14 @@ class _PremiumEntryPageState extends State<PremiumEntryPage> {
     } on FirebaseException catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not save settings: ${error.message ?? error.code}')),
+          SnackBar(
+            content: Text(
+              'Could not save settings: ${error.message ?? error.code}',
+            ),
+          ),
         );
       }
-    } catch (error) {
+    } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Could not save premium room settings.')),
@@ -359,12 +365,12 @@ class _PremiumEntryPageState extends State<PremiumEntryPage> {
                         ),
                       )
                     : const Text(
-                  'Save Premium Entry Settings',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
+                        'Save Premium Entry Settings',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
               ),
             ),
 
