@@ -15,6 +15,8 @@ class LivePage extends StatefulWidget {
 
 class _LivePageState extends State<LivePage> {
   final TextEditingController titleController = TextEditingController();
+  final GlobalKey<LiveCameraPreviewState> _cameraPreviewKey =
+      GlobalKey<LiveCameraPreviewState>();
 
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -137,10 +139,16 @@ class _LivePageState extends State<LivePage> {
         'seats': seats,
       });
 
+      // Release the local preview before the live-room screen creates its
+      // own Agora engine. This avoids two camera engines competing.
+      activeRoomId = roomRef.id;
+      await _cameraPreviewKey.currentState?.stopPreview();
+
       if (!mounted) return;
 
       setState(() {
         activeRoomId = roomRef.id;
+        _previewReady = false;
       });
 
       await Navigator.of(context).push(
@@ -154,7 +162,10 @@ class _LivePageState extends State<LivePage> {
       );
 
       if (!mounted) return;
-      setState(() => activeRoomId = null);
+      setState(() {
+        activeRoomId = null;
+        _previewReady = false;
+      });
     } catch (e) {
       _showMessage('Could not start live. Please try again.');
       if (activeRoomId != null) {
@@ -164,7 +175,12 @@ class _LivePageState extends State<LivePage> {
             'endedAt': FieldValue.serverTimestamp(),
           });
         } catch (_) {}
-        if (mounted) setState(() => activeRoomId = null);
+        if (mounted) {
+        setState(() {
+          activeRoomId = null;
+          _previewReady = false;
+        });
+      }
       }
       debugPrint('Start live error: $e');
     } finally {
@@ -290,6 +306,7 @@ class _LivePageState extends State<LivePage> {
                 const SizedBox(height: 15),
                 if (!isLive) ...[
                   LiveCameraPreview(
+                    key: _cameraPreviewKey,
                     onReadyChanged: (ready) {
                       if (mounted && _previewReady != ready) {
                         setState(() => _previewReady = ready);
