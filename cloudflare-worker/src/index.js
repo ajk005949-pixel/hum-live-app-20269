@@ -1,4 +1,5 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
+import { requestGuestSeat, decideGuestSeat, leaveGuestSeat, setGuestMute } from "./guest-seat-service.js";
 import { RtcTokenBuilder, RtcRole } from "agora-token";
 import {
   getWalletBalance,
