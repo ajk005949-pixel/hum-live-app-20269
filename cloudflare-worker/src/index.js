@@ -57,6 +57,20 @@ async function verifyFirebaseToken(request, env) {
   return { uid: payload.sub, idToken: match[1], role: payload.role || null };
 }
 
+async function getRevenueBalance(env, accessToken, accountId) {
+  try {
+    const document = await getFirestoreDocument(env, accessToken, "revenue_accounts/" + accountId);
+    const raw = document.fields?.balanceMinor?.integerValue ?? "0";
+    const balance = Number(raw);
+    if (!Number.isSafeInteger(balance) || balance < 0) {
+      throw new Error("Revenue account contains invalid balance data.");
+    }
+    return balance;
+  } catch (error) {
+    if (error.status === 404) return 0;
+    throw error;
+  }
+}
 async function getRoom(channelName, idToken, env) {
   const url = `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/live_rooms/${encodeURIComponent(channelName)}`;
   const response = await fetch(url, {
@@ -101,14 +115,19 @@ export default {
           "wallet_accounts",
           "live_rooms",
           "withdrawal_requests",
+          "revenue_ledger",
         ];
-        const counts = await Promise.all(collections.map((name) =>
-          countFirestoreCollection(env, accessToken, name)
-        ));
+        const results = await Promise.all([
+          Promise.all(collections.map((name) => countFirestoreCollection(env, accessToken, name))),
+          getRevenueBalance(env, accessToken, env.SUPER_OWNER_UID),
+          getRevenueBalance(env, accessToken, "HUM-LIVE-APPLICATION-FUND"),
+        ]);
+        const counts = results[0];
         return json({
           ok: true,
           generatedAt: new Date().toISOString(),
           counts: Object.fromEntries(collections.map((name, index) => [name, counts[index]])),
+          balances: { superOwnerRevenueMinor: results[1], applicationFundBalanceMinor: results[2] },
         });
       } catch (error) {
         const status = error.message?.includes("Firebase ID token") ? 401 :
