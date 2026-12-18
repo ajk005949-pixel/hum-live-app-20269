@@ -5,6 +5,7 @@ import 'package:permission_handler/permission_handler.dart';
 
 import '../main.dart';
 import '../services/agora_live_service.dart';
+import 'gift_page.dart';
 
 class LiveRoomScreen extends StatefulWidget {
   final String roomId;
@@ -268,6 +269,19 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
         foregroundColor: Colors.white,
         title: Text(widget.title, maxLines: 1),
         actions: [
+          IconButton(
+            tooltip: 'Send a gift',
+            onPressed: _joined
+                ? () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => GiftPage(roomId: widget.roomId),
+                      ),
+                    );
+                  }
+                : null,
+            icon: const Icon(Icons.card_giftcard, color: humPink),
+          ),
           const Padding(
             padding: EdgeInsets.only(right: 14),
             child: Center(
