@@ -72,6 +72,13 @@ class ProfilePage extends StatelessWidget {
         backgroundColor: humLightPink,
         elevation: 0,
         iconTheme: const IconThemeData(color: humPink),
+        actions: [
+          IconButton(
+            tooltip: 'Edit Profile',
+            icon: const Icon(Icons.edit, color: humPink),
+            onPressed: () => _editProfile(context, data),
+          ),
+        ],
       ),
       body: ListView(
         padding: const EdgeInsets.all(18),
@@ -292,6 +299,125 @@ class ProfilePage extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  static Future<void> _editProfile(
+    BuildContext context,
+    Map<String, dynamic> data,
+  ) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please log in to edit your profile.')),
+      );
+      return;
+    }
+
+    final nameController = TextEditingController(
+      text: (data['name'] ?? '').toString(),
+    );
+    final aboutController = TextEditingController(
+      text: (data['aboutMe'] ?? '').toString(),
+    );
+    var saving = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('Edit Profile'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: nameController,
+                  maxLength: 40,
+                  decoration: const InputDecoration(
+                    labelText: 'Name',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: aboutController,
+                  maxLength: 160,
+                  maxLines: 3,
+                  decoration: const InputDecoration(
+                    labelText: 'About Me',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: saving ? null : () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: saving
+                  ? null
+                  : () async {
+                      final updatedName = nameController.text.trim();
+                      if (updatedName.isEmpty) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Name cannot be empty.')),
+                        );
+                        return;
+                      }
+                      setDialogState(() => saving = true);
+                      try {
+                        await FirebaseFirestore.instance
+                            .collection('users')
+                            .doc(user.uid)
+                            .update({
+                          'name': updatedName,
+                          'aboutMe': aboutController.text.trim(),
+                          'updatedAt': FieldValue.serverTimestamp(),
+                        });
+                        if (dialogContext.mounted) {
+                          Navigator.pop(dialogContext);
+                        }
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Profile updated successfully.'),
+                            ),
+                          );
+                        }
+                      } catch (error) {
+                        setDialogState(() => saving = false);
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Could not update profile. Please try again.',
+                              ),
+                            ),
+                          );
+                        }
+                      }
+                    },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: humPink,
+                foregroundColor: Colors.white,
+              ),
+              child: saving
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+    nameController.dispose();
+    aboutController.dispose();
   }
 
   static Widget _profileTile(
