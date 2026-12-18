@@ -56,12 +56,27 @@ This source package is not a completed deployment. It must be installed, configu
 
 ## Flutter release configuration
 
-The Flutter client reads the public Worker base URL from the compile-time
-value `AGORA_TOKEN_SERVER_URL`. In the GitHub repository, add an Actions
-configuration variable named `AGORA_TOKEN_SERVER_URL` with the deployed
-Worker origin (for example, the origin only; do not append
-`/api/rtc-token`). The APK workflow appends that endpoint automatically.
+The Flutter client reads the deployed Worker origin from two compile-time
+values. In GitHub repository Settings → Secrets and variables → Actions →
+Variables, configure both of these repository variables:
 
-The Worker must already be deployed and its `AGORA_APP_CERTIFICATE` secret
-must be configured in Cloudflare. Never add the certificate to GitHub
-variables, Flutter build arguments, or source control.
+- `AGORA_TOKEN_SERVER_URL`: deployed Worker origin used for Agora RTC tokens.
+- `HUM_LIVE_API_BASE_URL`: deployed Worker origin used for wallet balance and gift transactions.
+
+Use the origin only (for example, `https://your-worker.your-subdomain.workers.dev`);
+do not append endpoint paths. The APK workflow passes both variables to Flutter
+and the client appends the appropriate API routes.
+
+Configure the Worker secrets separately in Cloudflare as described above.
+Never put `AGORA_APP_CERTIFICATE` or `FIREBASE_SERVICE_ACCOUNT_JSON` in
+GitHub variables, Flutter build arguments, or source control. The APK workflow
+does not deploy the Worker and does not configure these secrets.
+
+Direct GitHub Actions Variables page:
+https://github.com/ajk005949-pixel/hum-live-app-20269/settings/variables/actions
+
+Direct Cloudflare dashboard:
+https://dash.cloudflare.com/
+
+The Worker must be deployed and its required secrets configured before live
+wallet and gift transactions can work.
