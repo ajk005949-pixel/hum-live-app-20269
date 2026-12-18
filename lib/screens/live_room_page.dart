@@ -273,7 +273,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
 
   Future<void> _toggleCamera() async {
     final engine = _engine;
-    if (engine == null || !widget.isHost) return;
+    if (engine == null || !_canPublish) return;
     final next = !_cameraOff;
     await engine.muteLocalVideoStream(next);
     if (mounted) setState(() => _cameraOff = next);
@@ -564,6 +564,46 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
                                 icon: const Icon(Icons.cancel, color: Colors.redAccent),
                               ),
                             ],
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  );
+                },
+              ),
+
+            if (widget.isHost)
+              StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+                stream: _roomRef.snapshots(),
+                builder: (context, snapshot) {
+                  final seats = snapshot.data?.data()?['seats'];
+                  if (seats is! Map || seats.isEmpty) return const SizedBox.shrink();
+                  final active = seats.entries.where((entry) =>
+                    entry.value is Map && entry.value['status'] == 'approved').toList();
+                  if (active.isEmpty) return const SizedBox.shrink();
+                  return Container(
+                    width: double.infinity,
+                    constraints: const BoxConstraints(maxHeight: 120),
+                    color: const Color(0xFF202020),
+                    child: ListView(
+                      shrinkWrap: true,
+                      children: active.map((entry) {
+                        final guestUid = entry.key.toString();
+                        return ListTile(
+                          dense: true,
+                          title: Text('Guest: $guestUid',
+                            style: const TextStyle(color: Colors.white)),
+                          trailing: IconButton(
+                            tooltip: 'Remove guest',
+                            onPressed: () async {
+                              try {
+                                await _guestSeatAction('leave', guestUid: guestUid);
+                              } catch (error) {
+                                if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))));
+                              }
+                            },
+                            icon: const Icon(Icons.person_remove, color: Colors.redAccent),
                           ),
                         );
                       }).toList(),
