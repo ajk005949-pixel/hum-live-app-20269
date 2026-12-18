@@ -1,8 +1,8 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../main.dart';
+import '../services/hum_live_super_owner_api.dart';
 import 'withdrawal_approval_page.dart';
 
 class SuperOwnerDashboardPage extends StatefulWidget {
@@ -13,9 +13,11 @@ class SuperOwnerDashboardPage extends StatefulWidget {
 }
 
 class _SuperOwnerDashboardPageState extends State<SuperOwnerDashboardPage> {
+  final HumLiveSuperOwnerApi _overviewApi = HumLiveSuperOwnerApi();
   bool _checkingAccess = true;
   bool _isSuperOwner = false;
   String? _accessError;
+  Future<HumLiveSuperOwnerOverview>? _overviewFuture;
 
   @override
   void initState() {
@@ -36,15 +38,33 @@ class _SuperOwnerDashboardPageState extends State<SuperOwnerDashboardPage> {
         _accessError = allowed
             ? null
             : 'Only the verified Super Owner account can open this dashboard.';
+        _overviewFuture = allowed ? _overviewApi.fetchOverview() : null;
       });
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _checkingAccess = false;
         _isSuperOwner = false;
+        _overviewFuture = null;
         _accessError = 'Could not verify Super Owner access. Please sign in again.';
       });
     }
+  }
+
+  void _refreshOverview() {
+    if (!_isSuperOwner) {
+      _verifySuperOwner();
+      return;
+    }
+    setState(() {
+      _overviewFuture = _overviewApi.fetchOverview();
+    });
+  }
+
+  @override
+  void dispose() {
+    _overviewApi.close();
+    super.dispose();
   }
 
   @override
@@ -60,8 +80,8 @@ class _SuperOwnerDashboardPageState extends State<SuperOwnerDashboardPage> {
         foregroundColor: Colors.white,
         actions: [
           IconButton(
-            tooltip: 'Refresh access',
-            onPressed: _verifySuperOwner,
+            tooltip: 'Refresh dashboard',
+            onPressed: _refreshOverview,
             icon: const Icon(Icons.refresh),
           ),
         ],
@@ -126,28 +146,77 @@ class _SuperOwnerDashboardPageState extends State<SuperOwnerDashboardPage> {
         const Text('Live Platform Overview',
             style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
         const SizedBox(height: 12),
-        StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-          stream: FirebaseFirestore.instance.collection('live_rooms')
-              .where('status', isEqualTo: 'live').snapshots(),
-          builder: (context, snapshot) => _OverviewCard(
-            title: 'Active Live Rooms',
-            value: snapshot.hasError ? 'Unavailable'
-                : snapshot.hasData ? snapshot.data!.docs.length.toString()
-                : 'Loading…',
-            icon: Icons.live_tv,
-          ),
-        ),
-        const SizedBox(height: 10),
-        StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-          stream: FirebaseFirestore.instance.collection('withdrawal_requests')
-              .where('status', isEqualTo: 'pending').snapshots(),
-          builder: (context, snapshot) => _OverviewCard(
-            title: 'Pending Withdrawals',
-            value: snapshot.hasError ? 'Unavailable'
-                : snapshot.hasData ? snapshot.data!.docs.length.toString()
-                : 'Loading…',
-            icon: Icons.account_balance_wallet,
-          ),
+        FutureBuilder<HumLiveSuperOwnerOverview>(
+          future: _overviewFuture,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const Padding(
+                padding: EdgeInsets.all(20),
+                child: Center(child: CircularProgressIndicator(color: humPink)),
+              );
+            }
+            if (snapshot.hasError || !snapshot.hasData) {
+              return Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Platform overview is not available.',
+                        style: TextStyle(fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 6),
+                    Text(
+                      snapshot.error?.toString() ??
+                          'Check the Worker URL and Super Owner server configuration.',
+                      style: const TextStyle(color: Colors.black54),
+                    ),
+                    const SizedBox(height: 10),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton.icon(
+                        onPressed: _refreshOverview,
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('Try again'),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }
+            final data = snapshot.data!;
+            return Column(
+              children: [
+                _OverviewCard(title: 'Registered Users', value: data.users.toString(),
+                    icon: Icons.people),
+                const SizedBox(height: 10),
+                _OverviewCard(title: 'Agencies', value: data.agencies.toString(),
+                    icon: Icons.business),
+                const SizedBox(height: 10),
+                _OverviewCard(title: 'Agency Membership Records',
+                    value: data.agencyMembers.toString(), icon: Icons.groups),
+                const SizedBox(height: 10),
+                _OverviewCard(title: 'Wallet Accounts',
+                    value: data.wallets.toString(), icon: Icons.account_balance_wallet),
+                const SizedBox(height: 10),
+                _OverviewCard(title: 'Live Room Records',
+                    value: data.liveRoomRecords.toString(), icon: Icons.live_tv),
+                const SizedBox(height: 10),
+                _OverviewCard(title: 'Withdrawal Requests',
+                    value: data.withdrawalRequests.toString(), icon: Icons.payments),
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    'Updated: ${data.generatedAt.toLocal()}',
+                    style: const TextStyle(color: Colors.black54, fontSize: 11),
+                  ),
+                ),
+              ],
+            );
+          },
         ),
         const SizedBox(height: 24),
         const Text('Super Owner Controls',
@@ -173,11 +242,9 @@ class _SuperOwnerDashboardPageState extends State<SuperOwnerDashboardPage> {
             border: Border.all(color: Colors.orange.shade200),
           ),
           child: const Text(
-            'SECURITY NOTICE\\n'
-            'This dashboard is shown only after Firebase verifies the Super Owner custom claim. '
-            'Live room and withdrawal totals are read from Firestore. User, agency, '
-            'coin-ledger, payment and global-setting controls remain unavailable until '
-            'their secure backend operations and audit logging are implemented. '
+            'SECURITY NOTICE\n'
+            'Overview counts are read server-side only after Firebase verifies the Super Owner custom claim and approved account UID. '
+            'These are record counts, not proof of active users, available funds, or completed payouts. '
             'Withdrawal approval records approval only; it does not send a payout.',
             style: TextStyle(fontSize: 13),
           ),
