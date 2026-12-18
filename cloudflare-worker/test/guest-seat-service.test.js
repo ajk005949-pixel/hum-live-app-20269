@@ -5,6 +5,7 @@ import {
   requestGuestSeat,
   decideGuestSeat,
   leaveGuestSeat,
+  setGuestMute,
 } from "../src/guest-seat-service.js";
 
 const { privateKey } = generateKeyPairSync("rsa", {
@@ -128,5 +129,21 @@ test("guest can leave own seat and another viewer cannot remove it", async () =>
     const result = await leaveGuestSeat({ uid: "viewer-1", roomId: "room-1", env });
     assert.equal(result.status, "left");
     assert.equal(h.room.seats["viewer-1"], undefined);
+  } finally { h.restore(); }
+});
+
+
+test("only the host can change the active guest microphone mute state", async () => {
+  const h = makeHarness({ seats: { "viewer-1": { uid: "viewer-1", status: "approved", muted: false } } });
+  try {
+    await assert.rejects(
+      setGuestMute({ uid: "viewer-1", roomId: "room-1", guestUid: "viewer-1", muted: true, env }),
+      (error) => error.status === 403,
+    );
+    const result = await setGuestMute({
+      uid: "host-user", roomId: "room-1", guestUid: "viewer-1", muted: true, env,
+    });
+    assert.equal(result.muted, true);
+    assert.equal(h.room.seats["viewer-1"].muted, true);
   } finally { h.restore(); }
 });
