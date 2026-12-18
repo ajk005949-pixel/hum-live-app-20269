@@ -39,7 +39,7 @@ class _WalletPageState extends State<WalletPage> {
       builder: (dialogContext) => AlertDialog(
         title: const Text('Recharge summary'),
         content: Text(
-          'Amount: Rs $amount\\nCoins: $coins\\nPayment method: $_selectedPaymentMethod\\n\\nSecure payment checkout is not connected yet. No money will be charged and no coins will be added.',
+          'Amount: Rs $amount\nCoins: $coins\nPayment method: $_selectedPaymentMethod\n\nSecure payment checkout is not connected yet. No money will be charged and no coins will be added.',
         ),
         actions: [
           TextButton(
