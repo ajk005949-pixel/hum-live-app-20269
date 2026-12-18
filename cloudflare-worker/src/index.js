@@ -4,6 +4,10 @@ import {
   getWalletBalance,
   sendGiftTransaction,
 } from "./gift-transaction-service.js";
+import {
+  countFirestoreCollection,
+  getFirestoreAccessToken,
+} from "./firestore-admin.js";
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), {
