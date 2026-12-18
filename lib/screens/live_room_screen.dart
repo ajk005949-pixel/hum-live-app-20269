@@ -157,24 +157,35 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     final engine = _engine;
     _engine = null;
     if (engine == null) return;
-    try {
-      _localVideoController?.dispose();
-      _localVideoController = null;
-      for (final controller in _remoteVideoControllers.values) {
-        controller.dispose();
-      }
-      _remoteVideoControllers.clear();
-      _remoteUids.clear();
 
-      final handler = _eventHandler;
-      if (handler != null) {
+    _localVideoController?.dispose();
+    _localVideoController = null;
+    for (final controller in _remoteVideoControllers.values) {
+      controller.dispose();
+    }
+    _remoteVideoControllers.clear();
+    _remoteUids.clear();
+
+    final handler = _eventHandler;
+    if (handler != null) {
+      try {
         engine.unregisterEventHandler(handler);
-        _eventHandler = null;
+      } catch (error) {
+        debugPrint('Agora event handler cleanup error: $error');
       }
+      _eventHandler = null;
+    }
+
+    try {
       await engine.leaveChannel();
-      await engine.release();
     } catch (error) {
-      debugPrint('Agora release error: $error');
+      debugPrint('Agora leave channel error: $error');
+    } finally {
+      try {
+        await engine.release();
+      } catch (error) {
+        debugPrint('Agora engine release error: $error');
+      }
     }
   }
 
@@ -202,11 +213,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
 
   @override
   void dispose() {
-    final engine = _engine;
-    _engine = null;
-    if (engine != null) {
-      engine.leaveChannel().whenComplete(() => engine.release());
-    }
+    _releaseEngine();
     super.dispose();
   }
 
