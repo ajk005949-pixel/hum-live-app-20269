@@ -89,7 +89,7 @@ class _PrivacySecurityPageState extends State<PrivacySecurityPage> {
           ),
           const SizedBox(height: 12),
           FilledButton.icon(
-            onPressed: _busy || email == null || user.emailVerified
+            onPressed: _busy || email == null || user?.emailVerified == true
                 ? null
                 : () => _run((u) => u.sendEmailVerification(),
                     'Verification email sent. Check your inbox.'),
