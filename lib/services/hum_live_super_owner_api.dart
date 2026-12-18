@@ -10,6 +10,9 @@ class HumLiveSuperOwnerOverview {
   final int wallets;
   final int liveRoomRecords;
   final int withdrawalRequests;
+  final int revenueLedgerEntries;
+  final int superOwnerRevenueMinor;
+  final int applicationFundBalanceMinor;
   final DateTime generatedAt;
 
   const HumLiveSuperOwnerOverview({
@@ -19,6 +22,9 @@ class HumLiveSuperOwnerOverview {
     required this.wallets,
     required this.liveRoomRecords,
     required this.withdrawalRequests,
+    required this.revenueLedgerEntries,
+    required this.superOwnerRevenueMinor,
+    required this.applicationFundBalanceMinor,
     required this.generatedAt,
   });
 
@@ -36,6 +42,18 @@ class HumLiveSuperOwnerOverview {
       return value.toInt();
     }
 
+    final balances = json['balances'];
+    if (balances is! Map<String, dynamic>) {
+      throw const FormatException('Missing overview balances.');
+    }
+    int readBalance(String key) {
+      final value = balances[key];
+      if (value is! num || !value.isFinite || value < 0 ||
+          value != value.roundToDouble()) {
+        throw FormatException('Invalid overview balance: $key');
+      }
+      return value.toInt();
+    }
     final timestamp = DateTime.tryParse(json['generatedAt']?.toString() ?? '');
     if (timestamp == null) {
       throw const FormatException('Invalid overview timestamp.');
@@ -47,6 +65,9 @@ class HumLiveSuperOwnerOverview {
       wallets: count('wallet_accounts'),
       liveRoomRecords: count('live_rooms'),
       withdrawalRequests: count('withdrawal_requests'),
+      revenueLedgerEntries: count('revenue_ledger'),
+      superOwnerRevenueMinor: readBalance('superOwnerRevenueMinor'),
+      applicationFundBalanceMinor: readBalance('applicationFundBalanceMinor'),
       generatedAt: timestamp,
     );
   }
