@@ -273,6 +273,39 @@ export default {
       }
     }
 
+    if (url.pathname.startsWith("/api/live-room/guest/")) {
+      try {
+        if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+          return json({ error: "Guest seat backend is not configured." }, 503);
+        }
+        const { uid } = await verifyFirebaseToken(request, env);
+        const raw = await request.text();
+        if (raw.length > 4096) return json({ error: "Request is too large." }, 413);
+        let body = {};
+        if (raw) { try { body = JSON.parse(raw); } catch { return json({ error: "Invalid JSON." }, 400); } }
+        let result;
+        if (request.method === "POST" && url.pathname === "/api/live-room/guest/invite") {
+          result = await inviteGuestToSeat({ hostUid: uid, roomId: body.roomId, guestUid: body.guestUid, seatNumber: body.seatNumber, env });
+        } else if (request.method === "POST" && url.pathname === "/api/live-room/guest/respond") {
+          result = await respondToGuestInvitation({ guestUid: uid, roomId: body.roomId, invitationId: body.invitationId, accept: body.accept, env });
+        } else if (request.method === "POST" && url.pathname === "/api/live-room/guest/remove") {
+          result = await removeGuestFromSeat({ hostUid: uid, roomId: body.roomId, seatNumber: body.seatNumber, env });
+        } else {
+          return json({ error: "Not found." }, 404);
+        }
+        return json(result);
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 : error.status || (error instanceof TypeError ? 400 : 500);
+        return json({ error: status === 401 ? "Authentication required." :
+          status === 400 ? "Guest seat request is invalid." :
+          status === 403 ? "You are not allowed to perform this guest seat action." :
+          status === 404 ? "Live room or invitation not found." :
+          status === 409 ? "Guest seat is no longer available." :
+          status === 503 ? "Guest seat backend is not configured." :
+          "Guest seat action failed." }, status);
+      }
+    }
+
     if (request.method !== "POST" || url.pathname !== "/api/rtc-token") {
       return json({ error: "Not found" }, 404);
     }
