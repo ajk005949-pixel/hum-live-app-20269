@@ -184,6 +184,7 @@ class _PremiumEntryPageState extends State<PremiumEntryPage> {
 
             TextField(
               controller: nameController,
+              maxLength: 60,
               decoration: InputDecoration(
                 hintText: 'Enter room name',
                 filled: true,
@@ -204,6 +205,7 @@ class _PremiumEntryPageState extends State<PremiumEntryPage> {
 
             TextField(
               controller: descriptionController,
+              maxLength: 300,
               maxLines: 3,
               decoration: InputDecoration(
                 hintText: 'Describe your premium room',
