@@ -160,6 +160,11 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
 
       if (widget.isHost) {
         await engine.startPreview();
+
+        // Rebuild immediately after the local preview is started. Without
+        // this update, _engine is assigned but the widget can remain on its
+        // initial placeholder until the channel-join callback fires.
+        if (mounted) setState(() {});
       }
 
       await engine.joinChannel(
