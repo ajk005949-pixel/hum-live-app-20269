@@ -5,9 +5,10 @@ import { countFirestoreCollection } from "../src/firestore-admin.js";
 const env = { FIREBASE_PROJECT_ID: "hum-live-test" };
 
 test("overview collection counts return safe integer values", async () => {
-  const response = await countFirestoreCollection(env, "token", "agency_members", async () =>
-    Response.json([{ result: { aggregateFields: { documentCount: { integerValue: "7" } } } }]),
-  );
+  const response = await countFirestoreCollection(env, "token", "agency_members", async (url) => {
+    assert.match(url, /\\/documents:runAggregationQuery$/);
+    return Response.json([{ result: { aggregateFields: { documentCount: { integerValue: "7" } } } }]);
+  });
   assert.equal(response, 7);
 });
 
