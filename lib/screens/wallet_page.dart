@@ -10,6 +10,53 @@ class WalletPage extends StatefulWidget {
 }
 
 class _WalletPageState extends State<WalletPage> {
+  static const List<int> _rechargePackages = [100, 300, 500, 750, 1000, 2000, 5000, 10000];
+  final TextEditingController _customAmountController = TextEditingController();
+  int? _selectedAmount = 100;
+  String? _selectedPaymentMethod;
+
+  @override
+  void dispose() {
+    _customAmountController.dispose();
+    super.dispose();
+  }
+
+  int? get _amount => int.tryParse(_customAmountController.text.trim()) ?? _selectedAmount;
+
+  void _continueRecharge() {
+    final amount = _amount;
+    if (amount == null || amount <= 0) {
+      showMessage('Please select a recharge package or enter a valid amount.');
+      return;
+    }
+    if (_selectedPaymentMethod == null) {
+      showMessage('Please select a payment method first.');
+      return;
+    }
+    final coins = amount * 5;
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Recharge summary'),
+        content: Text(
+          'Amount: Rs $amount\\nCoins: $coins\\nPayment method: $_selectedPaymentMethod\\n\\nSecure payment checkout is not connected yet. No money will be charged and no coins will be added.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Back'),
+          ),
+          FilledButton(
+            onPressed: () {
+              Navigator.pop(dialogContext);
+              showMessage('Payment is not enabled yet. No transaction was made.');
+            },
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
   final List<Map<String, dynamic>> paymentMethods = [
     {
       'name': 'JazzCash',
@@ -157,8 +204,11 @@ class _WalletPageState extends State<WalletPage> {
           size: 16,
           color: humPink,
         ),
+        selected: _selectedPaymentMethod == method['name'],
         onTap: () {
-          openPaymentMethod(method['name'] as String);
+          setState(() {
+            _selectedPaymentMethod = method['name'] as String;
+          });
         },
       ),
     );
@@ -297,8 +347,64 @@ class _WalletPageState extends State<WalletPage> {
 
           const SizedBox(height: 12),
 
+          const Text(
+            'Coin Packages · 1 PKR = 5 Coins',
+            style: TextStyle(fontWeight: FontWeight.bold, color: Colors.black87),
+          ),
+          const SizedBox(height: 9),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: _rechargePackages.map((amount) => ChoiceChip(
+              label: Text('Rs $amount · ${amount * 5} coins'),
+              selected: _selectedAmount == amount && _customAmountController.text.isEmpty,
+              onSelected: (_) {
+                setState(() {
+                  _selectedAmount = amount;
+                  _customAmountController.clear();
+                });
+              },
+            )).toList(),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _customAmountController,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(
+              labelText: 'Custom amount (PKR)',
+              hintText: 'Enter amount above Rs 10,000 if needed',
+              filled: true,
+              fillColor: Colors.white,
+              border: OutlineInputBorder(),
+            ),
+            onChanged: (_) => setState(() => _selectedAmount = null),
+          ),
+          if (_amount != null && _amount! > 0)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                'You will receive ${_amount! * 5} coins',
+                style: const TextStyle(color: humPink, fontWeight: FontWeight.bold),
+              ),
+            ),
+          sectionTitle('Select Payment Method'),
           for (final method in paymentMethods)
             paymentTile(method),
+
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: humPink,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.all(16),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+              ),
+              onPressed: _continueRecharge,
+              child: const Text('Continue', style: TextStyle(fontWeight: FontWeight.bold)),
+            ),
+          ),
 
           sectionTitle('Wallet Activities'),
 
