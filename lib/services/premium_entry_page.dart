@@ -1,5 +1,7 @@
 
 
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import '../main.dart';
 
@@ -29,14 +31,84 @@ class _PremiumEntryPageState extends State<PremiumEntryPage> {
     300,
     400,
     500,
+    600,
     700,
     800,
     900,
     1000,
+    1500,
+    2000,
   ];
 
   int selectedPrice = 100;
   bool premiumEnabled = true;
+  bool _saving = false;
+
+  Future<void> _saveSettings() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please sign in to save room settings.')),
+      );
+      return;
+    }
+
+    final roomName = nameController.text.trim();
+    if (roomName.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter a room name.')),
+      );
+      return;
+    }
+    if (_saving) return;
+
+    setState(() => _saving = true);
+    try {
+      final activeRooms = await FirebaseFirestore.instance
+          .collection('live_rooms')
+          .where('hostUid', isEqualTo: user.uid)
+          .where('status', isEqualTo: 'live')
+          .limit(1)
+          .get();
+
+      if (activeRooms.docs.isEmpty) {
+        throw StateError('Start your live room before saving premium entry settings.');
+      }
+
+      await activeRooms.docs.first.reference.update({
+        'isPremiumEnabled': premiumEnabled,
+        'premiumEntryPrice': premiumEnabled ? selectedPrice : 0,
+        'premiumRoomName': roomName,
+        'premiumRoomDescription': descriptionController.text.trim(),
+        'premiumSettingsUpdatedAt': FieldValue.serverTimestamp(),
+      });
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Premium room settings saved.')),
+      );
+    } on StateError catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error.message)),
+        );
+      }
+    } on FirebaseException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not save settings: ${error.message ?? error.code}')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not save premium room settings.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
 
   @override
   void dispose() {
@@ -276,28 +348,17 @@ class _PremiumEntryPageState extends State<PremiumEntryPage> {
                     borderRadius: BorderRadius.circular(12),
                   ),
                 ),
-                onPressed: () {
-                  if (nameController.text.trim().isEmpty) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Please enter a room name'),
-                      ),
-                    );
-                    return;
-                  }
-
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        premiumEnabled
-                            ? 'Demo saved: ${nameController.text} - '
-                                '$selectedPrice coins'
-                            : 'Premium entry disabled in demo',
-                      ),
-                    ),
-                  );
-                },
-                child: const Text(
+                onPressed: _saving ? null : _saveSettings,
+                child: _saving
+                    ? const SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Text(
                   'Save Premium Entry Settings',
                   style: TextStyle(
                     fontSize: 16,
@@ -310,11 +371,9 @@ class _PremiumEntryPageState extends State<PremiumEntryPage> {
             const SizedBox(height: 14),
 
             const Text(
-              'Important: This is a local demo. Real entry requires '
-              'server-confirmed gift payment. Coins must be deducted '
-              'from the visitor and credited to the host securely. '
-              'Room access must be granted only after successful '
-              'payment verification.',
+              'These settings are saved to your active live room. '
+              'Paid entry and viewer access unlock remain disabled until '
+              'server-verified coin payment is connected.',
               style: TextStyle(
                 fontSize: 12,
                 color: Colors.black54,
