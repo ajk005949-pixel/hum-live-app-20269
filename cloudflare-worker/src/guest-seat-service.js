@@ -148,3 +148,20 @@ export function leaveGuestSeat({ uid, roomId, guestUid = uid, env }) {
     return { fields: { seats }, response: { status: "left", guestUid } };
   }});
 }
+
+
+/** Host-controlled mute state is consumed by the guest client and applied locally. */
+export function setGuestMute({ uid, roomId, guestUid, muted, env }) {
+  return mutateRoom({ uid, roomId, env, mutate: ({ room, uid }) => {
+    if (room.hostUid !== uid) throw Object.assign(new Error("Only the host can mute a guest."), { status: 403 });
+    if (typeof guestUid !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(guestUid) ||
+        typeof muted !== "boolean") throw new TypeError("Guest mute request is invalid.");
+    const seats = room.seats && typeof room.seats === "object" ? { ...room.seats } : {};
+    const seat = seats[guestUid];
+    if (!seat || seat.uid !== guestUid || seat.status !== "approved") {
+      throw Object.assign(new Error("Guest does not occupy an active seat."), { status: 409 });
+    }
+    seats[guestUid] = { ...seat, muted };
+    return { fields: { seats }, response: { status: "updated", guestUid, muted } };
+  }});
+}
