@@ -1,5 +1,4 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
-import { requestGuestSeat, decideGuestSeat, leaveGuestSeat, setGuestMute } from "./guest-seat-service.js";
 import { RtcTokenBuilder, RtcRole } from "agora-token";
 import {
   getWalletBalance,
@@ -234,54 +233,6 @@ export default {
       }
     }
 
-
-    if (request.method === "POST" && url.pathname.startsWith("/api/live/guest/")) {
-      try {
-        if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON) {
-          return json({ error: "Guest seat service is not configured." }, 503);
-        }
-        const { uid } = await verifyFirebaseToken(request, env);
-        const rawBody = await request.text();
-        if (rawBody.length > 4096) return json({ error: "Request is too large." }, 413);
-        let body;
-        try { body = JSON.parse(rawBody); }
-        catch { return json({ error: "A valid JSON request is required." }, 400); }
-        let result;
-        if (url.pathname === "/api/live/guest/request") {
-          result = await requestGuestSeat({ uid, roomId: body.roomId, env });
-        } else if (url.pathname === "/api/live/guest/decision") {
-          result = await decideGuestSeat({
-            uid, roomId: body.roomId, guestUid: body.guestUid,
-            decision: body.decision, env,
-          });
-        } else if (url.pathname === "/api/live/guest/leave") {
-          result = await leaveGuestSeat({
-            uid, roomId: body.roomId, guestUid: body.guestUid ?? uid, env,
-          });
-        } else if (url.pathname === "/api/live/guest/mute") {
-          result = await setGuestMute({
-            uid, roomId: body.roomId, guestUid: body.guestUid,
-            muted: body.muted, env,
-          });
-        } else {
-          return json({ error: "Not found." }, 404);
-        }
-        return json({ ok: true, ...result });
-      } catch (error) {
-        const status = error.message?.includes("Firebase ID token") ? 401 :
-          error.status || (error.message?.includes("not configured") ? 503 :
-            error instanceof TypeError ? 400 : 500);
-        return json({
-          error: status === 401 ? "Authentication required." :
-            status === 400 ? "Guest seat request is invalid." :
-            status === 403 ? "You are not allowed to manage this guest seat." :
-            status === 404 ? "Live room not found or not active." :
-            status === 409 ? "Guest seat request conflicts with the current room state." :
-            status === 503 ? "Guest seat service is not configured." :
-            "Guest seat operation failed.",
-        }, status);
-      }
-    }
 
     if (request.method === "POST" && url.pathname === "/api/gifts/send") {
       try {
