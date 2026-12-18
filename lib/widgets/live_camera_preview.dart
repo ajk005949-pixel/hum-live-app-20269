@@ -192,7 +192,7 @@ class LiveCameraPreviewState extends State<LiveCameraPreview> {
                           style: TextStyle(color: Colors.white),
                         ),
                       ),
-                      if (_error.toLowerCase().contains('permanently denied'))
+                      if ((_error ?? '').toLowerCase().contains('permanently denied'))
                         TextButton(
                           onPressed: openAppSettings,
                           child: const Text(
