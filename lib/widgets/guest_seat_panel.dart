@@ -8,7 +8,8 @@ import 'package:flutter/material.dart';
 class GuestSeatPanel extends StatefulWidget {
   final String roomId;
   final bool isHost;
-  const GuestSeatPanel({super.key, required this.roomId, required this.isHost});
+  final VoidCallback? onGuestAccepted;
+  const GuestSeatPanel({super.key, required this.roomId, required this.isHost, this.onGuestAccepted});
 
   @override
   State<GuestSeatPanel> createState() => _GuestSeatPanelState();
@@ -227,6 +228,11 @@ class _GuestSeatPanelState extends State<GuestSeatPanel> {
     await _post('/api/live-room/guest/respond', {
       'roomId': widget.roomId, 'invitationId': invitationId, 'accept': accept,
     });
+    if (accept) widget.onGuestAccepted?.call();
+  }
+
+  Future<void> releaseMySeat() async {
+    await _post('/api/live-room/guest/leave', {'roomId': widget.roomId});
   }
 
   Future<void> _remove(int seat) async {
