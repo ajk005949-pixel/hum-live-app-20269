@@ -43,7 +43,9 @@ class ProfilePage extends StatelessWidget {
     final user = FirebaseAuth.instance.currentUser;
 
     final displayName = (data['name'] ?? name).toString();
-    final displayRole = (data['role'] ?? role).toString();
+    // Display the role resolved by HomePage from trusted Firebase Custom Claims.
+    // Do not display the client-editable role field from the user document.
+    final displayRole = role;
     final displayCountry = (data['country'] ?? country).toString();
     final displayCallingCode =
         (data['callingCode'] ?? callingCode).toString();
