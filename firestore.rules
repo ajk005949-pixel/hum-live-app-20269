@@ -46,6 +46,23 @@ service cloud.firestore {
         && request.resource.data.photoUrl.size() <= 2048;
 
       allow create, delete: if false;
+
+      // Each user owns only their private blocked-user subcollection.
+      match /blocked_users/{blockedUserId} {
+        allow get, list: if signedIn() && request.auth.uid == userId;
+
+        allow create: if signedIn()
+          && request.auth.uid == userId
+          && blockedUserId != userId
+          && request.resource.data.keys().hasOnly([
+            'blockedUserId', 'createdAt'
+          ])
+          && request.resource.data.blockedUserId == blockedUserId
+          && request.resource.data.createdAt == request.time;
+
+        allow delete: if signedIn() && request.auth.uid == userId;
+        allow update: if false;
+      }
     }
 
     match /live_rooms/{roomId} {
