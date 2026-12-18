@@ -33,11 +33,11 @@ The host (`hostUid`) and users assigned to a guest seat receive publisher tokens
 
 The Worker source now also contains these authenticated, server-side endpoints:
 
-- `GET /api/super-owner/overview` — returns aggregate counts for users, agencies, agency memberships, wallet accounts, live-room records, and withdrawal requests. It requires a verified Firebase ID token whose custom claim is `role: "Super Owner"`, plus a UID matching the server-side `SUPER_OWNER_UID` variable.
+- `GET /api/super-owner/overview` — returns aggregate counts for users, agencies, agency memberships, wallet accounts, live-room records, withdrawal requests, and revenue-ledger entries, plus the Super Owner revenue-account and Application Fund balances in PKR paisa. It requires a verified Firebase ID token whose custom claim is `role: "Super Owner"`, plus a UID matching the server-side `SUPER_OWNER_UID` variable.
 - `GET /api/wallet/balance` — reads the signed-in user's server-owned wallet balance.
 - `POST /api/gifts/send` — atomically debits the sender's coins, writes the gift transaction, and credits separate revenue-ledger entries.
 
-The Super Owner overview uses Firestore aggregation queries and does not download user profile documents. It reports record counts only; it does not imply that wallet balances are available funds or that withdrawal requests have been paid. The Flutter dashboard calls this endpoint using the configured `HUM_LIVE_API_BASE_URL`.
+The Super Owner overview uses Firestore aggregation queries and does not download user profile documents. It reports record counts and the two server-maintained revenue-account balances; these are not user wallet balances and do not imply that withdrawal requests have been paid. The Flutter dashboard calls this endpoint using the configured `HUM_LIVE_API_BASE_URL`.
 
 Gift request body:
 
