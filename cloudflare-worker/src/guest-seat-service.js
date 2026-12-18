@@ -43,11 +43,10 @@ function mapDocs(rows) {
   return m;
 }
 async function read(env, token, names, transaction) {
-  const url=`https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents:batchGet`;
-  const response=await fetch(url,{method:"POST",headers:{authorization:`Bearer ${token}`,"content-type":"application/json"},body:JSON.stringify({documents:names,transaction})});
-  if(!response.ok) { const e=new Error("Firestore read failed."); e.status=response.status; throw e; }
-  const raw=await response.text();
-  return mapDocs(raw.trim()?raw.split("\n").filter(Boolean).map(x=>JSON.parse(x)):[]);
+  // Use the shared Firestore batchGet helper: it correctly handles both JSON
+  // arrays and Firestore's newline-delimited batchGet response stream.
+  const rows = await batchGetFirestoreDocuments(env, token, names, transaction);
+  return mapDocs(rows);
 }
 function writeUpdate(name, value, exists, mask) {
   return {update:{name,fields:fields(value)},updateMask:{fieldPaths:mask || Object.keys(value)},currentDocument:{exists}};
