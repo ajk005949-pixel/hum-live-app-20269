@@ -1,5 +1,18 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { RtcTokenBuilder, RtcRole } from "agora-token";
+import {
+  getWalletBalance,
+  sendGiftTransaction,
+} from "./gift-transaction-service.js";
+import {
+  hasPremiumRoomAccess,
+  purchasePremiumRoomEntry,
+} from "./premium-entry-transaction-service.js";
+import {
+  countFirestoreCollection,
+  getFirestoreAccessToken,
+  getFirestoreDocument,
+} from "./firestore-admin.js";
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), {
@@ -35,15 +48,35 @@ async function verifyFirebaseToken(request, env) {
   const jwks = createRemoteJWKSet(
     new URL("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com")
   );
-  const { payload } = await jwtVerify(match[1], jwks, {
-    issuer: `https://securetoken.google.com/${projectId}`,
-    audience: projectId,
-    algorithms: ["RS256"]
-  });
+  let payload;
+  try {
+    ({ payload } = await jwtVerify(match[1], jwks, {
+      issuer: `https://securetoken.google.com/${projectId}`,
+      audience: projectId,
+      algorithms: ["RS256"]
+    }));
+  } catch {
+    throw new Error("Invalid Firebase ID token.");
+  }
   if (!payload.sub) throw new Error("Invalid Firebase user.");
-  return { uid: payload.sub, idToken: match[1] };
+  return { uid: payload.sub, idToken: match[1], role: payload.role || null };
 }
 
+async function getRevenueBalance(env, accessToken, accountId) {
+  try {
+    const document = await getFirestoreDocument(env, accessToken, "revenue_accounts/" + accountId);
+    const raw = document.fields?.balanceMinor?.integerValue;
+    if (raw === undefined) throw new Error("Revenue account is missing its integer balance.");
+    const balance = Number(raw);
+    if (!Number.isSafeInteger(balance) || balance < 0) {
+      throw new Error("Revenue account contains invalid balance data.");
+    }
+    return balance;
+  } catch (error) {
+    if (error.status === 404) return 0;
+    throw error;
+  }
+}
 async function getRoom(channelName, idToken, env) {
   const url = `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/live_rooms/${encodeURIComponent(channelName)}`;
   const response = await fetch(url, {
@@ -68,8 +101,178 @@ export default {
 
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/health") {
-      return json({ ok: true, service: "HUM LIVE Agora Token Server" });
+      return json({ ok: true, service: "HUM LIVE API Worker" });
     }
+    if (request.method === "GET" && url.pathname === "/api/super-owner/overview") {
+      try {
+        if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON ||
+            !env.SUPER_OWNER_UID) {
+          return json({ error: "Super Owner overview is not configured." }, 503);
+        }
+        const { uid, role } = await verifyFirebaseToken(request, env);
+        if (uid !== env.SUPER_OWNER_UID || role !== "Super Owner") {
+          return json({ error: "Super Owner access is required." }, 403);
+        }
+        const accessToken = await getFirestoreAccessToken(env);
+        const collections = [
+          "users",
+          "agencies",
+          "agency_members",
+          "wallet_accounts",
+          "live_rooms",
+          "withdrawal_requests",
+          "revenue_ledger",
+        ];
+        const results = await Promise.all([
+          Promise.all(collections.map((name) => countFirestoreCollection(env, accessToken, name))),
+          getRevenueBalance(env, accessToken, env.SUPER_OWNER_UID),
+          getRevenueBalance(env, accessToken, "HUM-LIVE-APPLICATION-FUND"),
+        ]);
+        const counts = results[0];
+        return json({
+          ok: true,
+          generatedAt: new Date().toISOString(),
+          counts: Object.fromEntries(collections.map((name, index) => [name, counts[index]])),
+          balances: { superOwnerRevenueMinor: results[1], applicationFundBalanceMinor: results[2] },
+        });
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 :
+          error.status || (error.message?.includes("not configured") ? 503 : 500);
+        return json({
+          error: status === 401 ? "Authentication required." :
+            status === 403 ? "Super Owner access is required." :
+            status === 503 ? "Super Owner overview is not configured." :
+            "Could not load Super Owner overview.",
+        }, status);
+      }
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/wallet/balance") {
+      try {
+        if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+          return json({ error: "Wallet backend is not configured." }, 503);
+        }
+        const { uid } = await verifyFirebaseToken(request, env);
+        const balance = await getWalletBalance({ uid, env });
+        return json({ ok: true, ...balance });
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 :
+          error.status || (error.message?.includes("not configured") ? 503 : 500);
+        return json({
+          error: status === 401 ? "Authentication required." :
+            status === 503 ? "Wallet backend is not configured." :
+            "Could not load wallet balance.",
+        }, status);
+      }
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/premium-room/access") {
+      try {
+        const { uid } = await verifyFirebaseToken(request, env);
+        const roomId = (url.searchParams.get("roomId") || "").trim();
+        if (!/^[A-Za-z0-9_-]{1,64}$/.test(roomId)) {
+          return json({ error: "A valid roomId is required." }, 400);
+        }
+        const idToken = request.headers.get("authorization").replace(/^Bearer\s+/i, "");
+        const room = await getRoom(roomId, idToken, env);
+        if (!room || room.status !== "live") return json({ error: "Live room not found or not active." }, 404);
+        const isHost = room.hostUid === uid;
+        const isGuest = Object.values(room.seats || {}).some((seat) => seat && seat.uid === uid);
+        if (isHost || isGuest || room.premiumEntryEnabled !== true) {
+          return json({ ok: true, hasAccess: true, requiresPayment: false });
+        }
+        if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+          return json({ error: "Premium Room access verification is unavailable." }, 503);
+        }
+        const accessToken = await getFirestoreAccessToken(env);
+        const hasAccess = await hasPremiumRoomAccess({ roomId, uid, env, accessToken });
+        return json({
+          ok: true,
+          hasAccess,
+          requiresPayment: !hasAccess,
+          coinPrice: room.premiumEntryPrice,
+        });
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 : error.status || 500;
+        return json({ error: status === 401 ? "Authentication required." :
+          status === 404 ? "Live room not found or not active." :
+          "Could not verify Premium Room access." }, status);
+      }
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/premium-room/enter") {
+      try {
+        if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON ||
+            !env.SUPER_OWNER_UID) {
+          return json({ error: "Premium Room payment backend is not configured." }, 503);
+        }
+        const { uid } = await verifyFirebaseToken(request, env);
+        const rawBody = await request.text();
+        if (rawBody.length > 4096) return json({ error: "Request is too large." }, 413);
+        let body;
+        try { body = JSON.parse(rawBody); }
+        catch { return json({ error: "A valid JSON request is required." }, 400); }
+        const result = await purchasePremiumRoomEntry({
+          uid,
+          roomId: body.roomId,
+          idempotencyKey: body.idempotencyKey,
+          env,
+        });
+        return json({ ok: true, ...result });
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 :
+          error.status || (error.message?.includes("not configured") ? 503 :
+            error instanceof TypeError ? 400 : 500);
+        const safeMessage = status === 401 ? "Authentication required." :
+          status === 400 ? "Premium Room request is invalid." :
+          status === 404 ? "Live room not found or not active." :
+          status === 409 ? "Premium Room entry could not be completed. Check your balance or existing access." :
+          status === 503 ? "Premium Room payment backend is not configured." :
+          "Premium Room payment could not be completed.";
+        return json({ error: safeMessage }, status);
+      }
+    }
+
+
+    if (request.method === "POST" && url.pathname === "/api/gifts/send") {
+      try {
+        if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON ||
+            !env.SUPER_OWNER_UID) {
+          return json({ error: "Gift transaction backend is not configured." }, 503);
+        }
+        const { uid } = await verifyFirebaseToken(request, env);
+        const rawBody = await request.text();
+        if (rawBody.length > 4096) {
+          return json({ error: "Request is too large." }, 413);
+        }
+        let body;
+        try {
+          body = JSON.parse(rawBody);
+        } catch {
+          return json({ error: "A valid JSON request is required." }, 400);
+        }
+        const result = await sendGiftTransaction({
+          uid,
+          roomId: body.roomId,
+          giftId: body.giftId,
+          idempotencyKey: body.idempotencyKey,
+          env,
+        });
+        return json({ ok: true, ...result });
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 :
+          error.status || (error.message?.includes("not configured") ? 503 :
+            error instanceof TypeError ? 400 : 500);
+        const safeMessage = status === 401 ? "Authentication required." :
+          status === 400 ? "Gift request is invalid." :
+          status === 404 ? "Live room not found or not active." :
+          status === 409 ? "Gift could not be completed. Check your balance and retry safely." :
+          status === 503 ? "Gift transaction backend is not configured." :
+          "Gift transaction could not be completed.";
+        return json({ error: safeMessage }, status);
+      }
+    }
+
     if (request.method !== "POST" || url.pathname !== "/api/rtc-token") {
       return json({ error: "Not found" }, 404);
     }
@@ -95,6 +298,24 @@ export default {
       const isHost = room.hostUid === uid;
       const seats = room.seats || {};
       const isGuest = Object.values(seats).some(seat => seat && seat.uid === uid);
+
+      // Premium viewers must have a server-verified paid access record before an RTC token is issued.
+      if (room.premiumEntryEnabled === true && !isHost && !isGuest) {
+        if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+          return json({ error: "Premium Room access verification is unavailable." }, 503);
+        }
+        const accessToken = await getFirestoreAccessToken(env);
+        const allowed = await hasPremiumRoomAccess({
+          roomId: channelName, uid, env, accessToken,
+        });
+        if (!allowed) {
+          return json({
+            error: "Premium Room payment is required.",
+            premiumEntryRequired: true,
+            coinPrice: room.premiumEntryPrice,
+          }, 403);
+        }
+      }
 
       // Only the host and users occupying a guest seat may publish audio/video.
       const role = (isHost || isGuest) ? RtcRole.PUBLISHER : RtcRole.SUBSCRIBER;
