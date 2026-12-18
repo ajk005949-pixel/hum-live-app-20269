@@ -408,7 +408,7 @@ class _PremiumEntryPageState extends State<PremiumEntryPage> {
                   ),
                 ),
                 onPressed: _saving || _loadingSettings ? null : _saveSettings,
-                child: _saving
+                child: _saving || _loadingSettings
                     ? const SizedBox(
                         width: 22,
                         height: 22,
