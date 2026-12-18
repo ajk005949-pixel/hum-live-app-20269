@@ -189,3 +189,31 @@ export async function listGuestInvitations({ guestUid, roomId, env }) {
       ...decodeDoc(row.document),
     }));
 }
+
+
+export async function leaveGuestSeat({ guestUid, roomId, env }) {
+  const guest = validUid(guestUid, "guestUid");
+  const room = validUid(roomId, "roomId");
+  const roomPath = docName(env.FIREBASE_PROJECT_ID, "live_rooms", room);
+  return transact(env, async (token, tx) => {
+    const docs = await read(env, token, [roomPath], tx);
+    const document = docs.get(roomPath);
+    if (!document) return { ok: true, cleared: false };
+    const data = decodeDoc(document);
+    const seats = { ...(data.seats || {}) };
+    let clearedSeat = null;
+    for (let i = 1; i <= 6; i++) {
+      const key = `seat${i}`;
+      if (seats[key]?.uid === guest) {
+        seats[key] = { uid: null, name: null };
+        clearedSeat = i;
+        break;
+      }
+    }
+    if (clearedSeat === null) return { ok: true, cleared: false };
+    await commitFirestoreTransaction(env, token, tx, [
+      writeUpdate(roomPath, { seats }, true, ["seats"]),
+    ]);
+    return { ok: true, cleared: true, seatNumber: clearedSeat };
+  });
+}
