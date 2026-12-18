@@ -28,5 +28,7 @@ jobs:
           cache-dependency-path: cloudflare-worker/package.json
       - name: Install Worker dependencies
         run: npm install
+      - name: Run wallet and gift transaction tests
+        run: npm test
       - name: Validate Worker bundle without deploying
         run: npx wrangler deploy --dry-run
