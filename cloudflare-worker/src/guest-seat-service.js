@@ -147,3 +147,45 @@ export async function removeGuestFromSeat({hostUid,roomId,seatNumber,env}) {
     return {ok:true,seatNumber,cleared:true};
   });
 }
+
+
+export async function listGuestInvitations({ guestUid, roomId, env }) {
+  const guest = validUid(guestUid, "guestUid");
+  const room = validUid(roomId, "roomId");
+  if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) throw new Error("Guest seat backend is not configured.");
+  const token = await getFirestoreAccessToken(env);
+  const url = `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents:runQuery`;
+  const body = {
+    structuredQuery: {
+      from: [{ collectionId: "live_room_invitations" }],
+      where: {
+        compositeFilter: {
+          op: "AND",
+          filters: [
+            { fieldFilter: { field: { fieldPath: "guestUid" }, op: "EQUAL", value: { stringValue: guest } } },
+            { fieldFilter: { field: { fieldPath: "roomId" }, op: "EQUAL", value: { stringValue: room } } },
+            { fieldFilter: { field: { fieldPath: "status" }, op: "EQUAL", value: { stringValue: "pending" } } },
+          ],
+        },
+      },
+      limit: 20,
+    },
+  };
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) {
+    const error = new Error("Could not load guest invitations.");
+    error.status = response.status;
+    throw error;
+  }
+  const rows = await response.json();
+  return (Array.isArray(rows) ? rows : [])
+    .filter((row) => row.document?.name)
+    .map((row) => ({
+      id: row.document.name.split("/").pop(),
+      ...decodeDoc(row.document),
+    }));
+}
