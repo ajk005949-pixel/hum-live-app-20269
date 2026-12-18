@@ -104,7 +104,8 @@ class _GuestSeatPanelState extends State<GuestSeatPanel> {
           margin: const EdgeInsets.all(10),
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(color: const Color(0xFF202020), borderRadius: BorderRadius.circular(14)),
-          child: Column(
+          child: SingleChildScrollView(
+            child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text('6 Guest Seats', style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold)),
@@ -169,6 +170,7 @@ class _GuestSeatPanelState extends State<GuestSeatPanel> {
                   },
                 ),
             ],
+          ),
           ),
         );
       },
