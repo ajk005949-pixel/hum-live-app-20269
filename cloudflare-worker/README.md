@@ -74,4 +74,15 @@ The Flutter app must obtain the signed-in user's Firebase ID token, call `/api/r
 
 Firestore security rules must allow authenticated users to read the required live room document. Review and test those rules before production use.
 
+
+## Flutter build configuration
+
+The current GitHub Actions APK workflow reads the Worker origin from the repository Actions variable named `HUM_LIVE_API_BASE_URL` and passes it to Flutter as a Dart define. Set this variable to the deployed Worker origin (for example, the origin only, without an endpoint path) at:
+
+https://github.com/ajk005949-pixel/hum-live-app-20269/settings/variables/actions
+
+Do not use `AGORA_TOKEN_SERVER_URL` for the current workflow; that name is not read by the current `.github/workflows/build-apk.yml`. The same `HUM_LIVE_API_BASE_URL` value is used by the Flutter live-room and wallet API clients. Do not enter a URL until the Worker has been deployed and its actual workers.dev or custom-domain origin has been confirmed.
+
+After configuring the variable, run the APK workflow again so the new APK contains the correct API origin. A successful APK build alone does not prove the Worker is deployed or that live streaming, wallet, or gifts work end to end.
+
 This source package is not a completed deployment. It must be installed, configured, deployed, and tested in your Cloudflare account before it is live.
