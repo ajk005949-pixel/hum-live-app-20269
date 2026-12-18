@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../main.dart';
 import 'live_room_screen.dart';
+import 'premium_entry_page.dart';
 
 class LivePage extends StatefulWidget {
   const LivePage({super.key});
@@ -468,13 +469,21 @@ class _LivePageState extends State<LivePage> {
               fontWeight: FontWeight.bold,
             ),
           ),
-          const Card(
+          Card(
             child: ListTile(
-              leading: Icon(Icons.workspace_premium, color: humGold),
-              title: Text('Host Premium Room'),
-              subtitle: Text(
-                'Gift-based entry will be connected to the gift system.',
-              ),
+              leading: const Icon(Icons.workspace_premium, color: humGold),
+              title: const Text('Host Premium Room'),
+              subtitle: Text(isLive
+                  ? 'Choose one exact coin entry price for this room.'
+                  : 'Start a live room to configure Premium Entry.'),
+              trailing: Icon(isLive ? Icons.chevron_right : Icons.lock_outline),
+              onTap: isLive
+                  ? () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => PremiumEntryPage(roomId: activeRoomId!),
+                        ),
+                      )
+                  : null,
             ),
           ),
 
