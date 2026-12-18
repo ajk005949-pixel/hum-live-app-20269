@@ -5,6 +5,10 @@ import {
   sendGiftTransaction,
 } from "./gift-transaction-service.js";
 import {
+  hasPremiumRoomAccess,
+  purchasePremiumRoomEntry,
+} from "./premium-entry-transaction-service.js";
+import {
   countFirestoreCollection,
   getFirestoreAccessToken,
   getFirestoreDocument,
@@ -162,6 +166,74 @@ export default {
       }
     }
 
+    if (request.method === "GET" && url.pathname === "/api/premium-room/access") {
+      try {
+        const { uid } = await verifyFirebaseToken(request, env);
+        const roomId = (url.searchParams.get("roomId") || "").trim();
+        if (!/^[A-Za-z0-9_-]{1,64}$/.test(roomId)) {
+          return json({ error: "A valid roomId is required." }, 400);
+        }
+        const idToken = request.headers.get("authorization").replace(/^Bearer\s+/i, "");
+        const room = await getRoom(roomId, idToken, env);
+        if (!room || room.status !== "live") return json({ error: "Live room not found or not active." }, 404);
+        const isHost = room.hostUid === uid;
+        const isGuest = Object.values(room.seats || {}).some((seat) => seat && seat.uid === uid);
+        if (isHost || isGuest || room.premiumEntryEnabled !== true) {
+          return json({ ok: true, hasAccess: true, requiresPayment: false });
+        }
+        if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+          return json({ error: "Premium Room access verification is unavailable." }, 503);
+        }
+        const accessToken = await getFirestoreAccessToken(env);
+        const hasAccess = await hasPremiumRoomAccess({ roomId, uid, env, accessToken });
+        return json({
+          ok: true,
+          hasAccess,
+          requiresPayment: !hasAccess,
+          coinPrice: room.premiumEntryPrice,
+        });
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 : error.status || 500;
+        return json({ error: status === 401 ? "Authentication required." :
+          status === 404 ? "Live room not found or not active." :
+          "Could not verify Premium Room access." }, status);
+      }
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/premium-room/enter") {
+      try {
+        if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON ||
+            !env.SUPER_OWNER_UID) {
+          return json({ error: "Premium Room payment backend is not configured." }, 503);
+        }
+        const { uid } = await verifyFirebaseToken(request, env);
+        const rawBody = await request.text();
+        if (rawBody.length > 4096) return json({ error: "Request is too large." }, 413);
+        let body;
+        try { body = JSON.parse(rawBody); }
+        catch { return json({ error: "A valid JSON request is required." }, 400); }
+        const result = await purchasePremiumRoomEntry({
+          uid,
+          roomId: body.roomId,
+          idempotencyKey: body.idempotencyKey,
+          env,
+        });
+        return json({ ok: true, ...result });
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 :
+          error.status || (error.message?.includes("not configured") ? 503 :
+            error instanceof TypeError ? 400 : 500);
+        const safeMessage = status === 401 ? "Authentication required." :
+          status === 400 ? "Premium Room request is invalid." :
+          status === 404 ? "Live room not found or not active." :
+          status === 409 ? "Premium Room entry could not be completed. Check your balance or existing access." :
+          status === 503 ? "Premium Room payment backend is not configured." :
+          "Premium Room payment could not be completed.";
+        return json({ error: safeMessage }, status);
+      }
+    }
+
+
     if (request.method === "POST" && url.pathname === "/api/gifts/send") {
       try {
         if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON ||
@@ -226,6 +298,24 @@ export default {
       const isHost = room.hostUid === uid;
       const seats = room.seats || {};
       const isGuest = Object.values(seats).some(seat => seat && seat.uid === uid);
+
+      // Premium viewers must have a server-verified paid access record before an RTC token is issued.
+      if (room.premiumEntryEnabled === true && !isHost && !isGuest) {
+        if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+          return json({ error: "Premium Room access verification is unavailable." }, 503);
+        }
+        const accessToken = await getFirestoreAccessToken(env);
+        const allowed = await hasPremiumRoomAccess({
+          roomId: channelName, uid, env, accessToken,
+        });
+        if (!allowed) {
+          return json({
+            error: "Premium Room payment is required.",
+            premiumEntryRequired: true,
+            coinPrice: room.premiumEntryPrice,
+          }, 403);
+        }
+      }
 
       // Only the host and users occupying a guest seat may publish audio/video.
       const role = (isHost || isGuest) ? RtcRole.PUBLISHER : RtcRole.SUBSCRIBER;
