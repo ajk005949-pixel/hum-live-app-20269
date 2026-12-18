@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:permission_handler/permission_handler.dart';
 
 import '../main.dart';
+import 'gift_page.dart';
 
 class LiveRoomPage extends StatefulWidget {
   final String roomId;
@@ -414,11 +415,39 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
                 ),
               )
             else
-              const Padding(
-                padding: EdgeInsets.all(16),
-                child: Text(
-                  'You are watching live',
-                  style: TextStyle(color: Colors.white70),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'You are watching live',
+                      style: TextStyle(color: Colors.white70),
+                    ),
+                    FilledButton.icon(
+                      onPressed: !_joined || _ending
+                          ? null
+                          : () {
+                              showModalBottomSheet<void>(
+                                context: context,
+                                isScrollControlled: true,
+                                backgroundColor: Colors.transparent,
+                                builder: (sheetContext) => FractionallySizedBox(
+                                  heightFactor: 0.88,
+                                  child: ClipRRect(
+                                    borderRadius: const BorderRadius.vertical(
+                                      top: Radius.circular(20),
+                                    ),
+                                    child: GiftPage(roomId: widget.roomId),
+                                  ),
+                                ),
+                              );
+                            },
+                      icon: const Icon(Icons.card_giftcard),
+                      label: const Text('Send Gift'),
+                      style: FilledButton.styleFrom(backgroundColor: humPink),
+                    ),
+                  ],
                 ),
               ),
           ],
