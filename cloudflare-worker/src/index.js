@@ -322,9 +322,6 @@ export default {
         if (raw) { try { body = JSON.parse(raw); } catch { return json({ error: "Invalid JSON." }, 400); } }
         let result;
         if (request.method === "POST" && url.pathname === "/api/live-room/guest/leave") {
-          const raw = await request.text();
-          let body = {};
-          if (raw) { try { body = JSON.parse(raw); } catch { return json({ error: "Invalid JSON." }, 400); } }
           const result = await leaveGuestSeat({ guestUid: uid, roomId: body.roomId, env });
           return json(result);
         }
