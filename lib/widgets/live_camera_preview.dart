@@ -44,6 +44,11 @@ class LiveCameraPreviewState extends State<LiveCameraPreview> {
     try {
       final permissions =
           await [Permission.camera, Permission.microphone].request();
+      if (permissions.values.any((status) => status.isPermanentlyDenied)) {
+        throw Exception(
+          'Camera and microphone permission permanently denied.',
+        );
+      }
       if (permissions.values.any((status) => !status.isGranted)) {
         throw Exception(
           'Camera and microphone permissions are required to go live.',
