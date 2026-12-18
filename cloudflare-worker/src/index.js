@@ -214,7 +214,8 @@ export default {
         if (!room || room.status !== "live") return json({ error: "Live room not found or not active." }, 404);
         const isHost = room.hostUid === uid;
         const isGuest = Object.values(room.seats || {}).some((seat) => seat && seat.uid === uid);
-        if (isHost || isGuest || room.premiumEntryEnabled !== true) {
+        const hasGuestInvitation = (await listGuestInvitations({ guestUid: uid, roomId, env })).length > 0;
+        if (isHost || isGuest || hasGuestInvitation || room.premiumEntryEnabled !== true) {
           return json({ ok: true, hasAccess: true, requiresPayment: false });
         }
         if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) {
@@ -381,7 +382,9 @@ export default {
       const isGuest = Object.values(seats).some(seat => seat && seat.uid === uid);
 
       // Premium viewers must have a server-verified paid access record before an RTC token is issued.
-      if (room.premiumEntryEnabled === true && !isHost && !isGuest) {
+      const hasPendingGuestInvitation = !isHost && !isGuest &&
+        (await listGuestInvitations({ guestUid: uid, roomId: channelName, env })).length > 0;
+      if (room.premiumEntryEnabled === true && !isHost && !isGuest && !hasPendingGuestInvitation) {
         if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) {
           return json({ error: "Premium Room access verification is unavailable." }, 503);
         }
