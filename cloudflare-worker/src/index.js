@@ -173,7 +173,7 @@ export default {
         if (!/^[A-Za-z0-9_-]{1,64}$/.test(roomId)) {
           return json({ error: "A valid roomId is required." }, 400);
         }
-        const idToken = request.headers.get("authorization").replace(/^Bearer\\s+/i, "");
+        const idToken = request.headers.get("authorization").replace(/^Bearer\s+/i, "");
         const room = await getRoom(roomId, idToken, env);
         if (!room || room.status !== "live") return json({ error: "Live room not found or not active." }, 404);
         const isHost = room.hostUid === uid;
