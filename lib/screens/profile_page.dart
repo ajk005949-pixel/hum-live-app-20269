@@ -38,6 +38,114 @@ class ProfilePage extends StatelessWidget {
     );
   }
 
+  Future<void> _showEditProfileDialog(
+    BuildContext context,
+    Map<String, dynamic> data,
+  ) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please sign in to edit your profile.')),
+      );
+      return;
+    }
+
+    final nameController = TextEditingController(text: (data['name'] ?? name).toString());
+    final countryController = TextEditingController(text: (data['country'] ?? country).toString());
+    final callingCodeController = TextEditingController(text: (data['callingCode'] ?? callingCode).toString());
+    final aboutController = TextEditingController(text: (data['aboutMe'] ?? '').toString());
+    final photoController = TextEditingController(text: (data['photoUrl'] ?? '').toString());
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Edit Profile'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(controller: nameController, maxLength: 50,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(labelText: 'Display name')),
+              TextField(controller: countryController, maxLength: 80,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(labelText: 'Country')),
+              TextField(controller: callingCodeController, maxLength: 8,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(labelText: 'Calling code')),
+              TextField(controller: aboutController, maxLength: 160, maxLines: 3,
+                decoration: const InputDecoration(labelText: 'About me')),
+              TextField(controller: photoController, maxLength: 2048,
+                keyboardType: TextInputType.url,
+                decoration: const InputDecoration(labelText: 'Profile photo URL (HTTPS)')),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: () async {
+              final newName = nameController.text.trim();
+              final newCountry = countryController.text.trim();
+              final newCallingCode = callingCodeController.text.trim();
+              final newAbout = aboutController.text.trim();
+              final newPhotoUrl = photoController.text.trim();
+              final photoUri = Uri.tryParse(newPhotoUrl);
+
+              if (newName.isEmpty || newCountry.isEmpty || newCallingCode.isEmpty) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Name, country and calling code are required.')));
+                return;
+              }
+              if (newPhotoUrl.isNotEmpty &&
+                  (photoUri == null || photoUri.scheme != 'https' || photoUri.host.isEmpty)) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Please enter a valid HTTPS photo URL.')));
+                return;
+              }
+
+              try {
+                await FirebaseFirestore.instance.collection('users').doc(user.uid).update({
+                  'name': newName,
+                  'country': newCountry,
+                  'callingCode': newCallingCode,
+                  'aboutMe': newAbout,
+                  'photoUrl': newPhotoUrl,
+                  'updatedAt': FieldValue.serverTimestamp(),
+                });
+                if (dialogContext.mounted) Navigator.pop(dialogContext);
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Profile updated successfully.')));
+                }
+              } on FirebaseException catch (error) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                    content: Text(error.code == 'permission-denied'
+                      ? 'Profile editing is blocked by Firestore security rules.'
+                      : 'Could not save profile: ${error.message ?? error.code}')));
+                }
+              } catch (_) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Could not save profile.')));
+                }
+              }
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+
+    nameController.dispose();
+    countryController.dispose();
+    callingCodeController.dispose();
+    aboutController.dispose();
+    photoController.dispose();
+  }
+
   Widget _buildProfile(Map<String, dynamic> data) {
     final user = FirebaseAuth.instance.currentUser;
 
@@ -69,6 +177,13 @@ class ProfilePage extends StatelessWidget {
         backgroundColor: humLightPink,
         elevation: 0,
         iconTheme: const IconThemeData(color: humPink),
+        actions: [
+          IconButton(
+            tooltip: 'Edit profile',
+            icon: const Icon(Icons.edit_outlined),
+            onPressed: () => _showEditProfileDialog(context, data),
+          ),
+        ],
       ),
       body: ListView(
         padding: const EdgeInsets.all(18),
