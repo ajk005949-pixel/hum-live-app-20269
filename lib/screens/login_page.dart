@@ -79,7 +79,8 @@ class _LoginPageState extends State<LoginPage> {
     final existingData = userDoc.data() ?? <String, dynamic>{};
 
     await userRef.update({
-      'email': user.email ?? '',
+      // Email is an authentication-owned field; Firestore profile rules
+      // intentionally do not let clients change it.
       'updatedAt': FieldValue.serverTimestamp(),
       if (user.displayName != null) 'name': user.displayName,
       if (user.photoURL != null) 'photoUrl': user.photoURL,

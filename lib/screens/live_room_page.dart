@@ -85,6 +85,9 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
   }
 
   Future<void> _connect() async {
+    // Reconnects must release the previous Agora engine before creating
+    // another one, otherwise the camera can remain locked by the old engine.
+    await _disposeEngine();
     try {
       final room = await _roomRef.get();
       if (!room.exists || room.data()?['status'] != 'live') {
@@ -361,6 +364,8 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
                                 setState(() {
                                   _error = null;
                                   _connecting = true;
+                                  _joined = false;
+                                  _hostRemoteUid = null;
                                 });
                                 _connect();
                               },
