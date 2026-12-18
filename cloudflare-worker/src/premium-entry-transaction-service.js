@@ -333,3 +333,47 @@ export async function purchasePremiumRoomEntry({ uid, roomId, idempotencyKey, en
     throw error;
   }
 }
+
+
+export async function savePremiumRoomSettings({ uid, roomId, enabled, coinPrice, roomName, description, env }) {
+  const hostUid = requiredUid(uid, "uid");
+  const roomKey = requiredUid(roomId, "roomId");
+  if (typeof enabled !== "boolean") throw new TypeError("enabled must be boolean.");
+  if (!APPROVED_ENTRY_PRICES.has(coinPrice)) throw new TypeError("coinPrice is not an approved entry price.");
+  if (typeof roomName !== "string" || roomName.trim().length < 1 || roomName.trim().length > 50) {
+    throw new TypeError("Room name must contain 1 to 50 characters.");
+  }
+  if (typeof description !== "string" || description.length > 160) {
+    throw new TypeError("Room description must be 160 characters or less.");
+  }
+  if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) throw new Error("Premium Room settings backend is not configured.");
+  const projectId = env.FIREBASE_PROJECT_ID;
+  const roomNamePath = documentName(projectId, "live_rooms", roomKey);
+  const accessToken = await getFirestoreAccessToken(env);
+  const started = await beginFirestoreTransaction(env, accessToken);
+  const tx = started?.transaction;
+  if (!tx) throw new Error("Firestore did not start a transaction.");
+  try {
+    const docs = await getDocuments(env, accessToken, [roomNamePath], tx);
+    const document = docs.get(roomNamePath);
+    if (!document) throw Object.assign(new Error("Live room not found."), { status: 404 });
+    const room = decodeDocument(document);
+    if (room.hostUid !== hostUid || room.status !== "live") {
+      throw Object.assign(new Error("Only the active room host can change Premium Room settings."), { status: 403 });
+    }
+    const fields = {
+      premiumEntryEnabled: enabled,
+      premiumEntryPrice: coinPrice,
+      premiumRoomName: roomName.trim(),
+      premiumRoomDescription: description.trim(),
+      premiumEntryUpdatedAt: new Date().toISOString(),
+    };
+    await commitFirestoreTransaction(env, accessToken, tx, [
+      updateWrite(roomNamePath, fields, true, Object.keys(fields)),
+    ]);
+    return { ok: true, ...fields };
+  } catch (error) {
+    await abortFirestoreTransaction(env, accessToken, tx).catch(() => {});
+    throw error;
+  }
+}
