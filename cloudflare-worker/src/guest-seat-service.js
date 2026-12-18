@@ -122,6 +122,9 @@ export async function respondToGuestInvitation({guestUid,roomId,invitationId,acc
     }
     const seats={...(r.seats||{})}, key=`seat${inv.seatNumber}`, seat=seats[key];
     if(!seat || seat.uid) throw Object.assign(new Error("This seat has already been taken."),{status:409});
+    if(Object.values(seats).some((current)=>current && current.uid===guest)) {
+      throw Object.assign(new Error("You already occupy a guest seat in this room."),{status:409});
+    }
     const user=decodeDoc(docs.get(userPath))||{};
     seats[key]={uid:guest,name:String(user.name||user.displayName||"HUM LIVE Guest").slice(0,80)};
     await commitFirestoreTransaction(env,token,tx,[
