@@ -13,6 +13,7 @@ import {
   inviteGuestToSeat,
   respondToGuestInvitation,
   removeGuestFromSeat,
+  listGuestInvitations,
 } from "./guest-seat-service.js";
 import {
   countFirestoreCollection,
@@ -318,6 +319,11 @@ export default {
         let body = {};
         if (raw) { try { body = JSON.parse(raw); } catch { return json({ error: "Invalid JSON." }, 400); } }
         let result;
+        if (request.method === "GET" && url.pathname === "/api/live-room/guest/invitations") {
+          const roomId = (url.searchParams.get("roomId") || "").trim();
+          const invitations = await listGuestInvitations({ guestUid: uid, roomId, env });
+          return json({ ok: true, invitations });
+        }
         if (request.method === "POST" && url.pathname === "/api/live-room/guest/invite") {
           result = await inviteGuestToSeat({ hostUid: uid, roomId: body.roomId, guestUid: body.guestUid, seatNumber: body.seatNumber, env });
         } else if (request.method === "POST" && url.pathname === "/api/live-room/guest/respond") {
