@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../main.dart';
+import 'login_page.dart';
 
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
@@ -271,6 +272,77 @@ class SettingsPage extends StatelessWidget {
                 applicationVersion: '1.0.0',
                 applicationLegalese:
                     'Your Live Streaming Community',
+              );
+            },
+          ),
+
+          const Divider(height: 30),
+
+          const Text(
+            'Account',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              color: Colors.black,
+            ),
+          ),
+          const SizedBox(height: 10),
+          _actionTile(
+            icon: Icons.logout,
+            title: 'Logout / Sign Out',
+            subtitle: 'اپنے اکاؤنٹ سے محفوظ طریقے سے سائن آؤٹ کریں',
+            onTap: () async {
+              final confirm = await showDialog<bool>(
+                context: context,
+                builder: (dialogContext) => AlertDialog(
+                  title: const Text('Sign out?'),
+                  content: const Text('Are you sure you want to sign out of HUM LIVE?'),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(dialogContext, false),
+                      child: const Text('Cancel'),
+                    ),
+                    FilledButton(
+                      onPressed: () => Navigator.pop(dialogContext, true),
+                      child: const Text('Sign out'),
+                    ),
+                  ],
+                ),
+              );
+              if (confirm != true || !context.mounted) return;
+              try {
+                await FirebaseAuth.instance.signOut();
+                if (!context.mounted) return;
+                Navigator.of(context).pushAndRemoveUntil(
+                  MaterialPageRoute(builder: (_) => const LoginPage()),
+                  (route) => false,
+                );
+              } catch (_) {
+                if (context.mounted) {
+                  _showMessage(context, 'Could not sign out. Please try again.');
+                }
+              }
+            },
+          ),
+          _actionTile(
+            icon: Icons.delete_forever,
+            title: 'Delete Account',
+            subtitle: 'اکاؤنٹ مستقل حذف کرنے کی درخواست',
+            onTap: () {
+              showDialog<void>(
+                context: context,
+                builder: (dialogContext) => AlertDialog(
+                  title: const Text('Delete account'),
+                  content: const Text(
+                    'Account deletion is not available yet because secure identity re-verification and protected financial-record handling must be completed first. Your account has not been deleted.',
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(dialogContext),
+                      child: const Text('Close'),
+                    ),
+                  ],
+                ),
               );
             },
           ),
