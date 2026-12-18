@@ -34,6 +34,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
   bool _connecting = true;
   bool _joined = false;
   bool _muted = false;
+  bool _hostMuted = false;
   bool _cameraOff = false;
   bool _ending = false;
   bool _isGuestPublisher = false;
@@ -119,6 +120,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
         return;
       }
       final shouldMute = seat['muted'] == true;
+      _hostMuted = shouldMute;
       if (shouldMute != _muted) {
         try {
           await _engine?.muteLocalAudioStream(shouldMute);
@@ -297,7 +299,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
 
   Future<void> _toggleMicrophone() async {
     final engine = _engine;
-    if (engine == null || !_canPublish) return;
+    if (engine == null || !_canPublish || _hostMuted) return;
     final next = !_muted;
     await engine.muteLocalAudioStream(next);
     if (mounted) setState(() => _muted = next);
@@ -671,7 +673,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     IconButton.filled(
-                      onPressed: _toggleMicrophone,
+                      onPressed: _hostMuted ? null : _toggleMicrophone,
                       icon: Icon(_muted ? Icons.mic_off : Icons.mic),
                     ),
                     const SizedBox(width: 24),
@@ -807,7 +809,8 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
     try {
       await _guestSeatAction('leave');
       if (!mounted) return;
-      setState(() { _isGuestPublisher = false; _connecting = true; });
+      _roomSubscription?.cancel();
+      setState(() { _isGuestPublisher = false; _hostMuted = false; _connecting = true; });
       await _disposeEngine();
       await _connect();
     } catch (error) {
