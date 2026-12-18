@@ -5,6 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../main.dart';
 import 'login_page.dart' hide humLightPink, humPink;
 import 'privacy_security_page.dart';
+import 'blocked_users_page.dart';
 
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
@@ -242,11 +243,12 @@ class SettingsPage extends StatelessWidget {
           _actionTile(
             icon: Icons.block,
             title: 'Blocked Users',
-            subtitle: 'بلاک کیے گئے صارفین',
+            subtitle: 'بلاک کیے گئے صارفین کی فہرست دیکھیں اور ان بلاک کریں',
             onTap: () {
-              _showMessage(
-                context,
-                'Blocked users feature is coming soon.',
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => const BlockedUsersPage(),
+                ),
               );
             },
           ),
