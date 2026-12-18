@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -46,6 +47,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
   int? _localUid;
   final Set<int> _remoteUids = <int>{};
   RtcEngineEventHandler? _eventHandler;
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _roomSubscription;
 
   DocumentReference<Map<String, dynamic>> get _roomRef =>
       FirebaseFirestore.instance.collection('live_rooms').doc(widget.roomId);
@@ -54,6 +56,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
   void initState() {
     super.initState();
     _connect();
+    _watchGuestSeatState();
   }
 
   Future<Map<String, dynamic>> _requestPremiumAccess() async {
@@ -99,8 +102,36 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
     }
   }
 
+
+  void _watchGuestSeatState() {
+    _roomSubscription?.cancel();
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return;
+    _roomSubscription = _roomRef.snapshots().listen((snapshot) async {
+      if (!mounted || !_isGuestPublisher) return;
+      final data = snapshot.data();
+      final seats = data?['seats'];
+      final seat = seats is Map ? seats[uid] : null;
+      if (seat is! Map || seat['status'] != 'approved') {
+        setState(() { _isGuestPublisher = false; _connecting = true; });
+        await _disposeEngine();
+        if (mounted) await _connect();
+        return;
+      }
+      final shouldMute = seat['muted'] == true;
+      if (shouldMute != _muted) {
+        try {
+          await _engine?.muteLocalAudioStream(shouldMute);
+          if (mounted) setState(() => _muted = shouldMute);
+        } catch (error) {
+          debugPrint('Guest mute sync error: $error');
+        }
+      }
+    });
+  }
+
   Future<Map<String, dynamic>> _guestSeatAction(
-    String action, { String? guestUid, String? decision }
+    String action, { String? guestUid, String? decision, bool? muted }
   ) async {
     final base = _apiBaseUrl.trim().replaceAll(RegExp(r'/+
     final base = _apiBaseUrl.trim().replaceAll(RegExp(r'/+$'), '');
@@ -192,6 +223,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
 
       _localUid = uid.toInt();
       _isGuestPublisher = !widget.isHost && serverRole == 'guest';
+      if (_isGuestPublisher) _watchGuestSeatState();
       final engine = createAgoraRtcEngine();
       _engine = engine;
 
@@ -333,6 +365,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
 
   @override
   void dispose() {
+    _roomSubscription?.cancel();
     _disposeEngine();
     super.dispose();
   }
@@ -593,8 +626,26 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
                           dense: true,
                           title: Text('Guest: $guestUid',
                             style: const TextStyle(color: Colors.white)),
-                          trailing: IconButton(
-                            tooltip: 'Remove guest',
+                          trailing: Wrap(
+                            spacing: 2,
+                            children: [
+                              IconButton(
+                                tooltip: entry.value['muted'] == true ? 'Unmute guest' : 'Mute guest',
+                                onPressed: () async {
+                                  try {
+                                    await _guestSeatAction('mute',
+                                      guestUid: guestUid,
+                                      muted: entry.value['muted'] != true);
+                                  } catch (error) {
+                                    if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))));
+                                  }
+                                },
+                                icon: Icon(entry.value['muted'] == true ? Icons.mic_off : Icons.mic,
+                                  color: Colors.orangeAccent),
+                              ),
+                              IconButton(
+                                tooltip: 'Remove guest',
                             onPressed: () async {
                               try {
                                 await _guestSeatAction('leave', guestUid: guestUid);
@@ -604,6 +655,8 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
                               }
                             },
                             icon: const Icon(Icons.person_remove, color: Colors.redAccent),
+                              ),
+                            ],
                           ),
                         );
                       }).toList(),
@@ -708,6 +761,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
     final body = <String, dynamic>{'roomId': widget.roomId};
     if (guestUid != null) body['guestUid'] = guestUid;
     if (decision != null) body['decision'] = decision;
+    if (muted != null) body['muted'] = muted;
     final response = await http.post(
       Uri.parse('$base/api/live/guest/$action'),
       headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'},
