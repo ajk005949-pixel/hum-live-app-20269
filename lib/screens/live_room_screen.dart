@@ -820,7 +820,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
   }
 
   Future<void> _releaseGuestSeat() async {
-    if (widget.isHost || !_isGuestPublisher) return;
+    if (widget.isHost) return;
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
     final token = await user.getIdToken(true);
