@@ -50,6 +50,21 @@ void main() {
       );
     });
 
+
+    test('accepts the approved premium entry price tiers', () {
+      for (final price in [600, 1500, 2000]) {
+        final room = service.createLiveRoom(
+          hostId: 'host-$price',
+          hostName: 'Host',
+          title: 'Premium room',
+          isPremiumEnabled: true,
+          premiumEntryPrice: price,
+        );
+        expect(room.premiumEntryPrice, price);
+        expect(room.isPremiumEnabled, isTrue);
+      }
+    });
+
     test('only host can add moderators and end the room', () {
       final room = service.createLiveRoom(
         hostId: 'host-1',
