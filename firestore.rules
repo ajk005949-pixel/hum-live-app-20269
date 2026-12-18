@@ -40,10 +40,12 @@ service cloud.firestore {
         && request.resource.data.country.size() <= 80
         && request.resource.data.callingCode is string
         && request.resource.data.callingCode.size() <= 8
-        && request.resource.data.aboutMe is string
-        && request.resource.data.aboutMe.size() <= 160
-        && request.resource.data.photoUrl is string
-        && request.resource.data.photoUrl.size() <= 2048;
+        && (!('aboutMe' in request.resource.data)
+          || (request.resource.data.aboutMe is string
+            && request.resource.data.aboutMe.size() <= 160))
+        && (!('photoUrl' in request.resource.data)
+          || (request.resource.data.photoUrl is string
+            && request.resource.data.photoUrl.size() <= 2048));
 
       allow create, delete: if false;
 
