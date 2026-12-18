@@ -63,6 +63,22 @@ service cloud.firestore {
         allow delete: if signedIn() && request.auth.uid == userId;
         allow update: if false;
       }
+
+      // Notifications are private to their owner. Clients may only mark
+      // an existing notification as read; creation stays server-controlled.
+      match /notifications/{notificationId} {
+        allow get, list: if signedIn() && request.auth.uid == userId;
+
+        allow update: if signedIn()
+          && request.auth.uid == userId
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'read', 'readAt'
+          ])
+          && request.resource.data.read == true
+          && request.resource.data.readAt == request.time;
+
+        allow create, delete: if false;
+      }
     }
 
     match /live_rooms/{roomId} {
