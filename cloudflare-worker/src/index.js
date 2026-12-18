@@ -14,6 +14,7 @@ import {
   respondToGuestInvitation,
   removeGuestFromSeat,
   listGuestInvitations,
+  leaveGuestSeat,
 } from "./guest-seat-service.js";
 import {
   countFirestoreCollection,
@@ -319,6 +320,13 @@ export default {
         let body = {};
         if (raw) { try { body = JSON.parse(raw); } catch { return json({ error: "Invalid JSON." }, 400); } }
         let result;
+        if (request.method === "POST" && url.pathname === "/api/live-room/guest/leave") {
+          const raw = await request.text();
+          let body = {};
+          if (raw) { try { body = JSON.parse(raw); } catch { return json({ error: "Invalid JSON." }, 400); } }
+          const result = await leaveGuestSeat({ guestUid: uid, roomId: body.roomId, env });
+          return json(result);
+        }
         if (request.method === "GET" && url.pathname === "/api/live-room/guest/invitations") {
           const roomId = (url.searchParams.get("roomId") || "").trim();
           const invitations = await listGuestInvitations({ guestUid: uid, roomId, env });
