@@ -18,8 +18,20 @@ service cloud.firestore {
       allow update: if signedIn()
         && request.auth.uid == userId
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'name', 'country', 'callingCode', 'aboutMe', 'photoUrl', 'updatedAt'
+          'name', 'country', 'callingCode', 'aboutMe', 'photoUrl', 'updatedAt',
+          'notificationsEnabled', 'isPrivate', 'darkModeEnabled',
+          'lowInternetMode', 'language'
         ])
+        && (!('notificationsEnabled' in request.resource.data)
+          || request.resource.data.notificationsEnabled is bool)
+        && (!('isPrivate' in request.resource.data)
+          || request.resource.data.isPrivate is bool)
+        && (!('darkModeEnabled' in request.resource.data)
+          || request.resource.data.darkModeEnabled is bool)
+        && (!('lowInternetMode' in request.resource.data)
+          || request.resource.data.lowInternetMode is bool)
+        && (!('language' in request.resource.data)
+          || request.resource.data.language in ['اردو', 'English'])
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0
         && request.resource.data.name.size() <= 50
