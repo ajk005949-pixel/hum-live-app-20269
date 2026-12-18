@@ -50,7 +50,7 @@ async function verifyFirebaseToken(request, env) {
     throw new Error("Invalid Firebase ID token.");
   }
   if (!payload.sub) throw new Error("Invalid Firebase user.");
-  return { uid: payload.sub, idToken: match[1] };
+  return { uid: payload.sub, idToken: match[1], role: payload.role || null };
 }
 
 async function getRoom(channelName, idToken, env) {
@@ -79,6 +79,45 @@ export default {
     if (request.method === "GET" && url.pathname === "/health") {
       return json({ ok: true, service: "HUM LIVE API Worker" });
     }
+    if (request.method === "GET" && url.pathname === "/api/super-owner/overview") {
+      try {
+        if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON ||
+            !env.SUPER_OWNER_UID) {
+          return json({ error: "Super Owner overview is not configured." }, 503);
+        }
+        const { uid, role } = await verifyFirebaseToken(request, env);
+        if (uid !== env.SUPER_OWNER_UID || role !== "Super Owner") {
+          return json({ error: "Super Owner access is required." }, 403);
+        }
+        const accessToken = await getFirestoreAccessToken(env);
+        const collections = [
+          "users",
+          "agencies",
+          "agency_members",
+          "wallet_accounts",
+          "live_rooms",
+          "withdrawal_requests",
+        ];
+        const counts = await Promise.all(collections.map((name) =>
+          countFirestoreCollection(env, accessToken, name)
+        ));
+        return json({
+          ok: true,
+          generatedAt: new Date().toISOString(),
+          counts: Object.fromEntries(collections.map((name, index) => [name, counts[index]])),
+        });
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 :
+          error.status || (error.message?.includes("not configured") ? 503 : 500);
+        return json({
+          error: status === 401 ? "Authentication required." :
+            status === 403 ? "Super Owner access is required." :
+            status === 503 ? "Super Owner overview is not configured." :
+            "Could not load Super Owner overview.",
+        }, status);
+      }
+    }
+
     if (request.method === "GET" && url.pathname === "/api/wallet/balance") {
       try {
         if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON) {
