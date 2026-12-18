@@ -146,7 +146,11 @@ export default {
         expiresIn: tokenExpirySeconds
       });
     } catch (error) {
-      return json({ error: "Token request failed.", detail: error.message }, 401);
+      const authFailure = /Firebase ID token|Invalid Firebase user|jwt|token/i.test(error.message || "");
+      const status = Number.isInteger(error.status) ? error.status : (authFailure ? 401 : 500);
+      return json({
+        error: status >= 500 ? "Request could not be completed." : error.message,
+      }, status);
     }
   }
 };
