@@ -5,6 +5,7 @@ import 'package:permission_handler/permission_handler.dart';
 
 import '../main.dart';
 import '../services/agora_live_service.dart';
+import '../widgets/guest_seat_panel.dart';
 
 class LiveRoomScreen extends StatefulWidget {
   final String roomId;
@@ -342,6 +343,11 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                               : _buildVideoGrid(),
             ),
           ),
+          if (_error == null)
+            SizedBox(
+              height: 250,
+              child: GuestSeatPanel(roomId: widget.roomId, isHost: widget.isHost),
+            ),
           if (_error == null)
             SafeArea(
               child: Padding(
