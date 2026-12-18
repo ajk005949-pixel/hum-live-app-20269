@@ -264,7 +264,7 @@ jobs:
           echo "===== SIGNING REPORT COMPLETED ====="
 
       - name: Build HUM LIVE APK
-        run: flutter build apk --release --dart-define=HUM_LIVE_API_BASE_URL="${{ vars.HUM_LIVE_API_BASE_URL }}"
+        run: flutter build apk --release --dart-define=HUM_LIVE_API_BASE_URL="https://hum-live-agora-token.ajk005949.workers.dev"
 
       - name: Verify APK
         run: |
