@@ -448,14 +448,20 @@ class _LivePageState extends State<LivePage> {
                           Text('LIVE'),
                         ],
                       ),
-                      onTap: () {
+                      onTap: () async {
                         if (hostUid == _auth.currentUser?.uid) {
-                          _showMessage('This is your own live room.');
-                        } else {
-                          _showMessage(
-                            'Live room is listed. Room viewing will be connected next.',
-                          );
+                          await _openActiveRoom();
+                          return;
                         }
+                        await Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => LiveRoomPage(
+                              roomId: roomDoc.id,
+                              isHost: false,
+                            ),
+                          ),
+                        );
                       },
                     ),
                   );
