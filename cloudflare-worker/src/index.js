@@ -61,7 +61,8 @@ async function verifyFirebaseToken(request, env) {
 async function getRevenueBalance(env, accessToken, accountId) {
   try {
     const document = await getFirestoreDocument(env, accessToken, "revenue_accounts/" + accountId);
-    const raw = document.fields?.balanceMinor?.integerValue ?? "0";
+    const raw = document.fields?.balanceMinor?.integerValue;
+    if (raw === undefined) throw new Error("Revenue account is missing its integer balance.");
     const balance = Number(raw);
     if (!Number.isSafeInteger(balance) || balance < 0) {
       throw new Error("Revenue account contains invalid balance data.");
