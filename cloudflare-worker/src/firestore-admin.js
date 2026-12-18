@@ -175,7 +175,7 @@ export async function countFirestoreCollection(env, accessToken, collectionId, f
     throw new TypeError("Invalid Firestore collection ID.");
   }
   const response = await firestoreRequest(
-    `${databaseRoot(env)}:runAggregationQuery`,
+    `${databaseRoot(env)}/documents:runAggregationQuery`,
     accessToken,
     {
       method: "POST",
