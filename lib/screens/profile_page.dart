@@ -24,7 +24,7 @@ class ProfilePage extends StatelessWidget {
     final user = FirebaseAuth.instance.currentUser;
 
     if (user == null) {
-      return _buildProfile({});
+      return _buildProfile({}, context);
     }
 
     return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
@@ -34,12 +34,12 @@ class ProfilePage extends StatelessWidget {
           .snapshots(),
       builder: (context, snapshot) {
         final data = snapshot.data?.data() ?? {};
-        return _buildProfile(data);
+        return _buildProfile(data, context);
       },
     );
   }
 
-  Widget _buildProfile(Map<String, dynamic> data) {
+  Widget _buildProfile(Map<String, dynamic> data, BuildContext context) {
     final user = FirebaseAuth.instance.currentUser;
 
     final displayName = (data['name'] ?? name).toString();
