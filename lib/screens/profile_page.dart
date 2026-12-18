@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../main.dart';
+import 'streamer_dashboard_page.dart';
 
 class ProfilePage extends StatelessWidget {
   final String name;
@@ -327,44 +328,57 @@ class ProfilePage extends StatelessWidget {
           _profileTile(
             Icons.verified,
             'Premium Tick',
-            'Coming Soon',
+            'Premium verification information',
+            onTap: () => _showFeatureInfo(context, 'Premium Tick',
+                'Premium verification is not available for purchase yet. No payment will be taken.'),
           ),
 
           _profileTile(
             Icons.workspace_premium,
             'VIP Badge',
             'VIP Level: $vipLevel',
+            onTap: () => _showFeatureInfo(context, 'VIP Badge',
+                'Your current VIP level is $vipLevel. VIP benefits and upgrades will appear here when enabled.'),
           ),
 
           // Corrected icon: photo_frame is not available.
           _profileTile(
             Icons.photo,
             'Profile Frame',
-            'Coming Soon',
+            'Profile frame information',
+            onTap: () => _showFeatureInfo(context, 'Profile Frame',
+                'Profile frames are not available yet. No purchase is enabled.'),
           ),
 
           _profileTile(
             Icons.video_camera_front,
             'Streamer Status',
-            'Live Streaming Capability',
+            'View your streaming activity',
+            onTap: () => Navigator.push(context,
+                MaterialPageRoute(builder: (_) => const StreamerDashboardPage())),
           ),
 
           _profileTile(
             Icons.card_giftcard,
             'Received Gifts',
-            'Gift History Coming Soon',
+            'Gift history information',
+            onTap: () => _showFeatureInfo(context, 'Received Gifts',
+                'Gift transactions are recorded securely by the payment backend. A verified received-gifts history screen is not connected yet.'),
           ),
 
           _profileTile(
             Icons.history,
             'Live History',
-            'Live History Coming Soon',
+            'Open your completed live sessions',
+            onTap: () => Navigator.push(context,
+                MaterialPageRoute(builder: (_) => const StreamerDashboardPage())),
           ),
 
           _profileTile(
             Icons.info_outline,
             'About Me',
             (data['aboutMe'] ?? 'HUM LIVE Member').toString(),
+            onTap: () => _showEditProfileDialog(context, data),
           ),
 
           const SizedBox(height: 20),
@@ -386,11 +400,28 @@ class ProfilePage extends StatelessWidget {
     );
   }
 
+  void _showFeatureInfo(BuildContext context, String title, String message) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
   static Widget _profileTile(
     IconData icon,
     String title,
-    String subtitle,
-  ) {
+    String subtitle, {
+    VoidCallback? onTap,
+  }) {
     return Card(
       color: Colors.white,
       elevation: 1,
@@ -417,6 +448,8 @@ class ProfilePage extends StatelessWidget {
             color: Colors.black54,
           ),
         ),
+        trailing: const Icon(Icons.arrow_forward_ios, size: 14),
+        onTap: onTap,
       ),
     );
   }
