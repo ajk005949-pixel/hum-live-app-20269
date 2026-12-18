@@ -43,6 +43,57 @@ class _PremiumEntryPageState extends State<PremiumEntryPage> {
   int selectedPrice = 100;
   bool premiumEnabled = true;
   bool _saving = false;
+  bool _loadingSettings = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSettings();
+  }
+
+  Future<void> _loadSettings() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      if (mounted) setState(() => _loadingSettings = false);
+      return;
+    }
+
+    try {
+      final activeRooms = await FirebaseFirestore.instance
+          .collection('live_rooms')
+          .where('hostUid', isEqualTo: user.uid)
+          .where('status', isEqualTo: 'live')
+          .limit(1)
+          .get();
+
+      if (!mounted) return;
+      if (activeRooms.docs.isNotEmpty) {
+        final data = activeRooms.docs.first.data();
+        final savedPrice = data['premiumEntryPrice'];
+        setState(() {
+          nameController.text =
+              (data['premiumRoomName'] ?? nameController.text).toString();
+          descriptionController.text =
+              (data['premiumRoomDescription'] ?? descriptionController.text)
+                  .toString();
+          premiumEnabled = data['isPremiumEnabled'] == true;
+          if (savedPrice is num && giftPrices.contains(savedPrice.toInt())) {
+            selectedPrice = savedPrice.toInt();
+          }
+          _loadingSettings = false;
+        });
+      } else {
+        setState(() => _loadingSettings = false);
+      }
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _loadingSettings = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not load saved premium settings.')),
+      );
+      debugPrint('Load premium room settings error: $error');
+    }
+  }
 
   Future<void> _saveSettings() async {
     final user = FirebaseAuth.instance.currentUser;
@@ -356,7 +407,7 @@ class _PremiumEntryPageState extends State<PremiumEntryPage> {
                     borderRadius: BorderRadius.circular(12),
                   ),
                 ),
-                onPressed: _saving ? null : _saveSettings,
+                onPressed: _saving || _loadingSettings ? null : _saveSettings,
                 child: _saving
                     ? const SizedBox(
                         width: 22,
