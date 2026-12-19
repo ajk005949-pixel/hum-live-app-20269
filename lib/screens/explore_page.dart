@@ -9,7 +9,14 @@ import 'live_room_page.dart';
 
 class ExplorePage extends StatefulWidget {
   final String selectedCountry;
-  const ExplorePage({super.key, this.selectedCountry = 'All Countries'});
+  final String selectedCountryFlag;
+  final VoidCallback? onChooseCountry;
+  const ExplorePage({
+    super.key,
+    this.selectedCountry = 'All Countries',
+    this.selectedCountryFlag = '🌐',
+    this.onChooseCountry,
+  });
 
   @override
   State<ExplorePage> createState() => _ExplorePageState();
@@ -573,6 +580,37 @@ class _ExplorePageState extends State<ExplorePage> {
                 borderSide: BorderSide(
                   color: humPink.withOpacity(0.15),
                 ),
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 16),
+
+          InkWell(
+            onTap: widget.onChooseCountry,
+            borderRadius: BorderRadius.circular(14),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: humPink.withOpacity(0.2)),
+              ),
+              child: Row(
+                children: [
+                  Text(widget.selectedCountryFlag, style: const TextStyle(fontSize: 28)),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('Watch by Country', style: TextStyle(fontWeight: FontWeight.bold)),
+                        Text(selectedCountry, style: const TextStyle(color: humPink, fontWeight: FontWeight.w600)),
+                      ],
+                    ),
+                  ),
+                  const Icon(Icons.keyboard_arrow_down, color: humPink),
+                ],
               ),
             ),
           ),
