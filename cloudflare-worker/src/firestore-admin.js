@@ -185,11 +185,61 @@ export async function createFirestoreDocument(env, accessToken, collectionId, do
   );
 }
 
+function equalityFilter(filters) {
+  if (!Array.isArray(filters) || filters.length === 0) return undefined;
+  if (filters.some((item) =>
+    !item || typeof item.field !== "string" ||
+    !/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(item.field) ||
+    typeof item.value !== "string" || item.value.length > 256
+  )) {
+    throw new TypeError("Invalid Firestore equality filters.");
+  }
+  const clauses = filters.map(({ field, value }) => ({
+    fieldFilter: {
+      field: { fieldPath: field },
+      op: "EQUAL",
+      value: { stringValue: value },
+    },
+  }));
+  return clauses.length === 1 ? clauses[0] : {
+    compositeFilter: { op: "AND", filters: clauses },
+  };
+}
+
+/** Query a top-level collection with bounded, server-defined equality filters. */
+export async function queryFirestoreCollection(
+  env, accessToken, collectionId, filters = [], limit = 100, fetchImpl = fetch,
+) {
+  if (typeof collectionId !== "string" || !/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(collectionId) ||
+      !Number.isInteger(limit) || limit < 1 || limit > 200) {
+    throw new TypeError("Invalid Firestore collection query.");
+  }
+  const structuredQuery = {
+    from: [{ collectionId }],
+    limit,
+  };
+  const where = equalityFilter(filters);
+  if (where) structuredQuery.where = where;
+  const response = await firestoreRequest(
+    `${databaseRoot(env)}/documents:runQuery`,
+    accessToken,
+    { method: "POST", body: JSON.stringify({ structuredQuery }) },
+    fetchImpl,
+  );
+  const rows = Array.isArray(response) ? response : [response];
+  return rows.map((row) => row.document).filter(Boolean);
+}
+
 /** Count documents in one top-level collection using Firestore aggregation. */
-export async function countFirestoreCollection(env, accessToken, collectionId, fetchImpl = fetch) {
+export async function countFirestoreCollection(
+  env, accessToken, collectionId, fetchImpl = fetch, filters = [],
+) {
   if (typeof collectionId !== "string" || !/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(collectionId)) {
     throw new TypeError("Invalid Firestore collection ID.");
   }
+  const structuredQuery = { from: [{ collectionId }] };
+  const where = equalityFilter(filters);
+  if (where) structuredQuery.where = where;
   const response = await firestoreRequest(
     `${databaseRoot(env)}/documents:runAggregationQuery`,
     accessToken,
@@ -197,7 +247,7 @@ export async function countFirestoreCollection(env, accessToken, collectionId, f
       method: "POST",
       body: JSON.stringify({
         structuredAggregationQuery: {
-          structuredQuery: { from: [{ collectionId }] },
+          structuredQuery,
           aggregations: [{ count: {}, alias: "documentCount" }],
         },
       }),
