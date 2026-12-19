@@ -225,11 +225,14 @@ class _PremiumEntryPageState extends State<PremiumEntryPage> {
                       activeColor: humPink,
                       title: const Text('Enable Premium Entry',
                           style: TextStyle(fontWeight: FontWeight.bold)),
-                      subtitle: const Text(
-                          'Turn the entry price requirement on or off.'),
+                      subtitle: Text(
+                          premiumEnabled
+                              ? 'Premium stays enabled for this live session so paid access remains valid.'
+                              : 'Enable Premium entry for this live session. Once enabled, it cannot be turned off until the session ends.'),
                       value: premiumEnabled,
-                      onChanged: (value) =>
-                          setState(() => premiumEnabled = value),
+                      onChanged: premiumEnabled
+                          ? null
+                          : (value) => setState(() => premiumEnabled = value),
                     ),
                   ),
                   Container(

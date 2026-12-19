@@ -6,6 +6,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../main.dart';
 import 'leaderboard_page.dart';
 import 'live_room_page.dart';
+import '../services/hum_live_profile_api.dart';
 
 class ExplorePage extends StatefulWidget {
   const ExplorePage({super.key});
@@ -23,6 +24,8 @@ class _ExplorePageState extends State<ExplorePage> {
   String selectedCategory = 'All';
 
   bool _isFollowingAction = false;
+  Future<Map<String, dynamic>?>? _userIdSearchFuture;
+  String _lastUserIdSearch = '';
 
   // Approved category order. Do not change.
   final List<String> categories = [
@@ -349,6 +352,72 @@ class _ExplorePageState extends State<ExplorePage> {
     );
   }
 
+  void _handleSearchChanged(String value) {
+    final query = value.trim();
+    final isNineDigitId = query.length == 9 && query.codeUnits.every((code) => code >= 48 && code <= 57);
+    if (isNineDigitId) {
+      if (_lastUserIdSearch != query) {
+        _lastUserIdSearch = query;
+        setState(() {
+          _userIdSearchFuture = HumLiveProfileApi.searchByUserId(int.parse(query));
+        });
+      }
+      return;
+    }
+    _lastUserIdSearch = '';
+    setState(() => _userIdSearchFuture = null);
+  }
+
+  Widget _buildUserIdSearchResult() {
+    final future = _userIdSearchFuture;
+    if (future == null) return const SizedBox.shrink();
+    return FutureBuilder<Map<String, dynamic>?>( 
+      future: future,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Center(child: CircularProgressIndicator(color: humPink)));
+        }
+        if (snapshot.hasError) {
+          return Card(child: ListTile(leading: const Icon(Icons.error_outline, color: Colors.red), title: const Text('User ID search failed'), subtitle: Text(snapshot.error.toString())));
+        }
+        final profile = snapshot.data;
+        if (profile == null) {
+          return const Card(child: ListTile(leading: Icon(Icons.person_search, color: humPink), title: Text('No user found'), subtitle: Text('Check the 9-digit HUM LIVE User ID.')));
+        }
+        final photo = (profile['photoUrl'] ?? '').toString();
+        return Card(color: Colors.white, child: ListTile(
+          leading: CircleAvatar(backgroundColor: humLightPink, backgroundImage: photo.startsWith('https://') ? NetworkImage(photo) : null, child: photo.startsWith('https://') ? null : const Icon(Icons.person, color: humPink)),
+          title: Text((profile['name'] ?? 'HUM LIVE User').toString(), style: const TextStyle(fontWeight: FontWeight.bold)),
+          subtitle: Text('User ID: ' + profile['userIdNumber'].toString() + ' • ' + (profile['country'] ?? 'Not set').toString()),
+          trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+          onTap: () => _showNumericUserProfile(profile),
+        ));
+      },
+    );
+  }
+
+  Future<void> _showNumericUserProfile(Map<String, dynamic> profile) async {
+    final photo = (profile['photoUrl'] ?? '').toString();
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('HUM LIVE Profile'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          CircleAvatar(radius: 38, backgroundColor: humLightPink, backgroundImage: photo.startsWith('https://') ? NetworkImage(photo) : null, child: photo.startsWith('https://') ? null : const Icon(Icons.person, color: humPink, size: 38)),
+          const SizedBox(height: 12),
+          Text((profile['name'] ?? 'HUM LIVE User').toString(), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 4),
+          Text('User ID: ' + profile['userIdNumber'].toString()),
+          Text((profile['country'] ?? 'Not set').toString()),
+          const SizedBox(height: 12),
+          Text((profile['aboutMe'] ?? '').toString().isEmpty ? 'HUM LIVE Member' : profile['aboutMe'].toString(), textAlign: TextAlign.center),
+          const SizedBox(height: 8),
+          Text(profile['followersCount'].toString() + ' followers', style: const TextStyle(color: Colors.black54)),
+        ]),
+        actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Close'))],
+      ),
+    );
+  }
   Widget _buildUsersSection() {
     final currentUser = _auth.currentUser;
 
@@ -599,9 +668,9 @@ class _ExplorePageState extends State<ExplorePage> {
         children: [
           TextField(
             controller: searchController,
-            onChanged: (_) => setState(() {}),
+            onChanged: _handleSearchChanged,
             decoration: InputDecoration(
-              hintText: 'Search users and countries...',
+              hintText: 'Search by User ID, name or country...',
               prefixIcon: const Icon(Icons.search, color: humPink),
               filled: true,
               fillColor: Colors.white,
@@ -617,6 +686,8 @@ class _ExplorePageState extends State<ExplorePage> {
               ),
             ),
           ),
+
+          _buildUserIdSearchResult(),
 
           const SizedBox(height: 20),
 

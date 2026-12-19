@@ -305,6 +305,33 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
     setState(() => _ending = true);
     try {
       if (widget.isHost) {
+        // Premium hosts cannot voluntarily end before 15 minutes.
+        // Firestore Rules independently enforce the same restriction.
+        final room = await _roomRef.get();
+        final roomData = room.data() ?? {};
+        if (roomData['premiumEntryEnabled'] == true) {
+          final createdAt = roomData['createdAt'];
+          if (createdAt is! Timestamp) {
+            throw Exception('The live start time could not be verified.');
+          }
+          final earliestEnd = createdAt.toDate().add(const Duration(minutes: 15));
+          final remaining = earliestEnd.difference(DateTime.now());
+          if (remaining > Duration.zero) {
+            final minutes = remaining.inMinutes;
+            final seconds = remaining.inSeconds % 60;
+            if (mounted) {
+              setState(() => _ending = false);
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    'You can end this Premium session after the 15-minute minimum. Please wait ${minutes}m ${seconds}s.',
+                  ),
+                ),
+              );
+            }
+            return;
+          }
+        }
         await _roomRef.update({
           'status': 'ended',
           'endedAt': FieldValue.serverTimestamp(),
@@ -316,7 +343,13 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
       if (mounted) {
         setState(() => _ending = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not end the live room.')),
+          SnackBar(
+            content: Text(
+              error.toString().contains('start time')
+                  ? 'Could not verify the live start time. Please try again.'
+                  : 'Could not end the live room. The minimum duration may not have elapsed.',
+            ),
+          ),
         );
       }
     }

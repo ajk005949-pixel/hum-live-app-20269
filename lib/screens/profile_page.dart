@@ -52,8 +52,6 @@ class ProfilePage extends StatelessWidget {
     }
 
     final nameController = TextEditingController(text: (data['name'] ?? name).toString());
-    final countryController = TextEditingController(text: (data['country'] ?? country).toString());
-    final callingCodeController = TextEditingController(text: (data['callingCode'] ?? callingCode).toString());
     final aboutController = TextEditingController(text: (data['aboutMe'] ?? '').toString());
     final photoController = TextEditingController(text: (data['photoUrl'] ?? '').toString());
 
@@ -68,12 +66,12 @@ class ProfilePage extends StatelessWidget {
               TextField(controller: nameController, maxLength: 50,
                 textCapitalization: TextCapitalization.words,
                 decoration: const InputDecoration(labelText: 'Display name')),
-              TextField(controller: countryController, maxLength: 80,
-                textCapitalization: TextCapitalization.words,
-                decoration: const InputDecoration(labelText: 'Country')),
-              TextField(controller: callingCodeController, maxLength: 8,
-                keyboardType: TextInputType.phone,
-                decoration: const InputDecoration(labelText: 'Calling code')),
+              const ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.flag),
+                title: Text('Country'),
+                subtitle: Text('Country selected during signup cannot be changed.'),
+              ),
               TextField(controller: aboutController, maxLength: 160, maxLines: 3,
                 decoration: const InputDecoration(labelText: 'About me')),
               TextField(controller: photoController, maxLength: 2048,
@@ -88,15 +86,13 @@ class ProfilePage extends StatelessWidget {
           ElevatedButton(
             onPressed: () async {
               final newName = nameController.text.trim();
-              final newCountry = countryController.text.trim();
-              final newCallingCode = callingCodeController.text.trim();
               final newAbout = aboutController.text.trim();
               final newPhotoUrl = photoController.text.trim();
               final photoUri = Uri.tryParse(newPhotoUrl);
 
-              if (newName.isEmpty || newCountry.isEmpty || newCallingCode.isEmpty) {
+              if (newName.isEmpty) {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Name, country and calling code are required.')));
+                  const SnackBar(content: Text('Display name is required.')));
                 return;
               }
               if (newPhotoUrl.isNotEmpty &&
@@ -109,8 +105,6 @@ class ProfilePage extends StatelessWidget {
               try {
                 await FirebaseFirestore.instance.collection('users').doc(user.uid).update({
                   'name': newName,
-                  'country': newCountry,
-                  'callingCode': newCallingCode,
                   'aboutMe': newAbout,
                   'photoUrl': newPhotoUrl,
                   'updatedAt': FieldValue.serverTimestamp(),
@@ -141,8 +135,6 @@ class ProfilePage extends StatelessWidget {
     );
 
     nameController.dispose();
-    countryController.dispose();
-    callingCodeController.dispose();
     aboutController.dispose();
     photoController.dispose();
   }
@@ -151,13 +143,13 @@ class ProfilePage extends StatelessWidget {
     final user = FirebaseAuth.instance.currentUser;
 
     final displayName = (data['name'] ?? name).toString();
-    final displayRole = (data['role'] ?? role).toString();
+    final displayRole = role;
     final displayCountry = (data['country'] ?? country).toString();
     final displayCallingCode =
         (data['callingCode'] ?? callingCode).toString();
 
     final photoUrl = (data['photoUrl'] ?? '').toString();
-    final userId = user?.uid ?? 'Not Available';
+    final userId = data['userIdNumber']?.toString() ?? 'Assigning…';
 
     final followers = data['followersCount'] ?? 0;
     final following = data['followingCount'] ?? 0;
@@ -304,12 +296,6 @@ class ProfilePage extends StatelessWidget {
             Icons.flag,
             'Country',
             '$displayCountry ($displayCallingCode)',
-          ),
-
-          _profileTile(
-            Icons.email_outlined,
-            'Email Address',
-            user?.email ?? 'Not Available',
           ),
 
           const SizedBox(height: 15),

@@ -1,10 +1,10 @@
 
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
 import 'home_page.dart';
+import '../services/hum_live_profile_api.dart';
 
 const Color humPink = Color(0xFFD94391);
 const Color humLightPink = Color(0xFFFFF5FA);
@@ -18,7 +18,6 @@ class LoginPage extends StatefulWidget {
 
 class _LoginPageState extends State<LoginPage> {
   final FirebaseAuth auth = FirebaseAuth.instance;
-  final FirebaseFirestore firestore = FirebaseFirestore.instance;
   final GoogleSignIn googleSignIn = GoogleSignIn();
 
   final emailController = TextEditingController();
@@ -46,51 +45,16 @@ class _LoginPageState extends State<LoginPage> {
     );
   }
 
-  Future<Map<String, dynamic>> saveUserProfile(User user) async {
-    final userRef = firestore.collection('users').doc(user.uid);
-    final userDoc = await userRef.get();
-
-    final name = user.displayName ??
-        user.email?.split('@').first ??
-        'User';
-
-    if (!userDoc.exists) {
-      final newProfile = <String, dynamic>{
-        'uid': user.uid,
-        'name': name,
-        'email': user.email ?? '',
-        'role': 'User',
-        'country': 'Not set',
-        'callingCode': '',
-        'photoUrl': user.photoURL ?? '',
-        'followersCount': 0,
-        'followingCount': 0,
-        'friendsCount': 0,
-        'vipLevel': 0,
-        'aboutMe': '',
-        'createdAt': FieldValue.serverTimestamp(),
-        'updatedAt': FieldValue.serverTimestamp(),
-      };
-
-      await userRef.set(newProfile);
-      return newProfile;
-    }
-
-    final existingData = userDoc.data() ?? <String, dynamic>{};
-
-    await userRef.update({
-      'email': user.email ?? '',
-      'updatedAt': FieldValue.serverTimestamp(),
-      if (user.displayName != null) 'name': user.displayName,
-      if (user.photoURL != null) 'photoUrl': user.photoURL,
-    });
-
-    return existingData;
+  Future<Map<String, dynamic>> saveUserProfile() async {
+    // Profile creation and permanent numeric ID assignment are performed by
+    // the authenticated Worker using the Firebase Admin SDK credentials.
+    // The existing Login/Signup UI and authentication flows remain unchanged.
+    return HumLiveProfileApi.ensureProfile();
   }
 
   Future<void> completeAuthentication(User user) async {
     try {
-      final profile = await saveUserProfile(user);
+      final profile = await saveUserProfile();
 
       if (!mounted) return;
 

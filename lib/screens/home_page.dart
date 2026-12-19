@@ -7,9 +7,10 @@ import 'live_page.dart';
 import 'chat_page.dart';
 import 'wallet_page.dart';
 import 'profile_page.dart';
-import 'settings_page.dart';
+import 'agency_dashboard_page.dart';
 import 'super_owner_dashboard_page.dart';
 import 'streamer_dashboard_page.dart';
+import 'notifications_page.dart';
 
 const Color humPink = Color(0xFFD94391);
 const Color humLightPink = Color(0xFFFFF5FA);
@@ -107,10 +108,8 @@ class _HomePageState extends State<HomePage> {
       case 2:
         return const LivePage();
       case 3:
-        return const ChatPage();
-      case 4:
         return const WalletPage();
-      case 5:
+      case 4:
         return ProfilePage(
           name: userName,
           role: currentRole,
@@ -122,10 +121,31 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  void _openSettings() {
+  void _openExplore() {
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => const SettingsPage()),
+      MaterialPageRoute(builder: (_) => const ExplorePage()),
+    );
+  }
+
+  void _openMessages() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const ChatPage()),
+    );
+  }
+
+  void _openNotifications() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const NotificationsPage()),
+    );
+  }
+
+  void _openAgencyDashboard() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const AgencyDashboardPage()),
     );
   }
 
@@ -192,29 +212,71 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
         const SizedBox(height: 14),
-        SizedBox(
-          height: 50,
-          child: OutlinedButton.icon(
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                    builder: (_) => const SuperOwnerDashboardPage()),
-              );
-            },
-            icon: const Icon(Icons.admin_panel_settings),
-            label: const Text('Super Owner Dashboard'),
+        if (!isLoadingProfile && currentRole == 'Super Owner') ...[
+          SizedBox(
+            height: 50,
+            child: OutlinedButton.icon(
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const SuperOwnerDashboardPage(),
+                  ),
+                );
+              },
+              icon: const Icon(Icons.admin_panel_settings),
+              label: const Text('Super Owner Dashboard'),
+            ),
           ),
-        ),
-        const SizedBox(height: 12),
-        SizedBox(
-          height: 50,
-          child: OutlinedButton.icon(
-            onPressed: _openStreamerDashboard,
-            icon: const Icon(Icons.video_camera_front),
-            label: const Text('Streamer Dashboard'),
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 50,
+            child: OutlinedButton.icon(
+              onPressed: _openAgencyDashboard,
+              icon: const Icon(Icons.business),
+              label: const Text('Agency Dashboard'),
+            ),
           ),
-        ),
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 50,
+            child: OutlinedButton.icon(
+              onPressed: _openStreamerDashboard,
+              icon: const Icon(Icons.video_camera_front),
+              label: const Text('Streamer Dashboard'),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ] else if (!isLoadingProfile && currentRole == 'Agency Owner') ...[
+          SizedBox(
+            height: 50,
+            child: OutlinedButton.icon(
+              onPressed: _openAgencyDashboard,
+              icon: const Icon(Icons.business),
+              label: const Text('Agency Dashboard'),
+            ),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 50,
+            child: OutlinedButton.icon(
+              onPressed: _openStreamerDashboard,
+              icon: const Icon(Icons.video_camera_front),
+              label: const Text('Streamer Dashboard'),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ] else if (!isLoadingProfile) ...[
+          SizedBox(
+            height: 50,
+            child: OutlinedButton.icon(
+              onPressed: _openStreamerDashboard,
+              icon: const Icon(Icons.video_camera_front),
+              label: const Text('My Streamer Dashboard'),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
         const SizedBox(height: 20),
         SizedBox(
           height: 52,
@@ -324,7 +386,6 @@ class _HomePageState extends State<HomePage> {
       'HUM LIVE',
       'Discover',
       'Go Live',
-      'Messages',
       'Wallet',
       'My Profile',
     ];
@@ -341,9 +402,20 @@ class _HomePageState extends State<HomePage> {
         iconTheme: const IconThemeData(color: humPink),
         actions: [
           IconButton(
-              onPressed: _openSettings,
-              icon: const Icon(Icons.settings_outlined),
-              tooltip: 'Settings'),
+            onPressed: _openExplore,
+            icon: const Icon(Icons.search),
+            tooltip: 'Search',
+          ),
+          IconButton(
+            onPressed: _openNotifications,
+            icon: const Icon(Icons.notifications_none),
+            tooltip: 'Notifications',
+          ),
+          IconButton(
+            onPressed: _openMessages,
+            icon: const Icon(Icons.chat_bubble_outline),
+            tooltip: 'Messages',
+          ),
         ],
       ),
       body: _selectedPage(),
@@ -368,11 +440,7 @@ class _HomePageState extends State<HomePage> {
           BottomNavigationBarItem(
               icon: Icon(Icons.video_call_outlined),
               activeIcon: Icon(Icons.video_call),
-              label: 'On Live'),
-          BottomNavigationBarItem(
-              icon: Icon(Icons.chat_bubble_outline),
-              activeIcon: Icon(Icons.chat),
-              label: 'Message'),
+              label: 'Go Live'),
           BottomNavigationBarItem(
               icon: Icon(Icons.account_balance_wallet_outlined),
               activeIcon: Icon(Icons.account_balance_wallet),

@@ -34,6 +34,8 @@ The host (`hostUid`) and users assigned to a guest seat receive publisher tokens
 The Worker source now also contains these authenticated, server-side endpoints:
 
 - `GET /api/super-owner/overview` — returns aggregate counts for users, agencies, agency memberships, wallet accounts, live-room records, withdrawal requests, and revenue-ledger entries, plus the Super Owner revenue-account and Application Fund balances in PKR paisa. It requires a verified Firebase ID token whose custom claim is `role: "Super Owner"`, plus a UID matching the server-side `SUPER_OWNER_UID` variable.
+- `POST /api/profile/ensure` — creates a new signed-in user's profile through the server, or assigns a permanent numeric User ID to an existing profile.
+- `GET /api/profile/search?userIdNumber=123456789` — returns a safe public profile by exact 9-digit numeric ID for authenticated users; private email is never returned. The numeric ID is reserved atomically in `user_id_registry/{userIdNumber}` and cannot be selected or changed by the client. Public profile responses never include the private email field. This endpoint requires `FIREBASE_SERVICE_ACCOUNT_JSON`.
 - `GET /api/wallet/balance` — reads the signed-in user's server-owned wallet balance.
 - `POST /api/gifts/send` — atomically debits the sender's coins, writes the gift transaction, and credits separate revenue-ledger entries.
 
@@ -53,7 +55,7 @@ The sender UID is taken from the verified Firebase ID token. The receiver and ro
 
 Before these endpoints can work, configure the following directly in Cloudflare Worker Settings → Variables and Secrets:
 
-- Secret `FIREBASE_SERVICE_ACCOUNT_JSON`: the complete Firebase service-account JSON. The service account must belong to project `hum-live-41aa8` and have only the Firestore permissions needed to read/write the wallet, live-room, agency, transaction, and revenue documents. Never commit this JSON or share its private key.
+- Secret `FIREBASE_SERVICE_ACCOUNT_JSON`: the complete Firebase service-account JSON. The service account must belong to project `hum-live-41aa8` and have only the Firestore permissions needed to read/write the wallet, live-room, agency, transaction, revenue, user-profile and `user_id_registry` documents. Never commit this JSON or share its private key.
 - Variable `SUPER_OWNER_UID`: the Firebase Auth UID of the approved Super Owner account.
 - Existing secrets `AGORA_APP_CERTIFICATE` remains required for RTC token issuance.
 
