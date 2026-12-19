@@ -102,7 +102,7 @@ service cloud.firestore {
       allow create: if signedIn()
         && request.auth.uid == userId
         && request.resource.data.keys().hasOnly([
-          'uid', 'name', 'photoUrl', 'aboutMe', 'isPrivate', 'updatedAt'
+          'uid', 'name', 'country', 'photoUrl', 'aboutMe', 'isPrivate', 'updatedAt'
         ])
         && request.resource.data.uid == userId
         && request.resource.data.name is string
@@ -120,7 +120,7 @@ service cloud.firestore {
       allow update: if signedIn()
         && request.auth.uid == userId
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'name', 'country', 'photoUrl', 'aboutMe', 'isPrivate', 'updatedAt'
+          'name', 'photoUrl', 'aboutMe', 'isPrivate', 'updatedAt'
         ])
         && request.resource.data.uid == userId
         && request.resource.data.name is string
