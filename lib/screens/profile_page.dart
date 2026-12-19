@@ -143,7 +143,7 @@ class ProfilePage extends StatelessWidget {
     final user = FirebaseAuth.instance.currentUser;
 
     final displayName = (data['name'] ?? name).toString();
-    final displayRole = (data['role'] ?? role).toString();
+    final displayRole = role;
     final displayCountry = (data['country'] ?? country).toString();
     final displayCallingCode =
         (data['callingCode'] ?? callingCode).toString();
