@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import '../main.dart';
 import '../models/coin_pricing_model.dart';
 import '../services/hum_live_wallet_api.dart';
+import 'super_owner_dashboard_page.dart';
+import 'agency_dashboard_page.dart';
+import 'streamer_dashboard_page.dart';
 
 enum _WalletAction { recharge, withdrawal }
 
@@ -23,6 +25,9 @@ class _WalletPageState extends State<WalletPage> {
   HumLiveWalletBalance? _walletBalance;
   bool _isLoadingBalance = false;
   String? _walletBalanceMessage;
+  HumLiveWalletHistory? _walletHistory;
+  bool _isLoadingHistory = false;
+  String? _walletHistoryMessage;
 
   @override
   void initState() {
@@ -30,6 +35,36 @@ class _WalletPageState extends State<WalletPage> {
     _walletApi = HumLiveWalletApi();
     if (_walletApi.isConfigured) {
       _loadWalletBalance();
+      _loadTransactionHistory();
+    }
+  }
+
+  Future<void> _openDashboard() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      _showMessage('Please sign in to open your dashboard.');
+      return;
+    }
+    try {
+      final token = await user.getIdTokenResult(true);
+      final role = token.claims?['role'];
+      if (!mounted) return;
+      final Widget? page = switch (role) {
+        'Super Owner' => const SuperOwnerDashboardPage(),
+        'Agency Owner' => const AgencyDashboardPage(),
+        'Streamer' => const StreamerDashboardPage(),
+        _ => null,
+      };
+      if (page == null) {
+        _showMessage('Dashboard access is available to verified platform roles only.');
+        return;
+      }
+      await Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => page),
+      );
+    } catch (_) {
+      if (mounted) _showMessage('Could not verify your dashboard access. Please sign in again.');
     }
   }
 
@@ -54,12 +89,140 @@ class _WalletPageState extends State<WalletPage> {
     }
   }
 
+  Future<void> _loadTransactionHistory() async {
+    if (!_walletApi.isConfigured || _isLoadingHistory) return;
+    setState(() {
+      _isLoadingHistory = true;
+      _walletHistoryMessage = null;
+    });
+    try {
+      final history = await _walletApi.fetchTransactions();
+      if (!mounted) return;
+      setState(() => _walletHistory = history);
+    } on HumLiveApiException catch (error) {
+      if (!mounted) return;
+      setState(() => _walletHistoryMessage = error.message);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _walletHistoryMessage =
+          'Could not load wallet transaction history.');
+    } finally {
+      if (mounted) setState(() => _isLoadingHistory = false);
+    }
+  }
+
+  Widget _transactionHistorySection() {
+    final history = _walletHistory;
+    if (_isLoadingHistory && history == null) {
+      return const Card(
+        child: Padding(
+          padding: EdgeInsets.all(20),
+          child: Center(child: CircularProgressIndicator(color: humPink)),
+        ),
+      );
+    }
+    if (history == null || history.transactions.isEmpty) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: humPink.withOpacity(0.2)),
+        ),
+        child: Column(
+          children: [
+            const Icon(Icons.receipt_long_outlined,
+                size: 30, color: humPink),
+            const SizedBox(height: 8),
+            Text(
+              _walletHistoryMessage ??
+                  'No completed wallet transactions yet.',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                  fontWeight: FontWeight.w600, color: Colors.black54),
+            ),
+            const SizedBox(height: 8),
+            TextButton.icon(
+              onPressed: _isLoadingHistory ? null : _loadTransactionHistory,
+              icon: const Icon(Icons.refresh),
+              label: const Text('Refresh history'),
+            ),
+          ],
+        ),
+      );
+    }
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: humPink.withOpacity(0.2)),
+      ),
+      child: Column(
+        children: [
+          for (var index = 0;
+              index < history.transactions.length;
+              index++) ...[
+            if (index > 0) const Divider(height: 1),
+            Builder(builder: (context) {
+              final item = history.transactions[index];
+              final isCredit = item.direction == 'credit';
+              final label = item.type == 'gift'
+                  ? (isCredit ? 'Gift received' : 'Gift sent')
+                  : item.type.replaceAll('_', ' ');
+              final amount = 'Rs ${(item.amountMinor / 100).toStringAsFixed(2)}';
+              return ListTile(
+                leading: CircleAvatar(
+                  backgroundColor: isCredit
+                      ? const Color(0xFFE8F5E9)
+                      : const Color(0xFFFFE7F2),
+                  child: Icon(
+                    isCredit ? Icons.arrow_downward : Icons.arrow_upward,
+                    color: isCredit ? Colors.green : humPink,
+                  ),
+                ),
+                title: Text(label,
+                    style: const TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: Text(
+                  '${item.coinAmount} coins · ${item.status} · '
+                  '${item.createdAt.toLocal().toString().substring(0, 16)}',
+                  style: const TextStyle(fontSize: 11),
+                ),
+                trailing: Text(
+                  amount,
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: isCredit ? Colors.green : Colors.black87,
+                  ),
+                ),
+              );
+            }),
+          ],
+          if (history.hasMore)
+            const Padding(
+              padding: EdgeInsets.all(10),
+              child: Text(
+                'Showing the latest 50 transactions.',
+                style: TextStyle(color: Colors.black54, fontSize: 11),
+              ),
+            ),
+          TextButton.icon(
+            onPressed: _isLoadingHistory ? null : _loadTransactionHistory,
+            icon: const Icon(Icons.refresh),
+            label: const Text('Refresh history'),
+          ),
+        ],
+      ),
+    );
+  }
+
   static const List<_PaymentMethod> _rechargeMethods = [
     _PaymentMethod('JazzCash', Icons.account_balance_wallet, Color(0xFFE53935)),
     _PaymentMethod('Easypaisa', Icons.phone_android, Color(0xFF43A047)),
     _PaymentMethod('Bank Account', Icons.account_balance, Color(0xFF8E24AA)),
     _PaymentMethod('Google Play', Icons.shop, Color(0xFF4285F4)),
     _PaymentMethod('Visa Debit Card', Icons.credit_card, Color(0xFF3949AB)),
+    _PaymentMethod('Credit Card', Icons.credit_card, Color(0xFF5C6BC0)),
   ];
 
   static const List<_PaymentMethod> _withdrawalMethods = [
@@ -161,42 +324,12 @@ class _WalletPageState extends State<WalletPage> {
       return;
     }
 
-    try {
-      await FirebaseFirestore.instance.collection('withdrawal_requests').add({
-        'userId': user.uid,
-        'amount': amount,
-        'currency': 'PKR',
-        'paymentMethod': _selectedMethod,
-        'status': 'pending',
-        'adminNote': '',
-        'requestedAt': FieldValue.serverTimestamp(),
-      });
-      if (!mounted) return;
-      _amountController.clear();
-      setState(() => _selectedMethod = null);
-      _showMessage('Withdrawal request submitted for Super Owner approval.');
-      await showDialog<void>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('Request submitted'),
-          content: const Text(
-            'Your withdrawal request is now Pending. The Super Owner can review it in the Dashboard. This is only an approval request; no money has been transferred. Payment details are not saved.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('OK'),
-            ),
-          ],
-        ),
-      );
-    } on FirebaseException catch (error) {
-      if (!mounted) return;
-      _showMessage('Could not submit request: ${error.message ?? error.code}');
-    } catch (error) {
-      if (!mounted) return;
-      _showMessage('Could not submit withdrawal request.');
-    }
+    // Do not let the mobile client create financial requests directly.
+    // This action stays safely blocked until the authenticated Worker endpoint,
+    // server-side balance checks, audit ledger and approval flow are available.
+    _showMessage(
+      'Secure withdrawal service is not connected yet. No request was submitted and no money was transferred.',
+    );
   }
 
   void _showMessage(String message) {
@@ -325,7 +458,59 @@ class _WalletPageState extends State<WalletPage> {
               ],
             ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 14),
+          SizedBox(
+            height: 50,
+            child: OutlinedButton.icon(
+              onPressed: _openDashboard,
+              icon: const Icon(Icons.dashboard_outlined),
+              label: const Text('Open My Dashboard'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: humPink,
+                side: const BorderSide(color: humPink),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(13),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 4),
+          _sectionTitle('Earnings Balance'),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: humPink.withOpacity(0.2)),
+            ),
+            child: const Row(
+              children: [
+                CircleAvatar(
+                  backgroundColor: Color(0xFFFFE7F2),
+                  child: Icon(Icons.savings_outlined, color: humPink),
+                ),
+                SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Available Earnings',
+                          style: TextStyle(fontWeight: FontWeight.bold)),
+                      SizedBox(height: 4),
+                      Text('Not connected yet',
+                          style: TextStyle(color: Colors.black54)),
+                      Text(
+                        'Earnings will appear after the secure revenue ledger is connected.',
+                        style: TextStyle(color: Colors.black45, fontSize: 11),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(Icons.lock_outline, color: Colors.black38),
+              ],
+            ),
+          ),
+          const SizedBox(height: 4),
           SegmentedButton<_WalletAction>(
             segments: const [
               ButtonSegment(
@@ -426,6 +611,8 @@ class _WalletPageState extends State<WalletPage> {
               ),
             ),
           ),
+          _sectionTitle('Transaction History'),
+          _transactionHistorySection(),
           const SizedBox(height: 18),
           Container(
             padding: const EdgeInsets.all(15),

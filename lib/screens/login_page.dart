@@ -69,18 +69,22 @@ class _LoginPageState extends State<LoginPage> {
     final userRef = firestore.collection('users').doc(user.uid);
     final userDoc = await userRef.get();
 
-    final name = user.displayName ??
-        user.email?.split('@').first ??
-        'User';
+    final fallbackName = user.email?.split('@').first ?? 'User';
+    final name = (user.displayName ?? fallbackName).trim();
+    final safeName = name.isEmpty ? 'User' : name;
 
     if (!userDoc.exists) {
+      if (signupCountry == null || signupCallingCode == null) {
+        throw StateError('Country selection is required to create the missing profile.');
+      }
+
       final newProfile = <String, dynamic>{
         'uid': user.uid,
-        'name': name,
+        'name': safeName.length > 50 ? safeName.substring(0, 50) : safeName,
         'email': user.email ?? '',
         'role': 'User',
-        'country': signupCountry ?? 'Not set',
-        'callingCode': signupCallingCode ?? '',
+        'country': signupCountry,
+        'callingCode': signupCallingCode,
         'photoUrl': user.photoURL ?? '',
         'followersCount': 0,
         'followingCount': 0,
@@ -91,38 +95,45 @@ class _LoginPageState extends State<LoginPage> {
         'updatedAt': FieldValue.serverTimestamp(),
       };
 
+      // The private profile is the required account record.
       await userRef.set(newProfile);
-      await firestore.collection('public_profiles').doc(user.uid).set({
-        'uid': user.uid,
-        'name': newProfile['name'],
-        'country': newProfile['country'],
-        'photoUrl': newProfile['photoUrl'],
-        'aboutMe': newProfile['aboutMe'],
-        'isPrivate': false,
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
+
+      // Public discovery data is optional and must never block login.
+      try {
+        await firestore.collection('public_profiles').doc(user.uid).set({
+          'uid': user.uid,
+          'name': newProfile['name'],
+          'country': newProfile['country'],
+          'photoUrl': newProfile['photoUrl'],
+          'aboutMe': newProfile['aboutMe'],
+          'isPrivate': false,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      } on FirebaseException catch (e) {
+        debugPrint('HUM LIVE public profile sync skipped: ${e.code}');
+      }
+
       return newProfile;
     }
 
     final existingData = userDoc.data() ?? <String, dynamic>{};
 
-    await userRef.update({
-      'email': user.email ?? '',
-      'updatedAt': FieldValue.serverTimestamp(),
-      if (user.displayName != null) 'name': user.displayName,
-      if (user.photoURL != null) 'photoUrl': user.photoURL,
-    });
-
-    // Keep a separate, email-free public profile for Explore.
-    await firestore.collection('public_profiles').doc(user.uid).set({
-      'uid': user.uid,
-      'name': user.displayName ?? existingData['name'] ?? name,
-      'country': existingData['country'] ?? 'Not set',
-      'photoUrl': user.photoURL ?? existingData['photoUrl'] ?? '',
-      'aboutMe': existingData['aboutMe'] ?? '',
-      'isPrivate': existingData['isPrivate'] == true,
-      'updatedAt': FieldValue.serverTimestamp(),
-    });
+    // Do not rewrite the private profile during sign-in. Older accounts may
+    // have legacy fields that correctly fail the stricter profile update rules.
+    // Synchronize the optional public card separately and tolerate its failure.
+    try {
+      await firestore.collection('public_profiles').doc(user.uid).set({
+        'uid': user.uid,
+        'name': user.displayName ?? existingData['name'] ?? safeName,
+        'country': existingData['country'] ?? 'Not set',
+        'photoUrl': user.photoURL ?? existingData['photoUrl'] ?? '',
+        'aboutMe': existingData['aboutMe'] ?? '',
+        'isPrivate': existingData['isPrivate'] == true,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    } on FirebaseException catch (e) {
+      debugPrint('HUM LIVE public profile sync skipped: ${e.code}');
+    }
 
     return existingData;
   }
@@ -133,10 +144,24 @@ class _LoginPageState extends State<LoginPage> {
     String? signupCallingCode,
   }) async {
     try {
+      var country = signupCountry;
+      var callingCode = signupCallingCode;
+
+      // Older authenticated accounts may not yet have a Firestore profile.
+      // Ask for their fixed signup country instead of writing invalid defaults.
+      final existing = await firestore.collection('users').doc(user.uid).get();
+      if (!existing.exists && (country == null || callingCode == null)) {
+        final selection = await _chooseCountryForGoogleSignup();
+        if (!mounted) return;
+        if (selection == null) return;
+        country = selection['country'];
+        callingCode = selection['callingCode'];
+      }
+
       final profile = await saveUserProfile(
         user,
-        signupCountry: signupCountry,
-        signupCallingCode: signupCallingCode,
+        signupCountry: country,
+        signupCallingCode: callingCode,
       );
 
       if (!mounted) return;
@@ -148,9 +173,8 @@ class _LoginPageState extends State<LoginPage> {
           .toString();
 
       final role = (profile['role'] ?? 'User').toString();
-      final country = (profile['country'] ?? 'Not set').toString();
-      final callingCode =
-          (profile['callingCode'] ?? '').toString();
+      final profileCountry = (profile['country'] ?? country ?? 'Not set').toString();
+      final profileCallingCode = (profile['callingCode'] ?? callingCode ?? '').toString();
 
       Navigator.pushReplacement(
         context,
@@ -158,15 +182,17 @@ class _LoginPageState extends State<LoginPage> {
           builder: (_) => HomePage(
             name: name,
             role: role,
-            country: country,
-            callingCode: callingCode,
+            country: profileCountry,
+            callingCode: profileCallingCode,
           ),
         ),
       );
+    } on FirebaseException catch (e) {
+      debugPrint('HUM LIVE profile load failed: ${e.code} ${e.message}');
+      message('Login succeeded, but profile setup failed (${e.code}). Please try again.');
     } catch (e) {
-      message(
-        'Login succeeded, but your profile could not be loaded. Please check your connection and try again.',
-      );
+      debugPrint('HUM LIVE profile load failed: $e');
+      message('Login succeeded, but profile setup failed. Please try again.');
     }
   }
 

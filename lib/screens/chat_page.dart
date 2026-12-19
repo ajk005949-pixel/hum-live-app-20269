@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../main.dart';
+import '../services/hum_live_chat_api.dart';
 
 class ChatPage extends StatefulWidget {
   const ChatPage({super.key});
@@ -14,6 +15,11 @@ class ChatPage extends StatefulWidget {
 class _ChatPageState extends State<ChatPage> {
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final HumLiveChatApi _chatApi = HumLiveChatApi();
+  static const bool _trustedChatEnabled = bool.fromEnvironment(
+    'HUM_LIVE_TRUSTED_CHAT_ENABLED',
+    defaultValue: false,
+  );
 
   final TextEditingController messageController =
       TextEditingController();
@@ -27,6 +33,9 @@ class _ChatPageState extends State<ChatPage> {
 
   bool isSending = false;
   bool isOpeningChat = false;
+  bool _markReadInFlight = false;
+  bool _pendingReadAgain = false;
+  int _lastObservedMessageCount = 0;
 
   String get currentUid => _auth.currentUser!.uid;
 
@@ -38,6 +47,41 @@ class _ChatPageState extends State<ChatPage> {
   String _chatId(String firstUid, String secondUid) {
     final ids = [firstUid, secondUid]..sort();
     return '${ids[0]}_${ids[1]}';
+  }
+
+  void _markIncomingMessagesRead(
+    int messageCount,
+    List<QueryDocumentSnapshot<Map<String, dynamic>>> messages,
+  ) {
+    if (!_trustedChatEnabled) return;
+    final hasIncoming =
+        messages.any((doc) => doc.data()['senderId'] != currentUid);
+    if (!hasIncoming || messageCount <= _lastObservedMessageCount) return;
+    _lastObservedMessageCount = messageCount;
+    if (_markReadInFlight) {
+      _pendingReadAgain = true;
+      return;
+    }
+
+    _markReadInFlight = true;
+    final chatId = selectedChatId;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      try {
+        if (mounted && chatId != null && selectedChatId == chatId) {
+          await _chatApi.markRead(chatId: chatId);
+          while (_pendingReadAgain &&
+              mounted &&
+              selectedChatId == chatId) {
+            _pendingReadAgain = false;
+            await _chatApi.markRead(chatId: chatId);
+          }
+        }
+      } catch (error) {
+        debugPrint('HUM LIVE incoming mark-read pending: $error');
+      } finally {
+        _markReadInFlight = false;
+      }
+    });
   }
 
   Future<void> openChat(
@@ -58,7 +102,7 @@ class _ChatPageState extends State<ChatPage> {
           .get();
 
       final otherProfile = await _firestore
-          .collection('users')
+          .collection('public_profiles')
           .doc(otherUid)
           .get();
 
@@ -72,7 +116,7 @@ class _ChatPageState extends State<ChatPage> {
           (otherProfile.data()?['name'] ?? otherName).toString();
 
       await chatRef.set({
-        'participants': [currentUid, otherUid],
+        'participants': ([currentUid, otherUid]..sort()),
         'participantNames': {
           currentUid: myName,
           otherUid: realOtherName,
@@ -82,11 +126,20 @@ class _ChatPageState extends State<ChatPage> {
 
       if (!mounted) return;
 
+      _lastObservedMessageCount = 0;
+      _pendingReadAgain = false;
       setState(() {
         selectedChatId = id;
         selectedUserId = otherUid;
         selectedUserName = realOtherName;
       });
+      if (_trustedChatEnabled) {
+        try {
+          await _chatApi.markRead(chatId: id);
+        } catch (error) {
+          debugPrint('HUM LIVE mark-read pending: $error');
+        }
+      }
     } catch (e) {
       _showMessage('Could not open chat. Please try again.');
       debugPrint('Open chat error: $e');
@@ -97,56 +150,118 @@ class _ChatPageState extends State<ChatPage> {
     }
   }
 
+  Future<void> _blockSelectedUser() async {
+    final otherUid = selectedUserId;
+    if (otherUid == null || otherUid.isEmpty) return;
+    try {
+      await _firestore
+          .collection('users')
+          .doc(currentUid)
+          .collection('blocked_users')
+          .doc(otherUid)
+          .set({
+        'blockedUserId': otherUid,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      if (!mounted) return;
+      closeChat();
+      _showMessage('User blocked. New private messages are now restricted.');
+    } catch (e) {
+      _showMessage('Could not block this user. Please try again.');
+      debugPrint('Block chat user error: $e');
+    }
+  }
+
+  Future<void> _reportSelectedUser() async {
+    final otherUid = selectedUserId;
+    if (otherUid == null || otherUid.isEmpty) return;
+    final reasonController = TextEditingController();
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Report user'),
+        content: TextField(
+          controller: reasonController,
+          autofocus: true,
+          maxLength: 300,
+          maxLines: 3,
+          decoration: const InputDecoration(
+            hintText: 'Tell us why you are reporting this user...',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final value = reasonController.text.trim();
+              if (value.isEmpty) return;
+              Navigator.pop(dialogContext, value);
+            },
+            child: const Text('Submit report'),
+          ),
+        ],
+      ),
+    );
+    reasonController.dispose();
+    if (reason == null || reason.isEmpty || !mounted) return;
+    try {
+      await _firestore.collection('user_reports').add({
+        'reporterUid': currentUid,
+        'reportedUid': otherUid,
+        'source': 'private_chat',
+        'reason': reason,
+        'status': 'pending',
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      if (mounted) _showMessage('Report submitted for review.');
+    } catch (e) {
+      _showMessage('Could not submit report. Please try again.');
+      debugPrint('Report chat user error: $e');
+    }
+  }
+
   Future<void> sendMessage() async {
     final text = messageController.text.trim();
     final chatId = selectedChatId;
     final receiverId = selectedUserId;
-
-    if (text.isEmpty || chatId == null || receiverId == null) {
-      return;
-    }
-
-    if (isSending) return;
+    if (text.isEmpty || chatId == null || receiverId == null || isSending) return;
 
     setState(() => isSending = true);
-
     messageController.clear();
-
     try {
-      final chatRef = _firestore.collection('chats').doc(chatId);
-      final messageRef = chatRef.collection('messages').doc();
-
-      final batch = _firestore.batch();
-
-      batch.set(messageRef, {
-        'messageId': messageRef.id,
-        'senderId': currentUid,
-        'receiverId': receiverId,
-        'text': text,
-        'createdAt': FieldValue.serverTimestamp(),
-        'type': 'text',
-      });
-
-      batch.set(
-        chatRef,
-        {
-          'participants': [currentUid, receiverId],
+      if (_trustedChatEnabled) {
+        await _chatApi.sendText(chatId: chatId, text: text);
+      } else {
+        // Staged rollout: preserve the current client path until the trusted
+        // Worker is deployed and its production endpoint has been verified.
+        final chatRef = _firestore.collection('chats').doc(chatId);
+        final messageRef = chatRef.collection('messages').doc();
+        final batch = _firestore.batch();
+        batch.set(messageRef, {
+          'messageId': messageRef.id,
+          'senderId': currentUid,
+          'receiverId': receiverId,
+          'text': text,
+          'createdAt': FieldValue.serverTimestamp(),
+          'type': 'text',
+        });
+        batch.set(chatRef, {
+          'participants': ([currentUid, receiverId]..sort()),
           'lastMessage': text,
           'lastSenderId': currentUid,
           'updatedAt': FieldValue.serverTimestamp(),
-        },
-        SetOptions(merge: true),
-      );
-
-      await batch.commit();
+        }, SetOptions(merge: true));
+        await batch.commit();
+      }
     } catch (e) {
       messageController.text = text;
-      _showMessage('Message could not be sent. Please try again.');
+      _showMessage(e.toString().replaceFirst('Bad state: ', ''));
       debugPrint('Send message error: $e');
     } finally {
-      if (mounted) {
-        setState(() => isSending = false);
-      }
+      if (mounted) setState(() => isSending = false);
     }
   }
 
@@ -156,6 +271,7 @@ class _ChatPageState extends State<ChatPage> {
     setState(() {
       selectedChatId = null;
       selectedUserId = null;
+      _lastObservedMessageCount = 0;
       selectedUserName = '';
       messageController.clear();
     });
@@ -192,6 +308,7 @@ class _ChatPageState extends State<ChatPage> {
   void dispose() {
     messageController.dispose();
     searchController.dispose();
+    _chatApi.close();
     super.dispose();
   }
 
@@ -226,13 +343,29 @@ class _ChatPageState extends State<ChatPage> {
             : null,
         actions: [
           if (selectedChatId != null)
-            const Padding(
-              padding: EdgeInsets.only(right: 16),
-              child: Icon(
-                Icons.circle,
-                color: Colors.green,
-                size: 10,
-              ),
+            PopupMenuButton<String>(
+              onSelected: (value) {
+                if (value == 'block') _blockSelectedUser();
+                if (value == 'report') _reportSelectedUser();
+              },
+              itemBuilder: (context) => const [
+                PopupMenuItem(
+                  value: 'report',
+                  child: ListTile(
+                    dense: true,
+                    leading: Icon(Icons.flag_outlined),
+                    title: Text('Report user'),
+                  ),
+                ),
+                PopupMenuItem(
+                  value: 'block',
+                  child: ListTile(
+                    dense: true,
+                    leading: Icon(Icons.block),
+                    title: Text('Block user'),
+                  ),
+                ),
+              ],
             ),
         ],
       ),
@@ -425,10 +558,41 @@ class _ChatPageState extends State<ChatPage> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      trailing: Text(
-                        time,
-                        style: const TextStyle(fontSize: 11),
-                      ),
+                      trailing: _trustedChatEnabled
+                          ? StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+                              stream: _firestore
+                                  .collection('chats')
+                                  .doc(doc.id)
+                                  .collection('user_state')
+                                  .doc(currentUid)
+                                  .snapshots(),
+                              builder: (context, stateSnapshot) {
+                                final unread = stateSnapshot.data?.data()?['unreadCount'];
+                                final count = unread is num ? unread.toInt() : 0;
+                                return Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    Text(time, style: const TextStyle(fontSize: 11)),
+                                    if (count > 0) ...[
+                                      const SizedBox(height: 5),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                        decoration: const BoxDecoration(
+                                          color: humPink,
+                                          shape: BoxShape.circle,
+                                        ),
+                                        child: Text(
+                                          count > 99 ? '99+' : '$count',
+                                          style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                );
+                              },
+                            )
+                          : Text(time, style: const TextStyle(fontSize: 11)),
                       onTap: otherUid.isEmpty
                           ? null
                           : () => openChat(otherUid, name),
@@ -456,7 +620,11 @@ class _ChatPageState extends State<ChatPage> {
     }
 
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-      stream: _firestore.collection('users').limit(100).snapshots(),
+      stream: _firestore
+          .collection('public_profiles')
+          .where('isPrivate', isEqualTo: false)
+          .limit(100)
+          .snapshots(),
       builder: (context, snapshot) {
         if (snapshot.hasError) {
           return const Center(
@@ -475,12 +643,9 @@ class _ChatPageState extends State<ChatPage> {
 
           final data = doc.data();
           final name = (data['name'] ?? '').toString().toLowerCase();
-          final email = (data['email'] ?? '').toString().toLowerCase();
           final country = (data['country'] ?? '').toString().toLowerCase();
 
-          return name.contains(query) ||
-              email.contains(query) ||
-              country.contains(query);
+          return name.contains(query) || country.contains(query);
         }).toList();
 
         if (matches.isEmpty) {
@@ -561,6 +726,7 @@ class _ChatPageState extends State<ChatPage> {
               }
 
               final messages = snapshot.data?.docs ?? [];
+              _markIncomingMessagesRead(messages.length, messages);
 
               if (messages.isEmpty) {
                 return const Center(
