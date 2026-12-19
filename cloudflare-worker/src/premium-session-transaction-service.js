@@ -128,14 +128,18 @@ export async function endPremiumLiveRoom({ uid, roomId, env, now = () => Date.no
       throw Object.assign(new Error("Live room is not active."), { status: 409 });
     }
 
-    const isPremium = room.premiumEntryEnabled === true;
-    const createdAtMs = typeof room.createdAt === "string" ? Date.parse(room.createdAt) : NaN;
-    if (!Number.isFinite(createdAtMs) || createdAtMs > now()) {
-      throw Object.assign(new Error("Room start time is missing or invalid; settlement requires review."), { status: 409 });
+    const hostEarningsMinor = room.sessionHostEarningsMinor ?? 0;
+    const isPremium = room.premiumEntryEnabled === true ||
+      typeof room.premiumSessionStartedAt === "string" || hostEarningsMinor > 0;
+    const premiumStartedAt = isPremium
+      ? (room.premiumSessionStartedAt || room.createdAt)
+      : room.createdAt;
+    const startedAtMs = typeof premiumStartedAt === "string" ? Date.parse(premiumStartedAt) : NaN;
+    if (!Number.isFinite(startedAtMs) || startedAtMs > now()) {
+      throw Object.assign(new Error("Premium session start time is missing or invalid; settlement requires review."), { status: 409 });
     }
     const endedAt = new Date(now()).toISOString();
-    const durationSeconds = Math.floor((Date.parse(endedAt) - createdAtMs) / 1000);
-    const hostEarningsMinor = isPremium ? (room.sessionHostEarningsMinor ?? 0) : 0;
+    const durationSeconds = Math.floor((Date.parse(endedAt) - startedAtMs) / 1000);
     if (!Number.isSafeInteger(hostEarningsMinor) || hostEarningsMinor < 0) {
       throw Object.assign(new Error("Session earnings are invalid; settlement requires review."), { status: 409 });
     }
