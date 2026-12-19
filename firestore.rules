@@ -18,7 +18,7 @@ service cloud.firestore {
       allow update: if signedIn()
         && request.auth.uid == userId
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'name', 'country', 'callingCode', 'aboutMe', 'photoUrl', 'updatedAt',
+          'name', 'aboutMe', 'photoUrl', 'updatedAt',
           'notificationsEnabled', 'isPrivate', 'darkModeEnabled',
           'lowInternetMode', 'language'
         ])
