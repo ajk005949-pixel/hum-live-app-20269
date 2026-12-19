@@ -171,48 +171,7 @@ class SettingsPage extends StatelessWidget {
             ),
             title: const Text('Country'),
             subtitle: Text(country.toString()),
-            trailing: const Icon(
-              Icons.arrow_forward_ios,
-              size: 16,
-            ),
-            onTap: () async {
-              const countries = [
-                'Pakistan',
-                'India',
-                'UAE',
-                'Saudi Arabia',
-                'United Kingdom',
-                'United States',
-                'Bangladesh',
-                'Afghanistan',
-                'Turkey',
-                'Canada',
-              ];
-
-              final result = await showDialog<String>(
-                context: context,
-                builder: (dialogContext) => SimpleDialog(
-                  title: const Text('Select Country'),
-                  children: [
-                    for (final item in countries)
-                      SimpleDialogOption(
-                        onPressed: () {
-                          Navigator.pop(dialogContext, item);
-                        },
-                        child: Text(item),
-                      ),
-                  ],
-                ),
-              );
-
-              if (result != null) {
-                await _saveField(
-                  context,
-                  'country',
-                  result,
-                );
-              }
-            },
+            trailing: const Icon(Icons.lock_outline, size: 18, color: Colors.grey),
           ),
 
           const Divider(height: 30),
