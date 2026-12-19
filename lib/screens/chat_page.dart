@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../main.dart';
+import '../services/hum_live_chat_api.dart';
 
 class ChatPage extends StatefulWidget {
   const ChatPage({super.key});
@@ -14,6 +15,11 @@ class ChatPage extends StatefulWidget {
 class _ChatPageState extends State<ChatPage> {
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final HumLiveChatApi _chatApi = HumLiveChatApi();
+  static const bool _trustedChatEnabled = bool.fromEnvironment(
+    'HUM_LIVE_TRUSTED_CHAT_ENABLED',
+    defaultValue: false,
+  );
 
   final TextEditingController messageController =
       TextEditingController();
@@ -87,6 +93,13 @@ class _ChatPageState extends State<ChatPage> {
         selectedUserId = otherUid;
         selectedUserName = realOtherName;
       });
+      if (_trustedChatEnabled) {
+        try {
+          await _chatApi.markRead(chatId: id);
+        } catch (error) {
+          debugPrint('HUM LIVE mark-read pending: $error');
+        }
+      }
     } catch (e) {
       _showMessage('Could not open chat. Please try again.');
       debugPrint('Open chat error: $e');
@@ -174,52 +187,41 @@ class _ChatPageState extends State<ChatPage> {
     final text = messageController.text.trim();
     final chatId = selectedChatId;
     final receiverId = selectedUserId;
-
-    if (text.isEmpty || chatId == null || receiverId == null) {
-      return;
-    }
-
-    if (isSending) return;
+    if (text.isEmpty || chatId == null || receiverId == null || isSending) return;
 
     setState(() => isSending = true);
-
     messageController.clear();
-
     try {
-      final chatRef = _firestore.collection('chats').doc(chatId);
-      final messageRef = chatRef.collection('messages').doc();
-
-      final batch = _firestore.batch();
-
-      batch.set(messageRef, {
-        'messageId': messageRef.id,
-        'senderId': currentUid,
-        'receiverId': receiverId,
-        'text': text,
-        'createdAt': FieldValue.serverTimestamp(),
-        'type': 'text',
-      });
-
-      batch.set(
-        chatRef,
-        {
+      if (_trustedChatEnabled) {
+        await _chatApi.sendText(chatId: chatId, text: text);
+      } else {
+        // Staged rollout: preserve the current client path until the trusted
+        // Worker is deployed and its production endpoint has been verified.
+        final chatRef = _firestore.collection('chats').doc(chatId);
+        final messageRef = chatRef.collection('messages').doc();
+        final batch = _firestore.batch();
+        batch.set(messageRef, {
+          'messageId': messageRef.id,
+          'senderId': currentUid,
+          'receiverId': receiverId,
+          'text': text,
+          'createdAt': FieldValue.serverTimestamp(),
+          'type': 'text',
+        });
+        batch.set(chatRef, {
           'participants': ([currentUid, receiverId]..sort()),
           'lastMessage': text,
           'lastSenderId': currentUid,
           'updatedAt': FieldValue.serverTimestamp(),
-        },
-        SetOptions(merge: true),
-      );
-
-      await batch.commit();
+        }, SetOptions(merge: true));
+        await batch.commit();
+      }
     } catch (e) {
       messageController.text = text;
-      _showMessage('Message could not be sent. Please try again.');
+      _showMessage(e.toString().replaceFirst('Bad state: ', ''));
       debugPrint('Send message error: $e');
     } finally {
-      if (mounted) {
-        setState(() => isSending = false);
-      }
+      if (mounted) setState(() => isSending = false);
     }
   }
 
@@ -265,6 +267,7 @@ class _ChatPageState extends State<ChatPage> {
   void dispose() {
     messageController.dispose();
     searchController.dispose();
+    _chatApi.close();
     super.dispose();
   }
 
@@ -514,10 +517,41 @@ class _ChatPageState extends State<ChatPage> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      trailing: Text(
-                        time,
-                        style: const TextStyle(fontSize: 11),
-                      ),
+                      trailing: _trustedChatEnabled
+                          ? StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+                              stream: _firestore
+                                  .collection('chats')
+                                  .doc(doc.id)
+                                  .collection('user_state')
+                                  .doc(currentUid)
+                                  .snapshots(),
+                              builder: (context, stateSnapshot) {
+                                final unread = stateSnapshot.data?.data()?['unreadCount'];
+                                final count = unread is num ? unread.toInt() : 0;
+                                return Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    Text(time, style: const TextStyle(fontSize: 11)),
+                                    if (count > 0) ...[
+                                      const SizedBox(height: 5),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                        decoration: const BoxDecoration(
+                                          color: humPink,
+                                          shape: BoxShape.circle,
+                                        ),
+                                        child: Text(
+                                          count > 99 ? '99+' : '$count',
+                                          style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                );
+                              },
+                            )
+                          : Text(time, style: const TextStyle(fontSize: 11)),
                       onTap: otherUid.isEmpty
                           ? null
                           : () => openChat(otherUid, name),
