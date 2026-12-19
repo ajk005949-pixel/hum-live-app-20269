@@ -160,10 +160,10 @@ class _AgencyDashboardPageState extends State<AgencyDashboardPage> {
           crossAxisSpacing: 12, mainAxisSpacing: 12, childAspectRatio: 1.5,
           children: [
             _StatusCard('Total Agencies', data.totalAgencyCount.toString(), Icons.business),
-            _StatusCard('Total Members', data.totalMembers.toString(), Icons.people),
-            _StatusCard('Active Streamers', data.activeStreamers.toString(), Icons.videocam),
-            _StatusCard('Pending Requests', data.pendingRequests.toString(), Icons.pending_actions),
-            _StatusCard('Agency Earnings', 'PKR ${(data.earningsMinor / 100).toStringAsFixed(2)}', Icons.account_balance_wallet),
+            _StatusCard('Members on This Page', data.totalMembers.toString(), Icons.people),
+            _StatusCard('Active on This Page', data.activeStreamers.toString(), Icons.videocam),
+            _StatusCard('Pending on This Page', data.pendingRequests.toString(), Icons.pending_actions),
+            _StatusCard('Earnings on This Page', 'PKR ${(data.earningsMinor / 100).toStringAsFixed(2)}', Icons.account_balance_wallet),
           ],
         ),
         if (data.truncated)
