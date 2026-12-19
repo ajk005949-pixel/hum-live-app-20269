@@ -310,16 +310,6 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
         final idToken = await user.getIdToken(true);
         if (idToken == null) throw Exception('Please sign in again.');
         final base = _apiBaseUrl.trim().replaceAll(RegExp(r'/+
-      if (mounted) Navigator.of(context).pop();
-    } catch (error) {
-      if (mounted) {
-        setState(() => _ending = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not end the live room.')),
-        );
-      }
-    }
-  }
 
   @override
   void dispose() {
@@ -546,29 +536,44 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
   }
 }
 ), '');
-        if (base.isEmpty) throw Exception('Live room settlement service is not configured.');
-        final response = await http.post(
-          Uri.parse('$base/api/live-room/end'),
-          headers: {
-            'Authorization': 'Bearer ' + idToken,
-            'Content-Type': 'application/json',
-          },
-          body: jsonEncode({'roomId': widget.roomId}),
-        ).timeout(const Duration(seconds: 30));
-        final data = jsonDecode(response.body);
-        if (data is! Map<String, dynamic> || response.statusCode != 200 || data['ok'] != true) {
-          throw Exception(data is Map<String, dynamic>
-              ? (data['error'] ?? 'Could not safely end the live room.').toString()
-              : 'Invalid live room settlement response.');
+        if (base.isEmpty) {
+          throw Exception('Live room settlement service is not configured.');
+        }
+
+        final response = await http
+            .post(
+              Uri.parse('$base/api/live-room/end'),
+              headers: {
+                'Authorization': 'Bearer $idToken',
+                'Content-Type': 'application/json',
+              },
+              body: jsonEncode({'roomId': widget.roomId}),
+            )
+            .timeout(const Duration(seconds: 30));
+
+        final decoded = jsonDecode(response.body);
+        if (decoded is! Map<String, dynamic> ||
+            response.statusCode != 200 ||
+            decoded['ok'] != true) {
+          throw Exception(
+            decoded is Map<String, dynamic>
+                ? (decoded['error'] ?? 'Could not safely end the live room.')
+                    .toString()
+                : 'Invalid live room settlement response.',
+          );
         }
       }
+
       await _disposeEngine();
       if (mounted) Navigator.of(context).pop();
     } catch (error) {
+      debugPrint('End live room error: $error');
       if (mounted) {
         setState(() => _ending = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not end the live room.')),
+          SnackBar(
+            content: Text(error.toString().replaceFirst('Exception: ', '')),
+          ),
         );
       }
     }
