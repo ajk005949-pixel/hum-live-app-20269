@@ -35,7 +35,8 @@ The Worker source now also contains these authenticated, server-side endpoints:
 
 - `GET /api/super-owner/overview` — returns aggregate counts for users, agencies, agency memberships, wallet accounts, live-room records, withdrawal requests, and revenue-ledger entries, plus the Super Owner revenue-account and Application Fund balances in PKR paisa. It requires a verified Firebase ID token whose custom claim is `role: "Super Owner"`, plus a UID matching the server-side `SUPER_OWNER_UID` variable.
 - `GET /api/wallet/balance` — reads the signed-in user's server-owned wallet balance.
-- `POST /api/gifts/send` — atomically debits the sender's coins, writes the gift transaction, and credits separate revenue-ledger entries.
+- `POST /api/gifts/send` — atomically debits the sender's coins, writes the gift transaction, and credits separate revenue-ledger entries. For Premium rooms, the streamer's allocated share is also accumulated on the room as `sessionHostEarningsMinor` in the same transaction.
+- `POST /api/live-room/end` — host-only, idempotently ends a live room and settles Premium session earnings using server timestamps and the server-maintained room earnings total. The client may send only `roomId`; duration, host earnings, and the intentional-end classification are never accepted from the client.
 
 The Super Owner overview uses Firestore aggregation queries and does not download user profile documents. It reports record counts and the two server-maintained revenue-account balances; these are not user wallet balances and do not imply that withdrawal requests have been paid. The Flutter dashboard calls this endpoint using the configured `HUM_LIVE_API_BASE_URL`.
 
@@ -50,6 +51,18 @@ Gift request body:
 ```
 
 The sender UID is taken from the verified Firebase ID token. The receiver and room status are read from Firestore. Gift IDs/prices and revenue shares are server-owned; the app must not send a price, recipient UID, wallet balance, or percentage.
+
+Live-room end request body:
+
+```json
+{
+  "roomId": "LIVE_ROOM_DOCUMENT_ID"
+}
+```
+
+For a Premium session, the minimum 15-minute clock begins at the first server-timestamped `premiumSessionStartedAt`. A host who intentionally ends before 15 minutes incurs the approved 30% deduction from that session's streamer earnings only. The settlement is committed with the room status change and a create-only `premium_session_settlements/{roomId}` record. If the host revenue balance cannot cover the full amount, the uncovered remainder is stored as `penaltyOutstandingMinor` and recovered from later streamer credits; balances are never made negative. Repeated end requests return the original settlement. Clients cannot directly set a room to `ended` in Firestore.
+
+The Worker treats this endpoint as an intentional host action. Client-provided claims of a platform failure are not accepted as exemptions. A verified platform-failure/technical-review workflow must be supplied by trusted operational signals and administrator review before such classifications can be applied.
 
 Before these endpoints can work, configure the following directly in Cloudflare Worker Settings → Variables and Secrets:
 

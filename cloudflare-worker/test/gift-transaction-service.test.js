@@ -41,6 +41,9 @@ function makeFirestoreHarness({
   agency = null,
   idempotencyResult = null,
   idempotencyRequestHash = null,
+  premiumEntryEnabled = false,
+  sessionHostEarningsMinor = 0,
+  streamerRevenueAccount = null,
 } = {}) {
   const project = env.FIREBASE_PROJECT_ID;
   const prefix = `projects/${project}/databases/(default)/documents/`;
@@ -50,11 +53,16 @@ function makeFirestoreHarness({
     hostUid,
     roomId: "room-1",
     status: "live",
+    premiumEntryEnabled,
+    sessionHostEarningsMinor,
   });
   documents.set(name("wallet_accounts", senderUid), {
     coinBalance: senderBalance,
     totalCoinsSpent: 0,
   });
+  if (streamerRevenueAccount) {
+    documents.set(name("revenue_accounts", hostUid), streamerRevenueAccount);
+  }
   if (membership) documents.set(name("agency_members", hostUid), membership);
   if (agency && membership?.agencyId) {
     documents.set(name("agencies", membership.agencyId), agency);
@@ -317,6 +325,36 @@ test("reusing an idempotency key for a different gift intent is rejected", async
     );
     assert.equal(harness.committedWrites, null);
     assert.equal(harness.rollbackCount, 1);
+  } finally {
+    harness.restore();
+  }
+});
+
+test("Premium gifts add only the streamer's allocated share to that session and recover outstanding penalties", async () => {
+  const harness = makeFirestoreHarness({
+    premiumEntryEnabled: true,
+    sessionHostEarningsMinor: 100,
+    streamerRevenueAccount: {
+      balanceMinor: 1000,
+      penaltyOutstandingMinor: 50,
+    },
+  });
+  try {
+    const result = await sendGiftTransaction({
+      uid: "sender-user",
+      roomId: "room-1",
+      giftId: "rose",
+      idempotencyKey: "gift-request-000007",
+      env,
+    });
+    assert.equal(result.status, "completed");
+    const roomWrite = harness.committedWrites.find((write) =>
+      write.update?.name.endsWith("/live_rooms/room-1"));
+    assert.equal(roomWrite.update.fields.sessionHostEarningsMinor.integerValue, "300");
+    const hostAccountWrite = harness.committedWrites.find((write) =>
+      write.update?.name.endsWith("/revenue_accounts/streamer-user"));
+    assert.equal(hostAccountWrite.update.fields.balanceMinor.integerValue, "1150");
+    assert.equal(hostAccountWrite.update.fields.penaltyOutstandingMinor.integerValue, "0");
   } finally {
     harness.restore();
   }
