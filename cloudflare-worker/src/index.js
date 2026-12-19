@@ -538,8 +538,9 @@ export default {
         role: isHost ? "host" : (isGuest ? "guest" : "viewer"),
         expiresIn: tokenExpirySeconds
       });
-    } catch (error) {
-      return json({ error: "Token request failed.", detail: error.message }, 401);
+    } catch {
+      // Never expose JWT, Firestore, Agora, or runtime error details to clients.
+      return json({ error: "Token request failed." }, 401);
     }
   }
 };
