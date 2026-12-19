@@ -383,6 +383,15 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // Numeric IDs and allocation indexes are managed only by the trusted Worker.
+    match /user_id_counters/{counterId} {
+      allow read, write: if false;
+    }
+
+    match /user_ids/{numericId} {
+      allow read, write: if false;
+    }
+
     match /withdrawal_requests/{requestId} {
       allow create: if signedIn()
         && request.resource.data.userId == request.auth.uid
