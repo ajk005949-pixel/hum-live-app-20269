@@ -3,6 +3,7 @@ import {
   batchGetFirestoreDocuments,
   beginFirestoreTransaction,
   commitFirestoreTransaction,
+  getFirestoreAccessToken,
 } from "./firestore-admin.js";
 
 function encodeString(value) {
@@ -73,7 +74,6 @@ export async function ensureUserProfile({ uid, email, displayName, photoUrl, env
     ? photoUrl.slice(0, 2048)
     : "";
 
-  const { getFirestoreAccessToken } = await import("./firestore-admin.js");
   const accessToken = await getFirestoreAccessToken(env);
 
   for (let attempt = 0; attempt < 12; attempt += 1) {
@@ -172,4 +172,67 @@ export async function ensureUserProfile({ uid, email, displayName, photoUrl, env
   const error = new Error("Could not allocate a unique HUM LIVE User ID. Please retry.");
   error.status = 503;
   throw error;
+}
+
+
+/** Look up one public profile by its permanent numeric HUM LIVE ID. */
+export async function searchUserByNumericId({ userIdNumber, env }) {
+  if (!Number.isSafeInteger(userIdNumber) ||
+      userIdNumber < 100000000 || userIdNumber > 999999999) {
+    throw new TypeError("A valid 9-digit HUM LIVE User ID is required.");
+  }
+  if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+    const error = new Error("User profile backend is not configured.");
+    error.status = 503;
+    throw error;
+  }
+
+  const accessToken = await getFirestoreAccessToken(env);
+  const projectId = encodeURIComponent(env.FIREBASE_PROJECT_ID);
+  const endpoint = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents:runQuery`;
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${accessToken}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      structuredQuery: {
+        from: [{ collectionId: "users" }],
+        where: {
+          fieldFilter: {
+            field: { fieldPath: "userIdNumber" },
+            op: "EQUAL",
+            value: { integerValue: String(userIdNumber) },
+          },
+        },
+        limit: 1,
+      },
+    }),
+  });
+  if (!response.ok) {
+    const error = new Error("Could not search HUM LIVE profiles.");
+    error.status = response.status;
+    throw error;
+  }
+
+  const rows = await response.json();
+  const document = Array.isArray(rows)
+    ? rows.find((row) => row.document)?.document
+    : null;
+  if (!document) return null;
+
+  const data = decodeDocument(document);
+  const uid = document.name.split("/").pop();
+  return {
+    uid,
+    userIdNumber: data.userIdNumber,
+    name: data.name || "HUM LIVE User",
+    country: data.country || "Not set",
+    photoUrl: typeof data.photoUrl === "string" ? data.photoUrl : "",
+    aboutMe: typeof data.aboutMe === "string" ? data.aboutMe : "",
+    followersCount: Number.isSafeInteger(data.followersCount) ? data.followersCount : 0,
+    followingCount: Number.isSafeInteger(data.followingCount) ? data.followingCount : 0,
+    vipLevel: Number.isSafeInteger(data.vipLevel) ? data.vipLevel : 0,
+  };
 }
