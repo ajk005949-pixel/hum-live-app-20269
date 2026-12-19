@@ -15,13 +15,42 @@ service cloud.firestore {
       allow get: if signedIn() && request.auth.uid == userId;
       allow list: if false;
 
+      // New accounts may create only their own basic User profile.
+      // Privileged roles, balances and counters cannot be client-selected.
+      allow create: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly([
+          'uid', 'name', 'email', 'role', 'country', 'callingCode',
+          'photoUrl', 'followersCount', 'followingCount', 'friendsCount',
+          'vipLevel', 'aboutMe', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.uid == userId
+        && request.resource.data.role == 'User'
+        && request.resource.data.email == (request.auth.token.email == null ? '' : request.auth.token.email)
+        && request.resource.data.email == (request.auth.token.email == null ? '' : request.auth.token.email)
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 50
+        && request.resource.data.country == 'Not set'
+        && request.resource.data.callingCode == ''
+        && request.resource.data.photoUrl is string
+        && request.resource.data.photoUrl.size() <= 2048
+        && request.resource.data.followersCount == 0
+        && request.resource.data.followingCount == 0
+        && request.resource.data.friendsCount == 0
+        && request.resource.data.vipLevel == 0
+        && request.resource.data.aboutMe == ''
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
       allow update: if signedIn()
         && request.auth.uid == userId
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'name', 'callingCode', 'aboutMe', 'photoUrl', 'updatedAt',
+          'name', 'email', 'callingCode', 'aboutMe', 'photoUrl', 'updatedAt',
           'notificationsEnabled', 'isPrivate', 'darkModeEnabled',
           'lowInternetMode', 'language'
         ])
+        && request.resource.data.email == (request.auth.token.email == null ? '' : request.auth.token.email)
         && (!('notificationsEnabled' in request.resource.data)
           || request.resource.data.notificationsEnabled is bool)
         && (!('isPrivate' in request.resource.data)
