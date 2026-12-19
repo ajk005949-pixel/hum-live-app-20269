@@ -58,6 +58,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -264,10 +265,23 @@ jobs:
 
           echo "===== HUM LIVE SHA FINGERPRINTS ====="
 
-          ./gradlew :app:signingReport \
-            --console=plain --no-daemon
+          # Maven Central can temporarily return HTTP 429. Retry the
+          # dependency-resolution/signing step instead of failing the whole APK job.
+          for attempt in 1 2 3; do
+            if ./gradlew :app:signingReport --console=plain --no-daemon; then
+              echo "===== SIGNING REPORT COMPLETED ====="
+              exit 0
+            fi
 
-          echo "===== SIGNING REPORT COMPLETED ====="
+            if [ "$attempt" -lt 3 ]; then
+              delay=$((attempt * 30))
+              echo "Gradle attempt $attempt failed; retrying in ${delay}s..."
+              sleep "$delay"
+            fi
+          done
+
+          echo "Gradle signing report failed after 3 attempts."
+          exit 1
 
       - name: Build HUM LIVE APK
         run: flutter build apk --release --dart-define=HUM_LIVE_API_BASE_URL="https://hum-live-agora-token.ajk005949.workers.dev"
