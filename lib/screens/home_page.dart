@@ -314,6 +314,7 @@ class _HomePageState extends State<HomePage> {
                   child: TextField(
                     controller: _hostIdSearchController,
                     keyboardType: TextInputType.number,
+                    maxLength: 9,
                     textInputAction: TextInputAction.search,
                     onSubmitted: (_) => _searchNumericUser(),
                     onChanged: (_) => setState(() {}),
