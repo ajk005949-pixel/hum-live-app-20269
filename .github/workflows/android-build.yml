@@ -1,12 +1,16 @@
 name: HUM LIVE Android Build
 
+concurrency:
+  group: hum-live-android-build
+  cancel-in-progress: false
+
 on:
   push:
     branches: [main]
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   android-build:
@@ -15,6 +19,23 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
+
+      - name: Assign simple build number
+        id: number
+        shell: bash
+        run: |
+          set -euo pipefail
+          n=$(cat build-number.txt)
+          n=$((10#$n + 1))
+          printf '%s\n' "$n" > build-number.txt
+          printf 'build_number=%02d\n' "$n" >> "$GITHUB_OUTPUT"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add build-number.txt
+          git commit -m "chore: advance HUM LIVE build number to $(printf '%02d' "$n")"
+          git push
+          echo "## HUM LIVE Build $(printf '%02d' "$n")" >> "$GITHUB_STEP_SUMMARY"
+          echo "Simple build number: **$(printf '%02d' "$n")**" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -131,7 +152,7 @@ jobs:
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: HUM-LIVE-debug-APK
+          name: HUM-LIVE-Build-${{ steps.number.outputs.build_number }}-debug-APK
           path: build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
           retention-days: 14
