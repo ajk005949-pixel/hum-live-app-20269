@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../services/hum_live_account_api.dart';
 import '../main.dart';
 import 'login_page.dart' hide humLightPink, humPink;
 import 'privacy_security_page.dart';
@@ -293,23 +294,7 @@ class SettingsPage extends StatelessWidget {
             icon: Icons.delete_forever,
             title: 'Delete Account',
             subtitle: 'اکاؤنٹ مستقل حذف کرنے کی درخواست',
-            onTap: () {
-              showDialog<void>(
-                context: context,
-                builder: (dialogContext) => AlertDialog(
-                  title: const Text('Delete account'),
-                  content: const Text(
-                    'Account deletion is not available yet because secure identity re-verification and protected financial-record handling must be completed first. Your account has not been deleted.',
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(dialogContext),
-                      child: const Text('Close'),
-                    ),
-                  ],
-                ),
-              );
-            },
+            onTap: () => _requestAccountDeletion(context),
           ),
 
           const SizedBox(height: 25),
@@ -336,6 +321,53 @@ class SettingsPage extends StatelessWidget {
         ],
       ),
     );
+  }
+
+
+  Future<void> _requestAccountDeletion(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Request account deletion?'),
+        content: const Text(
+          'This submits a secure account-deletion request for review. You will need to sign in again shortly before submitting. Your account is not deleted immediately; financial and legally required records may be retained where required.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Submit request'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+
+    try {
+      await HumLiveAccountApi().submitDeletionRequest();
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Your account deletion request was submitted for review.'),
+          ),
+        );
+      }
+    } on HumLiveApiException catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error.message)),
+        );
+      }
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not submit the request. Please try again.')),
+        );
+      }
+    }
   }
 
   Widget _switchTile({
