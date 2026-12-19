@@ -72,7 +72,7 @@ class _ChatPageState extends State<ChatPage> {
           (otherProfile.data()?['name'] ?? otherName).toString();
 
       await chatRef.set({
-        'participants': [currentUid, otherUid],
+        'participants': ([currentUid, otherUid]..sort()),
         'participantNames': {
           currentUid: myName,
           otherUid: realOtherName,
@@ -130,7 +130,7 @@ class _ChatPageState extends State<ChatPage> {
       batch.set(
         chatRef,
         {
-          'participants': [currentUid, receiverId],
+          'participants': ([currentUid, receiverId]..sort()),
           'lastMessage': text,
           'lastSenderId': currentUid,
           'updatedAt': FieldValue.serverTimestamp(),
