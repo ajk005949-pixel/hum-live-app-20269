@@ -365,52 +365,6 @@ class ProfilePage extends StatelessWidget {
                 'Profile frames are not available yet. No purchase is enabled.'),
           ),
 
-          if (displayRole == 'Super Owner') ...[
-            _profileTile(
-              Icons.admin_panel_settings,
-              'Super Owner Dashboard',
-              'Platform-wide overview and controls',
-              onTap: () => Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => const SuperOwnerDashboardPage())),
-            ),
-            _profileTile(
-              Icons.business,
-              'Agency Owner Dashboard',
-              'Review agency dashboard access',
-              onTap: () => Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => const AgencyDashboardPage())),
-            ),
-            _profileTile(
-              Icons.video_camera_front,
-              'Streamer Dashboard',
-              'View streamer dashboard access',
-              onTap: () => Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => const StreamerDashboardPage())),
-            ),
-          ] else if (displayRole == 'Agency Owner') ...[
-            _profileTile(
-              Icons.business,
-              'Agency Owner Dashboard',
-              'View your agency dashboard',
-              onTap: () => Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => const AgencyDashboardPage())),
-            ),
-            _profileTile(
-              Icons.video_camera_front,
-              'Streamer Dashboard',
-              'View your own streamer dashboard',
-              onTap: () => Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => const StreamerDashboardPage())),
-            ),
-          ] else if (displayRole == 'Streamer')
-            _profileTile(
-              Icons.video_camera_front,
-              'Streamer Dashboard',
-              'View your own streaming activity',
-              onTap: () => Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => const StreamerDashboardPage())),
-            ),
-
           _profileTile(
             Icons.card_giftcard,
             'Received Gifts',
