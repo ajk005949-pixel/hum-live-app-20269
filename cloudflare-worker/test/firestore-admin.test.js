@@ -8,6 +8,7 @@ import {
   commitFirestoreTransaction,
   getFirestoreDocument,
   getFirestoreAccessToken,
+  createFirestoreDocument,
 } from "../src/firestore-admin.js";
 
 const { privateKey } = generateKeyPairSync("rsa", {
@@ -103,6 +104,37 @@ test("document paths reject traversal and encode each safe segment", async () =>
     return Response.json({ name: "wallet_accounts/user-1" });
   });
   assert.equal(result.name, "wallet_accounts/user-1");
+});
+
+
+test("create-only Firestore document uses the requested ID and never overwrites", async () => {
+  let captured;
+  const result = await createFirestoreDocument(
+    env,
+    "access-token",
+    "deletion_requests",
+    "firebase-user-123",
+    { status: { stringValue: "pending" } },
+    async (url, options) => {
+      captured = { url, options, body: JSON.parse(options.body) };
+      return Response.json({ name: "deletion_requests/firebase-user-123" });
+    },
+  );
+  assert.match(captured.url, /documents\/deletion_requests\?documentId=firebase-user-123$/);
+  assert.equal(captured.options.method, "POST");
+  assert.deepEqual(captured.body, { fields: { status: { stringValue: "pending" } } });
+  assert.equal(result.name, "deletion_requests/firebase-user-123");
+});
+
+test("create-only Firestore document rejects unsafe IDs and collection names", async () => {
+  await assert.rejects(
+    createFirestoreDocument(env, "token", "bad/collection", "uid", {}),
+    /Invalid Firestore document creation request/,
+  );
+  await assert.rejects(
+    createFirestoreDocument(env, "token", "deletion_requests", "../uid", {}),
+    /Invalid Firestore document creation request/,
+  );
 });
 
 test("rollback is a no-op without a transaction and calls Firestore otherwise", async () => {
