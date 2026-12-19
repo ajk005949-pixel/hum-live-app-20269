@@ -214,8 +214,18 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'premiumEntryEnabled', 'premiumEntryPrice',
           'premiumRoomName', 'premiumRoomDescription',
-          'premiumEntryUpdatedAt'
+          'premiumEntryUpdatedAt', 'premiumSessionStartedAt'
         ])
+        && (
+          request.resource.data.get('premiumSessionStartedAt', null)
+            == resource.data.get('premiumSessionStartedAt', null)
+          ||
+          (
+            resource.data.get('premiumSessionStartedAt', null) == null
+            && request.resource.data.premiumEntryEnabled == true
+            && request.resource.data.premiumSessionStartedAt == request.time
+          )
+        )
         && request.resource.data.premiumEntryEnabled is bool
         && request.resource.data.premiumEntryPrice in [
           10, 20, 30, 50, 100, 200, 300, 400, 500, 600, 700,
