@@ -81,6 +81,29 @@ jobs:
       - name: Resolve Flutter packages
         run: flutter pub get
 
+      - name: Raise Agora Android compile SDK
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          matches = list(Path.home().joinpath(".pub-cache/hosted/pub.dev").glob("agora_rtc_engine-*/android/build.gradle"))
+          matches += list(Path.home().joinpath(".pub-cache/hosted/pub.dev").glob("agora_rtc_engine-*/android/build.gradle.kts"))
+          if not matches:
+              raise SystemExit("Could not locate the Agora Android Gradle file in the Pub cache")
+          changed = 0
+          for path in matches:
+              content = path.read_text()
+              updated, count = re.subn(r"(compileSdkVersion\\s+|compileSdk\\s*=\\s*)31\\b", r"\\g<1>35", content)
+              if count:
+                  path.write_text(updated)
+                  changed += count
+          if not changed:
+              raise SystemExit("Agora compileSdk was not set to 31; inspect its Gradle file before building")
+          print(f"Updated Agora compileSdk to 35 in {len(matches)} Gradle file(s)")
+          PY
+
       - name: Build installable debug APK
         run: flutter build apk --debug
 
