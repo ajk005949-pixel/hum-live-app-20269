@@ -5,6 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
 import 'home_page.dart';
+import '../core/country_options.dart';
 
 const Color humPink = Color(0xFFD94391);
 const Color humLightPink = Color(0xFFFFF5FA);
@@ -33,18 +34,7 @@ class _LoginPageState extends State<LoginPage> {
   String signupCountry = 'Pakistan';
   String signupCallingCode = '+92';
 
-  static const Map<String, String> signupCountries = {
-    'Pakistan': '+92',
-    'India': '+91',
-    'United Arab Emirates': '+971',
-    'Saudi Arabia': '+966',
-    'United Kingdom': '+44',
-    'United States': '+1',
-    'Bangladesh': '+880',
-    'Afghanistan': '+93',
-    'Turkey': '+90',
-    'Canada': '+1',
-  };
+  static final List<String> signupCountries = ['Pakistan', ...humLiveCountries.where((country) => country != 'Pakistan')];
 
   @override
   void dispose() {
@@ -265,10 +255,10 @@ class _LoginPageState extends State<LoginPage> {
               labelText: 'Country',
               prefixIcon: Icon(Icons.flag_outlined),
             ),
-            items: signupCountries.entries.map((entry) {
+            items: signupCountries.map((country) {
               return DropdownMenuItem<String>(
-                value: entry.key,
-                child: Text('${entry.key} (${entry.value})'),
+                value: country,
+                child: Text(country),
               );
             }).toList(),
             onChanged: (value) {
@@ -285,7 +275,7 @@ class _LoginPageState extends State<LoginPage> {
             FilledButton(
               onPressed: () => Navigator.pop(dialogContext, {
                 'country': selectedCountry,
-                'callingCode': signupCountries[selectedCountry]!,
+                'callingCode': selectedCountry == 'Pakistan' ? '+92' : '',
               }),
               child: const Text('Continue'),
             ),
@@ -508,17 +498,17 @@ class _LoginPageState extends State<LoginPage> {
                 borderSide: BorderSide(color: humPink.withOpacity(0.2)),
               ),
             ),
-            items: signupCountries.entries.map((entry) {
+            items: signupCountries.map((country) {
               return DropdownMenuItem<String>(
-                value: entry.key,
-                child: Text('${entry.key} (${entry.value})'),
+                value: country,
+                child: Text(country),
               );
             }).toList(),
             onChanged: loading ? null : (value) {
               if (value == null) return;
               setState(() {
                 signupCountry = value;
-                signupCallingCode = signupCountries[value]!;
+                signupCallingCode = value == 'Pakistan' ? '+92' : '';
               });
             },
           ),

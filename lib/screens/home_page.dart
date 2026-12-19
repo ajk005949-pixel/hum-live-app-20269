@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../core/country_options.dart';
+
 import 'explore_page.dart';
 import 'live_page.dart';
 import 'chat_page.dart';
@@ -43,7 +45,7 @@ class _HomePageState extends State<HomePage> {
   String country = 'Not set';
   bool isLoadingProfile = true;
   String selectedCountry = 'All Countries';
-  static const List<String> countryOptions = ['All Countries','Pakistan','India','United Arab Emirates','Saudi Arabia','United Kingdom','United States','Bangladesh','Afghanistan','Turkey','Canada'];
+  static final List<String> countryOptions = ['All Countries', ...humLiveCountries];
 
   Future<void> _chooseCountry() async {
     final controller = TextEditingController();
