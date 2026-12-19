@@ -90,7 +90,6 @@ export async function submitPremiumSessionAppeal({
   }
 
   const token = await getFirestoreAccessToken(env);
-  const prefix = `projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/`;
   const roomName = documentName(env.FIREBASE_PROJECT_ID, "live_rooms", roomKey);
   const settlementName = documentName(env.FIREBASE_PROJECT_ID, "premium_session_settlements", roomKey);
   const documents = await batchGetFirestoreDocuments(env, token, [roomName, settlementName]);
@@ -172,7 +171,6 @@ export async function decidePremiumSessionAppeal({
   }
   const projectId = env.FIREBASE_PROJECT_ID;
   const appealName = documentName(projectId, "premium_session_appeals", caseId);
-  const settlementName = documentName(projectId, "premium_session_settlements", caseId.split("_")[0]);
   const auditName = documentName(projectId, "premium_session_review_audit", caseId);
   const token = await getFirestoreAccessToken(env);
   const transaction = await beginFirestoreTransaction(env, token);
@@ -180,14 +178,21 @@ export async function decidePremiumSessionAppeal({
 
   try {
     const docs = await batchGetFirestoreDocuments(
-      env, token, [appealName, settlementName, auditName], transaction.transaction,
+      env, token, [appealName, auditName], transaction.transaction,
     );
     const found = new Map(docs.filter((item) => item?.found?.name)
       .map((item) => [item.found.name, item.found]));
     const appeal = decodeDocument(found.get(appealName));
-    const settlement = decodeDocument(found.get(settlementName));
-    if (!appeal || !settlement) {
-      throw Object.assign(new Error("Appeal or settlement not found."), { status: 404 });
+    if (!appeal) {
+      throw Object.assign(new Error("Appeal not found."), { status: 404 });
+    }
+    const settlementName = documentName(projectId, "premium_session_settlements", validId(appeal.roomId, "roomId"));
+    const settlementDocuments = await batchGetFirestoreDocuments(
+      env, token, [settlementName], transaction.transaction,
+    );
+    const settlement = decodeDocument(settlementDocuments.find((item) => item?.found?.name === settlementName)?.found);
+    if (!settlement) {
+      throw Object.assign(new Error("Premium settlement not found."), { status: 404 });
     }
     if (appeal.status !== "pending" || found.has(auditName)) {
       throw Object.assign(new Error("Appeal has already been reviewed."), { status: 409 });
