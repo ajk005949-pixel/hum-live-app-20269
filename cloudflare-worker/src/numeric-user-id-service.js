@@ -15,11 +15,24 @@ function integerField(value) {
   return Number.isSafeInteger(number) ? number : null;
 }
 
+function randomNineDigitId() {
+  // Rejection sampling avoids modulo bias while keeping IDs unpredictable.
+  const range = 900000000;
+  const limit = Math.floor(0x100000000 / range) * range;
+  const sample = new Uint32Array(1);
+  do {
+    crypto.getRandomValues(sample);
+  } while (sample[0] >= limit);
+  return 100000000 + (sample[0] % range);
+}
+
 /**
  * Assign a permanent numeric public ID exactly once. Counter, reverse index,
  * private profile and public profile are committed in one Firestore transaction.
  */
-export async function ensureNumericUserId({ uid, env, accessToken }) {
+export async function ensureNumericUserId({
+  uid, env, accessToken, candidateFactory = randomNineDigitId,
+}) {
   if (typeof uid !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(uid)) {
     throw new TypeError("Invalid authenticated user.");
   }
@@ -52,13 +65,10 @@ export async function ensureNumericUserId({ uid, env, accessToken }) {
         return { userId: existingId, alreadyAssigned: true };
       }
 
-      const lastIssued = counter ? integerField(counter.fields?.lastIssued) : 100000000;
-      if (lastIssued === null || lastIssued < 100000000 || lastIssued >= 900000000) {
-        const error = new Error("Numeric ID counter requires administrator review.");
-        error.status = 409;
-        throw error;
+      const nextId = candidateFactory();
+      if (!Number.isInteger(nextId) || nextId < 100000000 || nextId > 999999999) {
+        throw new TypeError("The numeric User ID generator returned an invalid candidate.");
       }
-      const nextId = lastIssued + 1;
       const reverseName = `${root}/user_ids/${nextId}`;
       const oldReverseName = existingId !== null && existingId > 0
         ? `${root}/user_ids/${existingId}`
@@ -69,8 +79,8 @@ export async function ensureNumericUserId({ uid, env, accessToken }) {
         transaction.transaction,
       );
       if (reverseRead.some((item) => item.found?.name === reverseName)) {
-        const error = new Error("Numeric ID index collision; retry after review.");
-        error.status = 422;
+        const error = new Error("Numeric ID collision; generate another candidate.");
+        error.status = 409;
         throw error;
       }
 
