@@ -13,6 +13,7 @@ import {
   getFirestoreAccessToken,
   getFirestoreDocument,
 } from "./firestore-admin.js";
+import { ensureUserProfile } from "./user-profile-service.js";
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), {
@@ -59,7 +60,14 @@ async function verifyFirebaseToken(request, env) {
     throw new Error("Invalid Firebase ID token.");
   }
   if (!payload.sub) throw new Error("Invalid Firebase user.");
-  return { uid: payload.sub, idToken: match[1], role: payload.role || null };
+  return {
+    uid: payload.sub,
+    idToken: match[1],
+    role: payload.role || null,
+    email: payload.email || "",
+    displayName: payload.name || "",
+    photoUrl: payload.picture || "",
+  };
 }
 
 async function getRevenueBalance(env, accessToken, accountId) {
@@ -143,6 +151,28 @@ export default {
             status === 403 ? "Super Owner access is required." :
             status === 503 ? "Super Owner overview is not configured." :
             "Could not load Super Owner overview.",
+        }, status);
+      }
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/profile/ensure") {
+      try {
+        const identity = await verifyFirebaseToken(request, env);
+        const profile = await ensureUserProfile({
+          uid: identity.uid,
+          email: identity.email,
+          displayName: identity.displayName,
+          photoUrl: identity.photoUrl,
+          env,
+        });
+        return json({ ok: true, profile });
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 :
+          error.status || (error.message?.includes("not configured") ? 503 : 500);
+        return json({
+          error: status === 401 ? "Authentication required." :
+            status === 503 ? "Profile service is temporarily unavailable." :
+            "Could not initialize your HUM LIVE profile.",
         }, status);
       }
     }
