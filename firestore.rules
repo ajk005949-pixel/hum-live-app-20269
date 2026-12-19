@@ -363,6 +363,26 @@ service cloud.firestore {
       }
     }
 
+    // User safety reports are immutable submissions; only Super Owner can review them.
+    match /user_reports/{reportId} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly([
+          'reporterUid', 'reportedUid', 'source', 'reason', 'status', 'createdAt'
+        ])
+        && request.resource.data.reporterUid == request.auth.uid
+        && request.resource.data.reportedUid is string
+        && request.resource.data.reportedUid != request.auth.uid
+        && request.resource.data.source in ['private_chat']
+        && request.resource.data.reason is string
+        && request.resource.data.reason.size() > 0
+        && request.resource.data.reason.size() <= 300
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time;
+
+      allow get, list: if isSuperOwner();
+      allow update, delete: if false;
+    }
+
     match /withdrawal_requests/{requestId} {
       allow create: if signedIn()
         && request.resource.data.userId == request.auth.uid
