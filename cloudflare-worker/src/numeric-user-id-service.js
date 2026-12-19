@@ -63,7 +63,7 @@ export async function ensureNumericUserId({ uid, env, accessToken }) {
       );
       if (reverseRead.some((item) => item.found?.name === reverseName)) {
         const error = new Error("Numeric ID index collision; retry after review.");
-        error.status = 409;
+        error.status = 422;
         throw error;
       }
 
