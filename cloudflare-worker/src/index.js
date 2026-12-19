@@ -263,6 +263,79 @@ export default {
       }
     }
 
+    if (request.method === "GET" && url.pathname === "/api/agency/portfolio") {
+      try {
+        if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON ||
+            !env.SUPER_OWNER_UID) {
+          return json({ error: "Agency portfolio service is not configured." }, 503);
+        }
+        const { uid, role } = await verifyFirebaseToken(request, env);
+        if (uid !== env.SUPER_OWNER_UID || role !== "Super Owner") {
+          return json({ error: "Super Owner access is required." }, 403);
+        }
+        const accessToken = await getFirestoreAccessToken(env);
+        const [agencyDocuments, totalAgencyCount] = await Promise.all([
+          queryFirestoreCollection(env, accessToken, "agencies", [], 200),
+          countFirestoreCollection(env, accessToken, "agencies"),
+        ]);
+        const agencies = await Promise.all(agencyDocuments.map(async (document) => {
+          const fields = Object.fromEntries(
+            Object.entries(document.fields || {}).map(([key, value]) => [key, firestoreValue(value)]),
+          );
+          const id = document.name?.split("/").pop();
+          if (!id || typeof fields.ownerUid !== "string" || !fields.ownerUid) {
+            throw Object.assign(new Error("Agency ownership record is invalid."), { status: 409 });
+          }
+          const [members, activeStreamers, pendingRequests, earningsMinor] = await Promise.all([
+            countFirestoreCollection(env, accessToken, "agency_members", fetch, [
+              { field: "agencyId", value: id },
+            ]),
+            countFirestoreCollection(env, accessToken, "agency_members", fetch, [
+              { field: "agencyId", value: id }, { field: "status", value: "approved" },
+            ]),
+            countFirestoreCollection(env, accessToken, "agency_members", fetch, [
+              { field: "agencyId", value: id }, { field: "status", value: "pending" },
+            ]),
+            getRevenueBalance(env, accessToken, fields.ownerUid),
+          ]);
+          return {
+            id,
+            name: typeof fields.name === "string" ? fields.name : "HUM LIVE Agency",
+            ownerUid: fields.ownerUid,
+            totalMembers: members,
+            activeStreamers,
+            pendingRequests,
+            earningsMinor,
+          };
+        }));
+        const totals = agencies.reduce((sum, agency) => ({
+          totalMembers: sum.totalMembers + agency.totalMembers,
+          activeStreamers: sum.activeStreamers + agency.activeStreamers,
+          pendingRequests: sum.pendingRequests + agency.pendingRequests,
+          earningsMinor: sum.earningsMinor + agency.earningsMinor,
+        }), { totalMembers: 0, activeStreamers: 0, pendingRequests: 0, earningsMinor: 0 });
+        return json({
+          ok: true,
+          generatedAt: new Date().toISOString(),
+          totalAgencyCount,
+          returnedAgencyCount: agencies.length,
+          truncated: totalAgencyCount > agencies.length,
+          agencies,
+          totals,
+        });
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 :
+          error.status || (error.message?.includes("not configured") ? 503 : 500);
+        return json({
+          error: status === 401 ? "Authentication required." :
+            status === 403 ? "Super Owner access is required." :
+            status === 409 ? "Agency ownership records require administrator review." :
+            status === 503 ? "Agency portfolio service is not configured." :
+            "Could not load agency portfolio.",
+        }, status);
+      }
+    }
+
     if (request.method === "GET" && url.pathname === "/api/wallet/balance") {
       try {
         if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON) {
