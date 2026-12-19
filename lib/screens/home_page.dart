@@ -93,7 +93,7 @@ class _HomePageState extends State<HomePage> {
         .trim()
         .toLowerCase()
         .replaceAll(RegExp(r'[_-]+'), ' ')
-        .replaceAll(RegExp(r'\\s+'), ' ');
+        .replaceAll(RegExp(r'\s+'), ' ');
     switch (normalized) {
       case 'super owner':
         return 'Super Owner';
