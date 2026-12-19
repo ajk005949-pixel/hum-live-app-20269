@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'explore_page.dart';
 import 'live_page.dart';
+import 'live_room_page.dart';
 import 'chat_page.dart';
 import 'wallet_page.dart';
 import 'profile_page.dart';
@@ -382,6 +383,20 @@ class _HomePageState extends State<HomePage> {
                     subtitle: Text('Host: $hostName'),
                     trailing: const Icon(Icons.circle,
                         color: Colors.red, size: 12),
+                    onTap: () {
+                      final roomId = room.id;
+                      final hostUid = (data['hostUid'] ?? '').toString();
+                      final currentUid = _auth.currentUser?.uid;
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => LiveRoomPage(
+                            roomId: roomId,
+                            isHost: currentUid != null && currentUid == hostUid,
+                          ),
+                        ),
+                      );
+                    },
                   ),
                 );
               }).toList(),
