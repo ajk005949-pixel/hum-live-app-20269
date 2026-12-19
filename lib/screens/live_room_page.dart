@@ -305,8 +305,8 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
     setState(() => _ending = true);
     try {
       if (widget.isHost) {
-        // The host's voluntary end action is blocked until the mandatory
-        // 15-minute minimum. Firestore Rules independently enforce this.
+        // Premium hosts cannot voluntarily end before 15 minutes.
+        // Firestore Rules independently enforce the same restriction.
         final room = await _roomRef.get();
         final roomData = room.data() ?? {};
         if (roomData['premiumEntryEnabled'] == true) {
