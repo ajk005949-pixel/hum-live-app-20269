@@ -49,5 +49,36 @@ class HumLiveNumericIdApi {
     return value;
   }
 
+
+  Future<Map<String, dynamic>> lookupById(String numericId) async {
+    if (!RegExp(r'^\\d{9}
+}
+).hasMatch(numericId)) {
+      throw const FormatException('Enter a valid 9-digit User ID.');
+    }
+    final uri = Uri.tryParse(_baseUrl);
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
+      throw StateError('User search service is not configured yet.');
+    }
+    final user = _auth.currentUser;
+    if (user == null) throw StateError('Please sign in again.');
+    final token = await user.getIdToken();
+    if (token == null || token.isEmpty) throw StateError('Please sign in again.');
+    final response = await _client.get(
+      Uri.parse('$_baseUrl/api/users/by-id/$numericId'),
+      headers: {'authorization': 'Bearer $token', 'accept': 'application/json'},
+    );
+    if (response.statusCode == 404) throw StateError('No user found with this ID.');
+    if (response.statusCode == 403) throw StateError('This profile is private.');
+    if (response.statusCode != 200) throw StateError('Could not search this User ID.');
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map<String, dynamic> ||
+        decoded['ok'] != true ||
+        decoded['user'] is! Map<String, dynamic>) {
+      throw const FormatException('Invalid user search response.');
+    }
+    return decoded['user'] as Map<String, dynamic>;
+  }
+
   void close() => _client.close();
 }
