@@ -177,9 +177,7 @@ class _HomePageState extends State<HomePage> {
       case 'HOT':
         return room['isHot'] == true;
       case 'Popular':
-        final viewers = (room['viewerCount'] as num?)?.toInt() ?? 0;
-        final likes = (room['totalLikes'] as num?)?.toInt() ?? 0;
-        return viewers >= 50 || likes >= 50;
+        return room['isPopular'] == true;
       case 'Premium':
         return room['roomType'] == 'Premium' ||
             room['isPremiumEnabled'] == true;
