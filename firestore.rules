@@ -141,13 +141,22 @@ service cloud.firestore {
     // A user can create or remove only their own follow edge.
     // Followers/following counters remain server-managed and cannot be forged by clients.
     match /follows/{followId} {
-      // Permit a user to check their own deterministic follow document even
-      // before it exists; list queries remain constrained by stored ownership.
+      // Permit checking a user's own deterministic follow document before it exists.
       allow get: if signedIn()
         && (
           followId.matches('^' + request.auth.uid + '_.*$')
           || resource.data.targetUid == request.auth.uid
         );
+
+      // Queries must be constrained to follows made by or directed to this user.
+      allow list: if signedIn()
+        && (
+          resource.data.followerUid == request.auth.uid
+          || resource.data.targetUid == request.auth.uid
+        );
+
+      // Only create a follow edge for a public profile; counters are server-managed.
+      allow create: if signedIn()
         && request.resource.data.keys().hasOnly([
           'followerUid', 'targetUid', 'createdAt'
         ])
