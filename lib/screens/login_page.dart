@@ -70,8 +70,8 @@ class _LoginPageState extends State<LoginPage> {
         'name': name,
         'email': user.email ?? '',
         'role': 'User',
-        'country': signupCountry ?? 'Not set',
-        'callingCode': signupCallingCode ?? '',
+        'country': signupCountry!,
+        'callingCode': signupCallingCode!,
         'photoUrl': user.photoURL ?? '',
         'followersCount': 0,
         'followingCount': 0,
@@ -124,6 +124,24 @@ class _LoginPageState extends State<LoginPage> {
     String? signupCallingCode,
   }) async {
     try {
+      final existingProfile = await firestore
+          .collection('users')
+          .doc(user.uid)
+          .get();
+
+      // A first-time profile must always have an explicitly selected country.
+      // Never create a new account with a fake "Not set" country or empty code.
+      if (!existingProfile.exists &&
+          (signupCountry == null || signupCallingCode == null)) {
+        final selection = await _chooseCountryForGoogleSignup();
+        if (selection == null) {
+          await FirebaseAuth.instance.signOut();
+          return;
+        }
+        signupCountry = selection['country'];
+        signupCallingCode = selection['callingCode'];
+      }
+
       final profile = await saveUserProfile(
         user,
         signupCountry: signupCountry,
