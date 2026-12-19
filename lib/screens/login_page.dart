@@ -92,15 +92,23 @@ class _LoginPageState extends State<LoginPage> {
       };
 
       await userRef.set(newProfile);
-      await firestore.collection('public_profiles').doc(user.uid).set({
-        'uid': user.uid,
-        'name': newProfile['name'],
-        'country': newProfile['country'],
-        'photoUrl': newProfile['photoUrl'],
-        'aboutMe': newProfile['aboutMe'],
-        'isPrivate': false,
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
+
+      // The private profile is sufficient to complete signup and enter the
+      // app. Public discovery sync is secondary and must not undo login.
+      try {
+        await firestore.collection('public_profiles').doc(user.uid).set({
+          'uid': user.uid,
+          'name': newProfile['name'],
+          'country': newProfile['country'],
+          'photoUrl': newProfile['photoUrl'],
+          'aboutMe': newProfile['aboutMe'],
+          'isPrivate': false,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      } catch (publicProfileError, stackTrace) {
+        debugPrint('HUM LIVE new public profile sync deferred: $publicProfileError');
+        debugPrintStack(stackTrace: stackTrace);
+      }
       return newProfile;
     }
 
