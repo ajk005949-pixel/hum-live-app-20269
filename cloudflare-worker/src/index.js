@@ -13,7 +13,10 @@ import {
   getFirestoreAccessToken,
   getFirestoreDocument,
 } from "./firestore-admin.js";
-import { ensureUserProfile } from "./user-profile-service.js";
+import {
+  ensureUserProfile,
+  searchUserByNumericId,
+} from "./user-profile-service.js";
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), {
@@ -151,6 +154,30 @@ export default {
             status === 403 ? "Super Owner access is required." :
             status === 503 ? "Super Owner overview is not configured." :
             "Could not load Super Owner overview.",
+        }, status);
+      }
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/profile/search") {
+      try {
+        await verifyFirebaseToken(request, env);
+        const rawId = url.searchParams.get("userIdNumber") || "";
+        if (!/^\\d{9}$/.test(rawId)) {
+          return json({ error: "Enter a valid 9-digit HUM LIVE User ID." }, 400);
+        }
+        const profile = await searchUserByNumericId({
+          userIdNumber: Number(rawId),
+          env,
+        });
+        if (!profile) return json({ error: "No HUM LIVE user found with that ID." }, 404);
+        return json({ ok: true, profile });
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 :
+          error.status || (error.message?.includes("not configured") ? 503 : 500);
+        return json({
+          error: status === 401 ? "Authentication required." :
+            status === 503 ? "Profile search is temporarily unavailable." :
+            "Could not search HUM LIVE profiles.",
         }, status);
       }
     }
