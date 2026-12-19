@@ -58,6 +58,7 @@ class _ProfilePageState extends State<ProfilePage> {
             }
             final current = userSnapshot.data()?['userId']?.toString();
             if (current != null && RegExp(r'^\\d{10}
+    final user = FirebaseAuth.instance.currentUser;
 
     if (user == null) {
       return _buildProfile(context, {});
@@ -87,7 +88,7 @@ class _ProfilePageState extends State<ProfilePage> {
       return;
     }
 
-    final nameController = TextEditingController(text: (data['name'] ?? name).toString());
+    final nameController = TextEditingController(text: (data['name'] ?? widget.name).toString());
     final aboutController = TextEditingController(text: (data['aboutMe'] ?? '').toString());
     final photoController = TextEditingController(text: (data['photoUrl'] ?? '').toString());
 
@@ -143,7 +144,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 await firestore.collection('public_profiles').doc(user.uid).set({
                   'uid': user.uid,
                   'name': newName,
-                  'country': country,
+                  'country': widget.country,
                   'photoUrl': newPhotoUrl,
                   'aboutMe': newAbout,
                   'isPrivate': data['isPrivate'] == true,
@@ -182,17 +183,16 @@ class _ProfilePageState extends State<ProfilePage> {
   Widget _buildProfile(BuildContext context, Map<String, dynamic> data) {
     final user = FirebaseAuth.instance.currentUser;
 
-    final displayName = (data['name'] ?? name).toString();
+    final displayName = (data['name'] ?? widget.name).toString();
     // Role is passed from HomePage after Firebase Custom Claims verification.
     // Never trust the editable Firestore user profile for dashboard access.
-    final displayRole = role.trim().isEmpty ? 'User' : role.trim();
-    final displayCountry = (data['country'] ?? country).toString();
+    final displayRole = widget.role.trim().isEmpty ? 'User' : widget.role.trim();
+    final displayCountry = (data['country'] ?? widget.country).toString();
     final displayCallingCode =
-        (data['callingCode'] ?? callingCode).toString();
+        (data['callingCode'] ?? widget.callingCode).toString();
 
     final photoUrl = (data['photoUrl'] ?? '').toString();
-    final userId = (data['userId'] ?? _assignedUserId ??
-        (_assigningUserId ? 'Creating your ID…' : 'Tap to retry')).toString();
+    final userId = (data['userId'] ?? _assignedUserId ?? (_assigningUserId ? 'Creating your ID…' : 'Tap to retry')).toString();
 
     final followers = data['followersCount'] ?? 0;
     final following = data['followingCount'] ?? 0;
@@ -333,9 +333,7 @@ class _ProfilePageState extends State<ProfilePage> {
             Icons.badge,
             'User ID',
             userId,
-            onTap: _assignedUserId == null && !_assigningUserId
-                ? _ensureNumericUserId
-                : null,
+            onTap: _assignedUserId == null && !_assigningUserId ? _ensureNumericUserId : null,
           ),
 
           _profileTile(
@@ -1124,8 +1122,6 @@ class _StatItem extends StatelessWidget {
     );
   }
 }
-
-class _UserIdCollision implements Exception {}
 
 class _StatItem extends StatelessWidget {
   final String title;
