@@ -275,7 +275,7 @@ export default {
         }
         const accessToken = await getFirestoreAccessToken(env);
         const [agencyDocuments, totalAgencyCount] = await Promise.all([
-          queryFirestoreCollection(env, accessToken, "agencies", [], 200),
+          queryFirestoreCollection(env, accessToken, "agencies", [], 10),
           countFirestoreCollection(env, accessToken, "agencies"),
         ]);
         const agencies = await Promise.all(agencyDocuments.map(async (document) => {
