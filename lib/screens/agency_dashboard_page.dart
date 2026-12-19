@@ -38,7 +38,7 @@ class _AgencyDashboardPageState extends State<AgencyDashboardPage> {
           .trim()
           .toLowerCase()
           .replaceAll(RegExp(r'[_-]+'), ' ')
-          .replaceAll(RegExp(r'\\s+'), ' ');
+          .replaceAll(RegExp(r'\s+'), ' ');
       final isSuperOwner = normalizedRole == 'super owner';
       final allowed = normalizedRole == 'agency owner' || isSuperOwner;
       if (!mounted) return;
