@@ -149,7 +149,7 @@ class ProfilePage extends StatelessWidget {
         (data['callingCode'] ?? callingCode).toString();
 
     final photoUrl = (data['photoUrl'] ?? '').toString();
-    final userId = user?.uid ?? 'Not Available';
+    final userId = data['userIdNumber']?.toString() ?? 'Assigning…';
 
     final followers = data['followersCount'] ?? 0;
     final following = data['followingCount'] ?? 0;
