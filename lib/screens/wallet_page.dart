@@ -4,6 +4,9 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../main.dart';
 import '../models/coin_pricing_model.dart';
 import '../services/hum_live_wallet_api.dart';
+import 'super_owner_dashboard_page.dart';
+import 'agency_dashboard_page.dart';
+import 'streamer_dashboard_page.dart';
 
 enum _WalletAction { recharge, withdrawal }
 
@@ -29,6 +32,35 @@ class _WalletPageState extends State<WalletPage> {
     _walletApi = HumLiveWalletApi();
     if (_walletApi.isConfigured) {
       _loadWalletBalance();
+    }
+  }
+
+  Future<void> _openDashboard() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      _showMessage('Please sign in to open your dashboard.');
+      return;
+    }
+    try {
+      final token = await user.getIdTokenResult(true);
+      final role = token.claims?['role'];
+      if (!mounted) return;
+      final Widget? page = switch (role) {
+        'Super Owner' => const SuperOwnerDashboardPage(),
+        'Agency Owner' => const AgencyDashboardPage(),
+        'Streamer' => const StreamerDashboardPage(),
+        _ => null,
+      };
+      if (page == null) {
+        _showMessage('Dashboard access is available to verified platform roles only.');
+        return;
+      }
+      await Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => page),
+      );
+    } catch (_) {
+      if (mounted) _showMessage('Could not verify your dashboard access. Please sign in again.');
     }
   }
 
@@ -294,7 +326,23 @@ class _WalletPageState extends State<WalletPage> {
               ],
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
+          SizedBox(
+            height: 50,
+            child: OutlinedButton.icon(
+              onPressed: _openDashboard,
+              icon: const Icon(Icons.dashboard_outlined),
+              label: const Text('Open My Dashboard'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: humPink,
+                side: const BorderSide(color: humPink),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(13),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 4),
           _sectionTitle('Earnings Balance'),
           Container(
             padding: const EdgeInsets.all(16),
