@@ -329,6 +329,16 @@ service cloud.firestore {
 
       allow delete: if false;
 
+      // Per-participant unread state is readable only by its owner.
+      // The trusted Worker is the only writer; clients cannot forge counters.
+      match /user_state/{userId} {
+        allow get: if signedIn()
+          && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants
+          && request.auth.uid == userId;
+        allow list: if false;
+        allow create, update, delete: if false;
+      }
+
       match /messages/{messageId} {
         function parentChat() {
           return get(/databases/$(database)/documents/chats/$(chatId)).data;
