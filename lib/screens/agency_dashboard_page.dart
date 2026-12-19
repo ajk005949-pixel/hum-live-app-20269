@@ -167,7 +167,7 @@ class _AgencyDashboardPageState extends State<AgencyDashboardPage> {
         if (data.truncated)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 10),
-            child: Text('Showing the first 200 agencies. Additional agencies require pagination.', style: TextStyle(color: Colors.deepOrange)),
+            child: Text('Showing the first 10 agencies. Refresh or paginate to review the remaining agencies.', style: TextStyle(color: Colors.deepOrange)),
           ),
         const SizedBox(height: 18),
         const Text('Agency Directory', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
