@@ -76,13 +76,22 @@ class _PremiumEntryPageState extends State<PremiumEntryPage> {
     if (isSaving) return;
     setState(() => isSaving = true);
     try {
-      await _roomRef.update({
+      final currentRoom = await _roomRef.get();
+      if (!currentRoom.exists) throw Exception('Live room not found.');
+      final currentData = currentRoom.data() ?? <String, dynamic>{};
+      final update = <String, dynamic>{
         'premiumEntryEnabled': premiumEnabled,
         'premiumEntryPrice': selectedPrice,
         'premiumRoomName': roomName,
         'premiumRoomDescription': description,
         'premiumEntryUpdatedAt': FieldValue.serverTimestamp(),
-      });
+      };
+      // Start the minimum-duration clock only once, when Premium is first
+      // enabled. Later price/name changes or toggles cannot reset the clock.
+      if (premiumEnabled && currentData['premiumSessionStartedAt'] == null) {
+        update['premiumSessionStartedAt'] = FieldValue.serverTimestamp();
+      }
+      await _roomRef.update(update);
       _showMessage('Premium Room settings saved successfully.');
     } on FirebaseException catch (error) {
       debugPrint('Premium settings save error: ${error.code} ${error.message}');
