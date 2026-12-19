@@ -246,7 +246,7 @@ class _LoginPageState extends State<LoginPage> {
     showCountryPicker(
       context: context,
       showPhoneCode: true,
-      favorite: const ['+92'],
+      favorite: const ['PK'],
       countryListTheme: CountryListThemeData(
         borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
         inputDecoration: const InputDecoration(
@@ -257,7 +257,7 @@ class _LoginPageState extends State<LoginPage> {
       ),
       onSelect: (country) {
         completer.complete({
-          'country': country.name,
+          'country': country.displayName,
           'callingCode': '+${country.phoneCode}',
         });
       },
@@ -460,7 +460,7 @@ class _LoginPageState extends State<LoginPage> {
               showCountryPicker(
                 context: context,
                 showPhoneCode: true,
-                favorite: const ['+92'],
+                favorite: const ['PK'],
                 countryListTheme: CountryListThemeData(
                   borderRadius: const BorderRadius.vertical(
                     top: Radius.circular(20),
@@ -473,7 +473,7 @@ class _LoginPageState extends State<LoginPage> {
                 ),
                 onSelect: (country) {
                   setState(() {
-                    signupCountry = country.name;
+                    signupCountry = country.displayName;
                     signupCallingCode = '+${country.phoneCode}';
                   });
                 },
