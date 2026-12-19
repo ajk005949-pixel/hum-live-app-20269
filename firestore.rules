@@ -189,6 +189,43 @@ service cloud.firestore {
     }
 
     match /live_rooms/{roomId} {
+      function validSeat(seat) {
+        return seat is map
+          && seat.keys().hasAll(['uid', 'name'])
+          && seat.keys().hasOnly(['uid', 'name'])
+          && (
+            (seat.uid == null && seat.name == null)
+            || (seat.uid is string && seat.uid.size() > 0
+              && seat.name is string && seat.name.size() <= 50)
+          );
+      }
+
+      function validSeats(seats) {
+        return seats is map
+          && seats.keys().hasAll(['seat1', 'seat2', 'seat3', 'seat4', 'seat5'])
+          && seats.keys().hasOnly(['seat1', 'seat2', 'seat3', 'seat4', 'seat5'])
+          && validSeat(seats.seat1)
+          && validSeat(seats.seat2)
+          && validSeat(seats.seat3)
+          && validSeat(seats.seat4)
+          && validSeat(seats.seat5)
+          && seats.seat1.uid != request.resource.data.hostUid
+          && seats.seat2.uid != request.resource.data.hostUid
+          && seats.seat3.uid != request.resource.data.hostUid
+          && seats.seat4.uid != request.resource.data.hostUid
+          && seats.seat5.uid != request.resource.data.hostUid
+          && (seats.seat1.uid == null || seats.seat2.uid == null || seats.seat1.uid != seats.seat2.uid)
+          && (seats.seat1.uid == null || seats.seat3.uid == null || seats.seat1.uid != seats.seat3.uid)
+          && (seats.seat1.uid == null || seats.seat4.uid == null || seats.seat1.uid != seats.seat4.uid)
+          && (seats.seat1.uid == null || seats.seat5.uid == null || seats.seat1.uid != seats.seat5.uid)
+          && (seats.seat2.uid == null || seats.seat3.uid == null || seats.seat2.uid != seats.seat3.uid)
+          && (seats.seat2.uid == null || seats.seat4.uid == null || seats.seat2.uid != seats.seat4.uid)
+          && (seats.seat2.uid == null || seats.seat5.uid == null || seats.seat2.uid != seats.seat5.uid)
+          && (seats.seat3.uid == null || seats.seat4.uid == null || seats.seat3.uid != seats.seat4.uid)
+          && (seats.seat3.uid == null || seats.seat5.uid == null || seats.seat3.uid != seats.seat5.uid)
+          && (seats.seat4.uid == null || seats.seat5.uid == null || seats.seat4.uid != seats.seat5.uid);
+      }
+
       allow read: if signedIn();
 
       allow create: if signedIn()
@@ -198,7 +235,7 @@ service cloud.firestore {
         && request.resource.data.title is string
         && request.resource.data.title.size() > 0
         && request.resource.data.title.size() <= 100
-        && request.resource.data.seats is map
+        && validSeats(request.resource.data.seats)
         && request.resource.data.keys().hasOnly([
           'roomId', 'title', 'hostUid', 'hostName', 'country',
           'status', 'createdAt', 'seats'
@@ -213,6 +250,14 @@ service cloud.firestore {
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
               'status', 'endedAt'
             ])
+          )
+          ||
+          (
+            request.resource.data.status == resource.data.status
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'seats'
+            ])
+            && validSeats(request.resource.data.seats)
           )
           ||
           (
@@ -236,6 +281,47 @@ service cloud.firestore {
         );
 
       allow delete: if false;
+
+      match /guest_requests/{guestUid} {
+        function roomHost() {
+          return get(/databases/$(database)/documents/live_rooms/$(roomId)).data.hostUid;
+        }
+
+        allow get, list: if signedIn()
+          && (request.auth.uid == guestUid || request.auth.uid == roomHost());
+
+        allow create: if signedIn()
+          && request.auth.uid == guestUid
+          && guestUid != roomHost()
+          && get(/databases/$(database)/documents/live_rooms/$(roomId)).data.status == 'live'
+          && request.resource.data.keys().hasOnly([
+            'uid', 'name', 'status', 'createdAt'
+          ])
+          && request.resource.data.uid == guestUid
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 50
+          && request.resource.data.status == 'pending'
+          && request.resource.data.createdAt == request.time;
+
+        allow update: if signedIn()
+          && request.auth.uid == roomHost()
+          && resource.data.status == 'pending'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'seat', 'processedAt'
+          ])
+          && request.resource.data.status in ['accepted', 'rejected']
+          && request.resource.data.processedAt == request.time
+          && (
+            (request.resource.data.status == 'accepted'
+              && request.resource.data.seat in ['seat1', 'seat2', 'seat3', 'seat4', 'seat5'])
+            || request.resource.data.status == 'rejected'
+          );
+
+        allow delete: if signedIn()
+          && request.auth.uid == guestUid
+          && resource.data.status in ['rejected', 'cancelled'];
+      }
     }
 
     match /withdrawal_requests/{requestId} {
