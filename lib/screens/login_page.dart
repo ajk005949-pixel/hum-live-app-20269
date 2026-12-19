@@ -106,23 +106,28 @@ class _LoginPageState extends State<LoginPage> {
 
     final existingData = userDoc.data() ?? <String, dynamic>{};
 
-    await userRef.update({
-      'email': user.email ?? '',
-      'updatedAt': FieldValue.serverTimestamp(),
-      if (user.displayName != null) 'name': user.displayName,
-      if (user.photoURL != null) 'photoUrl': user.photoURL,
-    });
-
-    // Keep a separate, email-free public profile for Explore.
-    await firestore.collection('public_profiles').doc(user.uid).set({
-      'uid': user.uid,
-      'name': user.displayName ?? existingData['name'] ?? name,
-      'country': existingData['country'] ?? 'Not set',
-      'photoUrl': user.photoURL ?? existingData['photoUrl'] ?? '',
-      'aboutMe': existingData['aboutMe'] ?? '',
-      'isPrivate': existingData['isPrivate'] == true,
-      'updatedAt': FieldValue.serverTimestamp(),
-    });
+    // The private profile is the source of truth for authentication routing.
+    // Do not block login by updating legacy profile fields here: older records
+    // may not satisfy today's strict update rules, and profile editing belongs
+    // in the Profile screen where missing fields can be handled explicitly.
+    //
+    // The public discovery document is secondary. A rules mismatch or a
+    // missing public_profiles document must never strand an authenticated
+    // user on the login screen.
+    try {
+      await firestore.collection('public_profiles').doc(user.uid).set({
+        'uid': user.uid,
+        'name': user.displayName ?? existingData['name'] ?? name,
+        'country': existingData['country'] ?? 'Pakistan',
+        'photoUrl': user.photoURL ?? existingData['photoUrl'] ?? '',
+        'aboutMe': existingData['aboutMe'] ?? '',
+        'isPrivate': existingData['isPrivate'] == true,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+    } catch (publicProfileError, stackTrace) {
+      debugPrint('HUM LIVE public profile sync deferred: $publicProfileError');
+      debugPrintStack(stackTrace: stackTrace);
+    }
 
     return existingData;
   }
@@ -163,9 +168,11 @@ class _LoginPageState extends State<LoginPage> {
           ),
         ),
       );
-    } catch (e) {
+    } catch (e, stackTrace) {
+      debugPrint('HUM LIVE private profile load/recovery failed: $e');
+      debugPrintStack(stackTrace: stackTrace);
       message(
-        'Login succeeded, but your profile could not be loaded. Please check your connection and try again.',
+        'Your account is signed in, but its private profile needs recovery. Please retry or contact support if this continues.',
       );
     }
   }
