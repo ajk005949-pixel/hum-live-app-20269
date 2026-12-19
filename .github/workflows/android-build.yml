@@ -116,40 +116,60 @@ jobs:
       - name: Resolve Flutter packages
         run: flutter pub get
 
-      - name: Raise Agora Android library compile SDK
+      - name: Align Flutter plugin Android compile SDK
         shell: bash
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          import re
 
           pub_cache = Path.home() / ".pub-cache" / "hosted" / "pub.dev"
-          gradle_files = list(pub_cache.glob("agora_rtc_engine-*/android/build.gradle"))
+          if not pub_cache.exists():
+              raise SystemExit("Resolved Flutter Pub cache was not found")
+
+          # Some older Flutter plugins pin their own Android compile SDK,
+          # independently of the app's compileSdk. Raise explicit numeric
+          # declarations across resolved plugins so AndroidX AAR metadata
+          # checks use the same supported API level.
+          gradle_files = sorted({
+              *pub_cache.glob("*/android/build.gradle"),
+              *pub_cache.glob("*/android/build.gradle.kts"),
+          })
           if not gradle_files:
-              raise SystemExit("Agora Android Gradle file was not found in the resolved Pub cache")
+              raise SystemExit("No resolved Flutter plugin Android Gradle files were found")
 
-          updated = False
+          declaration = re.compile(
+              r"^(\\s*)(compileSdkVersion|compileSdk)(\\s*=\\s*|\\s+)(\\d+)(\\s*(?://.*)?)$"
+          )
+          changed = []
           for gradle in gradle_files:
-              lines = gradle.read_text().splitlines()
-              revised = []
-              found = False
-              for line in lines:
-                  stripped = line.strip()
-                  if stripped.startswith(("compileSdkVersion ", "compileSdkVersion=", "compileSdk ", "compileSdk=")):
-                      indent = line[:len(line) - len(line.lstrip())]
-                      key = "compileSdkVersion" if stripped.startswith("compileSdkVersion") else "compileSdk"
-                      separator = " = " if "=" in stripped else " "
-                      revised.append(indent + key + separator + "36")
-                      found = True
-                  else:
-                      revised.append(line)
-              if found:
-                  gradle.write_text("\n".join(revised) + "\n")
-                  updated = True
-              if any(line.strip() in ("compileSdk 36", "compileSdk = 36", "compileSdkVersion 36", "compileSdkVersion = 36") for line in revised):
-                  updated = True
+              original = gradle.read_text()
+              revised_lines = []
+              file_changed = False
+              for line in original.splitlines():
+                  match = declaration.match(line)
+                  if match and int(match.group(4)) < 36:
+                      line = (
+                          match.group(1) + match.group(2) + match.group(3)
+                          + "36" + match.group(5)
+                      )
+                      file_changed = True
+                  revised_lines.append(line)
+              if file_changed:
+                  gradle.write_text("\\n".join(revised_lines) + "\\n")
+                  changed.append(str(gradle))
 
-          if not updated:
-              raise SystemExit("Could not raise Agora Android library compile SDK to 36")
+          iris_files = list(pub_cache.glob("iris_method_channel-*/android/build.gradle"))
+          iris_files += list(pub_cache.glob("iris_method_channel-*/android/build.gradle.kts"))
+          if not iris_files:
+              raise SystemExit("iris_method_channel Android Gradle file was not found")
+          for gradle in iris_files:
+              content = gradle.read_text()
+              if re.search(r"compileSdkVersion\\s+31\\b|compileSdk\\s*=\\s*31\\b", content):
+                  raise SystemExit(f"iris_method_channel compile SDK is still pinned to 31: {gradle}")
+
+          print(f"Updated {len(changed)} Flutter plugin Gradle file(s) to compileSdk 36.")
+          print("Verified iris_method_channel no longer declares compileSdk 31.")
           PY
 
       - name: Build installable debug APK
