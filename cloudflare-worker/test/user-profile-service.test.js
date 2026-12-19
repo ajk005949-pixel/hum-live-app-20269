@@ -1,7 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
-import { ensureUserProfile } from "../src/user-profile-service.js";
+import {
+  ensureUserProfile,
+  searchUserByNumericId,
+} from "../src/user-profile-service.js";
 
 const { privateKey } = generateKeyPairSync("rsa", {
   modulusLength: 2048,
@@ -119,4 +122,53 @@ test("existing valid numeric ID is preserved and not reassigned", async () => {
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+
+test("numeric User ID search returns only public profile fields", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, options = {}) => {
+    if (String(url) === "https://oauth2.googleapis.com/token") {
+      return Response.json({ access_token: "test-access-token" });
+    }
+    assert.match(String(url), /documents:runQuery$/);
+    const query = JSON.parse(options.body).structuredQuery;
+    assert.equal(query.where.fieldFilter.value.integerValue, "345678901");
+    return Response.json([{
+      document: {
+        name: "projects/hum-live-test/databases/(default)/documents/users/firebase-uid-3",
+        fields: {
+          userIdNumber: { integerValue: "345678901" },
+          name: { stringValue: "Public Viewer" },
+          email: { stringValue: "private@example.com" },
+          country: { stringValue: "Pakistan" },
+          photoUrl: { stringValue: "https://example.com/p.png" },
+          aboutMe: { stringValue: "Hello" },
+          followersCount: { integerValue: "12" },
+          followingCount: { integerValue: "4" },
+          vipLevel: { integerValue: "1" },
+        },
+      },
+    }]);
+  };
+
+  try {
+    const profile = await searchUserByNumericId({
+      userIdNumber: 345678901,
+      env,
+    });
+    assert.equal(profile.uid, "firebase-uid-3");
+    assert.equal(profile.name, "Public Viewer");
+    assert.equal(profile.country, "Pakistan");
+    assert.equal("email" in profile, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("numeric User ID search rejects malformed IDs", async () => {
+  await assert.rejects(
+    searchUserByNumericId({ userIdNumber: 123, env }),
+    /valid 9-digit/,
+  );
 });
