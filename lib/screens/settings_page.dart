@@ -408,13 +408,26 @@ class SettingsPage extends StatelessWidget {
     }
 
     try {
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(user.uid)
-          .set({
+      final firestore = FirebaseFirestore.instance;
+      await firestore.collection('users').doc(user.uid).set({
         field: value,
         'updatedAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
+
+      // Keep the public discovery record aligned with the private-account switch.
+      if (field == 'isPrivate') {
+        final privateDoc = await firestore.collection('users').doc(user.uid).get();
+        final data = privateDoc.data() ?? <String, dynamic>{};
+        await firestore.collection('public_profiles').doc(user.uid).set({
+          'uid': user.uid,
+          'name': data['name'] ?? user.displayName ?? 'User',
+          'country': data['country'] ?? 'Not set',
+          'photoUrl': data['photoUrl'] ?? user.photoURL ?? '',
+          'aboutMe': data['aboutMe'] ?? '',
+          'isPrivate': value == true,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      }
 
       if (context.mounted) {
         _showMessage(context, 'Setting saved successfully.');
