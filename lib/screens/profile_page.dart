@@ -104,11 +104,21 @@ class ProfilePage extends StatelessWidget {
               }
 
               try {
-                await FirebaseFirestore.instance.collection('users').doc(user.uid).update({
+                final firestore = FirebaseFirestore.instance;
+                await firestore.collection('users').doc(user.uid).update({
                   'name': newName,
                   'callingCode': newCallingCode,
                   'aboutMe': newAbout,
                   'photoUrl': newPhotoUrl,
+                  'updatedAt': FieldValue.serverTimestamp(),
+                });
+                await firestore.collection('public_profiles').doc(user.uid).set({
+                  'uid': user.uid,
+                  'name': newName,
+                  'country': country,
+                  'photoUrl': newPhotoUrl,
+                  'aboutMe': newAbout,
+                  'isPrivate': false,
                   'updatedAt': FieldValue.serverTimestamp(),
                 });
                 if (dialogContext.mounted) Navigator.pop(dialogContext);
