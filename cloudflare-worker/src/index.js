@@ -8,6 +8,7 @@ import {
   hasPremiumRoomAccess,
   purchasePremiumRoomEntry,
 } from "./premium-entry-transaction-service.js";
+import { ensureNumericUserId } from "./numeric-user-id-service.js";
 import {
   countFirestoreCollection,
   getFirestoreAccessToken,
@@ -104,6 +105,50 @@ export default {
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/health") {
       return json({ ok: true, service: "HUM LIVE API Worker" });
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/profile/ensure-user-id") {
+      try {
+        if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON) return json({ error: "User ID service is not configured." }, 503);
+        const { uid } = await verifyFirebaseToken(request, env);
+        const accessToken = await getFirestoreAccessToken(env);
+        const result = await ensureNumericUserId({ uid, env, accessToken });
+        return json({ ok: true, ...result });
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 : error.status || (error.message?.includes("not configured") ? 503 : 500);
+        return json({ error: status === 401 ? "Authentication required." : status === 404 ? "User profile is not ready yet." : status === 409 ? "User ID allocation needs a safe retry or administrator review." : status === 503 ? "User ID service is not configured." : "Could not assign a numeric User ID." }, status);
+      }
+    }
+
+    const numericLookup = url.pathname.split("/");
+    if (request.method === "GET" && numericLookup.length === 5 && numericLookup[1] === "api" && numericLookup[2] === "users" && numericLookup[3] === "by-id") {
+      try {
+        if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON) return json({ error: "User lookup service is not configured." }, 503);
+        const { uid } = await verifyFirebaseToken(request, env);
+        const numericId = Number(numericLookup[4]);
+        if (!/^\d{9}$/.test(numericLookup[4]) || !Number.isSafeInteger(numericId) || numericId < 100000001) return json({ error: "A valid numeric User ID is required." }, 400);
+        const accessToken = await getFirestoreAccessToken(env);
+        let reverse;
+        try { reverse = await getFirestoreDocument(env, accessToken, "user_ids/" + numericId); }
+        catch (error) { if (error.status === 404) return json({ error: "User not found." }, 404); throw error; }
+        const targetUid = reverse.fields?.uid?.stringValue;
+        if (typeof targetUid !== "string" || !targetUid) return json({ error: "User ID index requires administrator review." }, 409);
+        const profile = await getFirestoreDocument(env, accessToken, "public_profiles/" + targetUid).catch((error) => error.status === 404 ? null : Promise.reject(error));
+        if (!profile) return json({ error: "User profile is not available." }, 404);
+        const fields = Object.fromEntries(Object.entries(profile.fields || {}).map(([key, value]) => [key, firestoreValue(value)]));
+        if (fields.isPrivate === true && targetUid !== uid) return json({ error: "This profile is private." }, 403);
+        return json({ ok: true, user: {
+          userId: numericId,
+          ...(targetUid === uid ? { uid: targetUid } : {}),
+          name: typeof fields.name === "string" ? fields.name : "",
+          country: typeof fields.country === "string" ? fields.country : "",
+          photoUrl: typeof fields.photoUrl === "string" ? fields.photoUrl : "",
+          aboutMe: typeof fields.aboutMe === "string" ? fields.aboutMe : "",
+        } });
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 : error.status || (error.message?.includes("not configured") ? 503 : 500);
+        return json({ error: status === 401 ? "Authentication required." : status === 503 ? "User lookup service is not configured." : "Could not look up this User ID." }, status);
+      }
     }
 
     if (request.method === "POST" && url.pathname === "/api/account/deletion-request") {
