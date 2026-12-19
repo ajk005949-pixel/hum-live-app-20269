@@ -4,6 +4,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../main.dart';
 import 'streamer_dashboard_page.dart';
+import 'agency_dashboard_page.dart';
+import 'super_owner_dashboard_page.dart';
 import 'settings_page.dart';
 import 'privacy_security_page.dart';
 
@@ -149,7 +151,9 @@ class ProfilePage extends StatelessWidget {
     final user = FirebaseAuth.instance.currentUser;
 
     final displayName = (data['name'] ?? name).toString();
-    final displayRole = (data['role'] ?? role).toString();
+    // Role is passed from HomePage after Firebase Custom Claims verification.
+    // Never trust the editable Firestore user profile for dashboard access.
+    final displayRole = role.trim().isEmpty ? 'User' : role.trim();
     final displayCountry = (data['country'] ?? country).toString();
     final displayCallingCode =
         (data['callingCode'] ?? callingCode).toString();
@@ -371,13 +375,51 @@ class ProfilePage extends StatelessWidget {
                 'Profile frames are not available yet. No purchase is enabled.'),
           ),
 
-          _profileTile(
-            Icons.video_camera_front,
-            'Streamer Status',
-            'View your streaming activity',
-            onTap: () => Navigator.push(context,
-                MaterialPageRoute(builder: (_) => const StreamerDashboardPage())),
-          ),
+          if (displayRole == 'Super Owner') ...[
+            _profileTile(
+              Icons.admin_panel_settings,
+              'Super Owner Dashboard',
+              'Platform-wide overview and controls',
+              onTap: () => Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => const SuperOwnerDashboardPage())),
+            ),
+            _profileTile(
+              Icons.business,
+              'Agency Owner Dashboard',
+              'Review agency dashboard access',
+              onTap: () => Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => const AgencyDashboardPage())),
+            ),
+            _profileTile(
+              Icons.video_camera_front,
+              'Streamer Dashboard',
+              'View streamer dashboard access',
+              onTap: () => Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => const StreamerDashboardPage())),
+            ),
+          ] else if (displayRole == 'Agency Owner') ...[
+            _profileTile(
+              Icons.business,
+              'Agency Owner Dashboard',
+              'View your agency dashboard',
+              onTap: () => Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => const AgencyDashboardPage())),
+            ),
+            _profileTile(
+              Icons.video_camera_front,
+              'Streamer Dashboard',
+              'View your own streamer dashboard',
+              onTap: () => Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => const StreamerDashboardPage())),
+            ),
+          ] else if (displayRole == 'Streamer')
+            _profileTile(
+              Icons.video_camera_front,
+              'Streamer Dashboard',
+              'View your own streaming activity',
+              onTap: () => Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => const StreamerDashboardPage())),
+            ),
 
           _profileTile(
             Icons.card_giftcard,
@@ -390,9 +432,9 @@ class ProfilePage extends StatelessWidget {
           _profileTile(
             Icons.history,
             'Live History',
-            'Open your completed live sessions',
-            onTap: () => Navigator.push(context,
-                MaterialPageRoute(builder: (_) => const StreamerDashboardPage())),
+            'Completed live-session history is not connected yet',
+            onTap: () => _showFeatureInfo(context, 'Live History',
+                'Your completed live-session history will appear here when its secure history service is connected.'),
           ),
 
           _profileTile(
