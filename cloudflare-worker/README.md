@@ -97,3 +97,14 @@ This source package is not a completed deployment. It must be installed, configu
 - `POST /api/account/deletion-request` — accepts a verified Firebase ID token only when the user's last sign-in is within five minutes. It creates a create-only `deletion_requests/{uid}` record with status `pending`; repeat requests are rejected rather than overwriting the first request.
 - The endpoint does **not** immediately delete the Firebase Auth account or user data. A trusted review/fulfillment process must first check wallet balances, withdrawals, disputes, agency obligations, and legally required financial records, then perform secure data cleanup and Auth deletion. Do not claim account deletion is complete when only a request has been submitted.
 - The Flutter Settings action uses the existing `HUM_LIVE_API_BASE_URL` build define. The service-account secret must be configured in Cloudflare for the endpoint to accept requests. The endpoint remains source code until the Worker is deployed.
+
+
+## Premium technical appeals (review workflow in progress)
+
+The Worker source adds these authenticated endpoints:
+
+- `POST /api/premium-session/appeal` — a host may submit one technical-issue report for their own completed Premium session. Supported categories are `connection_lost`, `app_crash`, `server_error`, `power_or_network`, and `other`. The report is stored as unverified host evidence; a client report never proves a platform failure or automatically cancels a penalty.
+- `GET /api/super-owner/premium-session-appeals` — lists pending reports. Requires both the Firebase custom claim `role: "Super Owner"` and a UID matching `SUPER_OWNER_UID`.
+- `POST /api/super-owner/premium-session-appeals/decision` — records an audited Super Owner decision. The reviewer must provide a reason. Decisions are `uphold_penalty` or `approve_financial_review`; the latter marks the settlement for a separately reconciled adjustment and does not itself move money.
+
+Appeal records are create-only per host/session, and review decisions use a Firestore transaction plus a create-only audit record to prevent duplicate decisions. Host-supplied reports remain explicitly unverified. A trusted platform incident signal integration, complete financial reversal/reconciliation, Flutter host appeal UI, and Super Owner review UI are still required before this workflow is production-ready. Do not deploy or describe the appeal flow as complete until those safeguards and end-to-end tests are finished.
