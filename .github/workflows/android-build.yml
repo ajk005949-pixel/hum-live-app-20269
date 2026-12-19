@@ -95,7 +95,7 @@ jobs:
           changed = 0
           for path in matches:
               content = path.read_text()
-              updated, count = re.subn(r"(compileSdkVersion\\s+|compileSdk\\s*=\\s*)31\\b", r"\\g<1>35", content)
+              updated, count = re.subn(r"(compileSdkVersion\s+|compileSdk\s*=\s*)31\b", r"\g<1>35", content)
               if count:
                   path.write_text(updated)
                   changed += count
