@@ -498,10 +498,10 @@ class _LoginPageState extends State<LoginPage> {
                 borderSide: BorderSide(color: humPink.withOpacity(0.2)),
               ),
             ),
-            items: signupCountries.entries.map((entry) {
+            items: signupCountries.map((country) {
               return DropdownMenuItem<String>(
-                value: entry.key,
-                child: Text('${entry.key} (${entry.value})'),
+                value: country,
+                child: Text(country),
               );
             }).toList(),
             onChanged: loading ? null : (value) {
