@@ -138,10 +138,32 @@ class _LoginPageState extends State<LoginPage> {
     String? signupCallingCode,
   }) async {
     try {
+      String? resolvedCountry = signupCountry;
+      String? resolvedCallingCode = signupCallingCode;
+
+      // Existing Firebase Auth accounts can outlive a missing Firestore
+      // profile. Never create one with the "Not set" placeholder because
+      // current Firestore rules intentionally reject that value. Recover
+      // missing profiles for both Google and Email sign-in.
+      if (resolvedCountry == null || resolvedCallingCode == null) {
+        final existingProfile =
+            await firestore.collection('users').doc(user.uid).get();
+        if (!existingProfile.exists) {
+          final selection = await _chooseCountryForGoogleSignup();
+          if (!mounted) return;
+          if (selection == null) {
+            await auth.signOut();
+            return;
+          }
+          resolvedCountry = selection['country'];
+          resolvedCallingCode = selection['callingCode'];
+        }
+      }
+
       final profile = await saveUserProfile(
         user,
-        signupCountry: signupCountry,
-        signupCallingCode: signupCallingCode,
+        signupCountry: resolvedCountry,
+        signupCallingCode: resolvedCallingCode,
       );
 
       if (!mounted) return;
