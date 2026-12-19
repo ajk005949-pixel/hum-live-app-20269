@@ -308,26 +308,29 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
         // The host's voluntary end action is blocked until the mandatory
         // 15-minute minimum. Firestore Rules independently enforce this.
         final room = await _roomRef.get();
-        final createdAt = room.data()?['createdAt'];
-        if (createdAt is! Timestamp) {
-          throw Exception('The live start time could not be verified.');
-        }
-        final earliestEnd = createdAt.toDate().add(const Duration(minutes: 15));
-        final remaining = earliestEnd.difference(DateTime.now());
-        if (remaining > Duration.zero) {
-          final minutes = remaining.inMinutes;
-          final seconds = remaining.inSeconds % 60;
-          if (mounted) {
-            setState(() => _ending = false);
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(
-                  'You can end this Premium/Live session after the 15-minute minimum. Please wait ${minutes}m ${seconds}s.',
-                ),
-              ),
-            );
+        final roomData = room.data() ?? {};
+        if (roomData['premiumEntryEnabled'] == true) {
+          final createdAt = roomData['createdAt'];
+          if (createdAt is! Timestamp) {
+            throw Exception('The live start time could not be verified.');
           }
-          return;
+          final earliestEnd = createdAt.toDate().add(const Duration(minutes: 15));
+          final remaining = earliestEnd.difference(DateTime.now());
+          if (remaining > Duration.zero) {
+            final minutes = remaining.inMinutes;
+            final seconds = remaining.inSeconds % 60;
+            if (mounted) {
+              setState(() => _ending = false);
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    'You can end this Premium session after the 15-minute minimum. Please wait ${minutes}m ${seconds}s.',
+                  ),
+                ),
+              );
+            }
+            return;
+          }
         }
         await _roomRef.update({
           'status': 'ended',
