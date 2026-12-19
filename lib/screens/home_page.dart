@@ -8,6 +8,7 @@ import 'chat_page.dart';
 import 'wallet_page.dart';
 import 'profile_page.dart';
 import 'live_room_page.dart';
+import '../services/hum_live_numeric_id_api.dart';
 
 const Color humPink = Color(0xFFD94391);
 const Color humLightPink = Color(0xFFFFF5FA);
@@ -121,6 +122,14 @@ class _HomePageState extends State<HomePage> {
         currentRole = verifiedRole;
         isLoadingProfile = false;
       });
+
+      // Assign the immutable numeric ID through the trusted Worker.
+      // Login remains usable if the Worker has not yet been deployed/configured.
+      try {
+        await HumLiveNumericIdApi().ensureAssigned();
+      } catch (error) {
+        debugPrint('HUM LIVE numeric User ID assignment pending: $error');
+      }
     } catch (e) {
       debugPrint('HUM LIVE profile loading error: $e');
       if (!mounted) return;
