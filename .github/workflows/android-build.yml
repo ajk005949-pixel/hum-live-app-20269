@@ -1,0 +1,74 @@
+name: HUM LIVE Android Build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate Android platform project
+        run: flutter create --platforms=android --org com.humlive --project-name hum_live .
+
+      - name: Configure Firebase Android plugin and application ID
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          settings = Path("android/settings.gradle")
+          if not settings.exists():
+              settings = Path("android/settings.gradle.kts")
+          app = Path("android/app/build.gradle")
+          if not app.exists():
+              app = Path("android/app/build.gradle.kts")
+
+          s = settings.read_text()
+          if "com.google.gms.google-services" not in s:
+              marker = "plugins {"
+              if marker not in s:
+                  raise SystemExit("Could not find Android Gradle plugins block in settings.gradle")
+              s = s.replace(marker, marker + "\\n    id 'com.google.gms.google-services' version '4.4.2' apply false", 1)
+              settings.write_text(s)
+
+          a = app.read_text()
+          if "com.google.gms.google-services" not in a:
+              marker = "plugins {"
+              if marker not in a:
+                  raise SystemExit("Could not find Android app plugins block")
+              a = a.replace(marker, marker + "\\n    id 'com.google.gms.google-services'", 1)
+          import re
+          a = re.sub(r"applicationId\\s+['\"][^'\"]+['\"]", 'applicationId "com.humlive.app"', a, count=1)
+          a = re.sub(r"namespace\\s+['\"][^'\"]+['\"]", 'namespace "com.humlive.app"', a, count=1)
+          app.write_text(a)
+          PY
+          mkdir -p android/app
+          test -f google-services.json && cp google-services.json android/app/google-services.json
+
+      - name: Resolve Flutter packages
+        run: flutter pub get
+
+      - name: Build installable debug APK
+        run: flutter build apk --debug
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: HUM-LIVE-debug-APK
+          path: build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
