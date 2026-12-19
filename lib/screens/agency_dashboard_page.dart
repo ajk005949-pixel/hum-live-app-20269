@@ -1,159 +1,239 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../main.dart';
+import '../services/hum_live_agency_api.dart';
 
-/// Agency dashboard intentionally shows no invented member or revenue data.
-/// Agency records must come from a trusted Super Owner-managed backend before
-/// this screen can display operational information or offer management actions.
-class AgencyDashboardPage extends StatelessWidget {
+class AgencyDashboardPage extends StatefulWidget {
   const AgencyDashboardPage({super.key});
+
+  @override
+  State<AgencyDashboardPage> createState() => _AgencyDashboardPageState();
+}
+
+class _AgencyDashboardPageState extends State<AgencyDashboardPage> {
+  final HumLiveAgencyApi _api = HumLiveAgencyApi();
+  bool _checkingAccess = true;
+  bool _allowed = false;
+  String? _accessError;
+  Future<HumLiveAgencyOverview>? _overviewFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _verifyAccess();
+  }
+
+  Future<void> _verifyAccess() async {
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) throw StateError('Please sign in again.');
+      final token = await user.getIdTokenResult(true);
+      final role = token.claims?['role'];
+      final allowed = role == 'Agency Owner' || role == 'Super Owner';
+      if (!mounted) return;
+      setState(() {
+        _allowed = allowed;
+        _checkingAccess = false;
+        _accessError = allowed
+            ? null
+            : 'Only verified Agency Owners and the Super Owner can open this dashboard.';
+        _overviewFuture = allowed ? _api.fetchOverview() : null;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _allowed = false;
+        _checkingAccess = false;
+        _overviewFuture = null;
+        _accessError = 'Could not verify dashboard access. Please sign in again.';
+      });
+    }
+  }
+
+  void _refresh() {
+    if (!_allowed) {
+      _verifyAccess();
+      return;
+    }
+    setState(() => _overviewFuture = _api.fetchOverview());
+  }
+
+  @override
+  void dispose() {
+    _api.close();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: humLightPink,
       appBar: AppBar(
-        title: const Text(
-          'Agency Dashboard',
-          style: TextStyle(fontWeight: FontWeight.bold),
-        ),
+        title: const Text('Agency Dashboard',
+            style: TextStyle(fontWeight: FontWeight.bold)),
         backgroundColor: humPink,
         foregroundColor: Colors.white,
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(colors: [humPink, humGold]),
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: const Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(Icons.business, color: Colors.white, size: 38),
-                SizedBox(height: 12),
-                Text(
-                  'HUM LIVE Agency',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 23,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                SizedBox(height: 5),
-                Text(
-                  'Agency Owner Dashboard',
-                  style: TextStyle(color: Colors.white),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 20),
-          const Text(
-            'Agency Overview',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 12),
-          GridView.count(
-            crossAxisCount: 2,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            crossAxisSpacing: 12,
-            mainAxisSpacing: 12,
-            childAspectRatio: 1.5,
-            children: const [
-              _StatusCard('Total Members', 'Not connected', Icons.people),
-              _StatusCard('Active Streamers', 'Not connected', Icons.videocam),
-              _StatusCard(
-                'Pending Requests',
-                'Not connected',
-                Icons.pending_actions,
-              ),
-              _StatusCard(
-                'Agency Earnings',
-                'Not connected',
-                Icons.account_balance_wallet,
-              ),
-            ],
-          ),
-          const SizedBox(height: 24),
-          const Text(
-            'Agency Members',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 10),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(18),
-              child: Column(
-                children: [
-                  Icon(Icons.people_outline, size: 34, color: humPink),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Member records are not connected yet.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 5),
-                  const Text(
-                    'No sample names or invented member counts are shown.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: Colors.black54, fontSize: 12),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 20),
-          const Text(
-            'Agency Management',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 10),
-          const _UnavailableAction(
-            icon: Icons.person_add,
-            title: 'Member Requests',
-            subtitle: 'Available after secure agency membership integration',
-          ),
-          const _UnavailableAction(
-            icon: Icons.videocam,
-            title: 'Streamer Management',
-            subtitle: 'Available after verified member records are connected',
-          ),
-          const _UnavailableAction(
-            icon: Icons.bar_chart,
-            title: 'Earnings and Reports',
-            subtitle: 'Available after verified revenue ledger integration',
-          ),
-          const _UnavailableAction(
-            icon: Icons.settings,
-            title: 'Agency Settings',
-            subtitle: 'Agency profile changes require Super Owner backend approval',
-          ),
-          const SizedBox(height: 18),
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: Colors.orange.shade50,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: Colors.orange.shade200),
-            ),
-            child: const Text(
-              'SECURITY NOTICE\n'
-              'Agency membership, activation, owner assignment and revenue '
-              'eligibility must be controlled by the verified Super Owner '
-              'through the trusted backend. This screen does not approve '
-              'members or change financial records.',
-              style: TextStyle(fontSize: 13),
-            ),
+        actions: [
+          IconButton(
+            tooltip: 'Refresh dashboard',
+            onPressed: _refresh,
+            icon: const Icon(Icons.refresh),
           ),
         ],
       ),
+      body: _checkingAccess
+          ? const Center(child: CircularProgressIndicator(color: humPink))
+          : !_allowed
+              ? _AccessDenied(message: _accessError ?? 'Access denied.')
+              : FutureBuilder<HumLiveAgencyOverview>(
+                  future: _overviewFuture,
+                  builder: (context, snapshot) {
+                    if (snapshot.connectionState == ConnectionState.waiting) {
+                      return const Center(
+                          child: CircularProgressIndicator(color: humPink));
+                    }
+                    if (snapshot.hasError || !snapshot.hasData) {
+                      return _LoadError(
+                        message: snapshot.error?.toString() ??
+                            'Agency overview is not available.',
+                        onRetry: _refresh,
+                      );
+                    }
+                    return _buildOverview(snapshot.data!);
+                  },
+                ),
     );
   }
+
+  Widget _buildOverview(HumLiveAgencyOverview data) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(colors: [humPink, humGold]),
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Icon(Icons.business, color: Colors.white, size: 38),
+              const SizedBox(height: 12),
+              Text(data.agencyName,
+                  style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 23,
+                      fontWeight: FontWeight.bold)),
+              const SizedBox(height: 5),
+              const Text('Verified Agency Overview',
+                  style: TextStyle(color: Colors.white)),
+            ],
+          ),
+        ),
+        const SizedBox(height: 20),
+        const Text('Agency Overview',
+            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 12),
+        GridView.count(
+          crossAxisCount: 2,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          crossAxisSpacing: 12,
+          mainAxisSpacing: 12,
+          childAspectRatio: 1.5,
+          children: [
+            _StatusCard('Total Members', data.totalMembers.toString(),
+                Icons.people),
+            _StatusCard('Active Streamers', data.activeStreamers.toString(),
+                Icons.videocam),
+            _StatusCard('Pending Requests', data.pendingRequests.toString(),
+                Icons.pending_actions),
+            _StatusCard('Agency Earnings',
+                'PKR ${(data.earningsMinor / 100).toStringAsFixed(2)}',
+                Icons.account_balance_wallet),
+          ],
+        ),
+        const SizedBox(height: 20),
+        const Text('Agency Management',
+            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 10),
+        const _UnavailableAction(
+          icon: Icons.person_add,
+          title: 'Member Requests',
+          subtitle: 'Request approval controls are not enabled yet',
+        ),
+        const _UnavailableAction(
+          icon: Icons.videocam,
+          title: 'Streamer Management',
+          subtitle: 'Member-level details will be connected after access testing',
+        ),
+        const _UnavailableAction(
+          icon: Icons.bar_chart,
+          title: 'Earnings and Reports',
+          subtitle: 'Verified balance is shown; detailed statements are not connected yet',
+        ),
+        const _UnavailableAction(
+          icon: Icons.settings,
+          title: 'Agency Settings',
+          subtitle: 'Agency ownership and settings remain Super Owner controlled',
+        ),
+        const SizedBox(height: 12),
+        Text(
+          'Updated: ${data.generatedAt.toLocal()}',
+          style: const TextStyle(color: Colors.black54, fontSize: 11),
+        ),
+        const SizedBox(height: 12),
+        const Text(
+          'Security: figures are loaded from the trusted backend. Agency owners cannot choose another agency or change membership and revenue records from this screen.',
+          style: TextStyle(color: Colors.black54, fontSize: 12),
+        ),
+      ],
+    );
+  }
+}
+
+class _AccessDenied extends StatelessWidget {
+  final String message;
+  const _AccessDenied({required this.message});
+
+  @override
+  Widget build(BuildContext context) => Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Icon(Icons.lock_outline, size: 48, color: humPink),
+            const SizedBox(height: 12),
+            Text(message, textAlign: TextAlign.center),
+          ]),
+        ),
+      );
+}
+
+class _LoadError extends StatelessWidget {
+  final String message;
+  final VoidCallback onRetry;
+  const _LoadError({required this.message, required this.onRetry});
+
+  @override
+  Widget build(BuildContext context) => Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Icon(Icons.cloud_off, size: 44, color: humPink),
+            const SizedBox(height: 12),
+            Text(message, textAlign: TextAlign.center),
+            const SizedBox(height: 12),
+            ElevatedButton.icon(
+              onPressed: onRetry,
+              icon: const Icon(Icons.refresh),
+              label: const Text('Try again'),
+            ),
+          ]),
+        ),
+      );
 }
 
 class _StatusCard extends StatelessWidget {
@@ -180,10 +260,9 @@ class _StatusCard extends StatelessWidget {
         children: [
           Icon(icon, color: humPink, size: 26),
           const SizedBox(height: 8),
-          Text(
-            value,
-            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
-          ),
+          Text(value,
+              style:
+                  const TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
           Text(title, style: const TextStyle(fontSize: 12)),
         ],
       ),
@@ -203,16 +282,14 @@ class _UnavailableAction extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 9),
-      child: ListTile(
-        leading: Icon(icon, color: Colors.black38),
-        title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
-        subtitle: Text(subtitle),
-        trailing: const Icon(Icons.lock_outline, color: Colors.black38),
-        enabled: false,
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Card(
+        margin: const EdgeInsets.only(bottom: 9),
+        child: ListTile(
+          leading: Icon(icon, color: Colors.black38),
+          title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+          subtitle: Text(subtitle),
+          trailing: const Icon(Icons.lock_outline, color: Colors.black38),
+          enabled: false,
+        ),
+      );
 }
