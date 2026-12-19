@@ -45,7 +45,9 @@ export async function ensureNumericUserId({ uid, env, accessToken }) {
       }
 
       const existingId = integerField(user.fields?.userId);
-      if (existingId !== null && existingId > 0) {
+      // Preserve already-issued nine-digit IDs. Older short test/legacy IDs are
+      // upgraded once to the approved nine-digit format before being shown.
+      if (existingId !== null && existingId >= 100000001 && existingId <= 999999999) {
         await abortFirestoreTransaction(env, accessToken, transaction.transaction);
         return { userId: existingId, alreadyAssigned: true };
       }
@@ -58,8 +60,13 @@ export async function ensureNumericUserId({ uid, env, accessToken }) {
       }
       const nextId = lastIssued + 1;
       const reverseName = `${root}/user_ids/${nextId}`;
+      const oldReverseName = existingId !== null && existingId > 0
+        ? `${root}/user_ids/${existingId}`
+        : null;
       const reverseRead = await batchGetFirestoreDocuments(
-        env, accessToken, [reverseName], transaction.transaction,
+        env, accessToken,
+        oldReverseName ? [reverseName, oldReverseName] : [reverseName],
+        transaction.transaction,
       );
       if (reverseRead.some((item) => item.found?.name === reverseName)) {
         const error = new Error("Numeric ID index collision; retry after review.");
@@ -79,6 +86,10 @@ export async function ensureNumericUserId({ uid, env, accessToken }) {
           lastIssued: { integerValue: String(nextId) },
           updatedAt: { timestampValue: timestamp },
         }),
+        ...(oldReverseName && reverseRead.some((item) =>
+          item.found?.name === oldReverseName &&
+          item.found.fields?.uid?.stringValue === uid
+        ) ? [{ delete: { name: oldReverseName } }] : []),
         {
           update: {
             name: reverseName,
