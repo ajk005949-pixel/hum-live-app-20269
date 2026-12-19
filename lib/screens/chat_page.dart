@@ -34,6 +34,7 @@ class _ChatPageState extends State<ChatPage> {
   bool isSending = false;
   bool isOpeningChat = false;
   bool _markReadInFlight = false;
+  bool _pendingReadAgain = false;
   int _lastObservedMessageCount = 0;
 
   String get currentUid => _auth.currentUser!.uid;
@@ -48,17 +49,32 @@ class _ChatPageState extends State<ChatPage> {
     return '${ids[0]}_${ids[1]}';
   }
 
-  void _markIncomingMessagesRead(int messageCount, List<QueryDocumentSnapshot<Map<String, dynamic>>> messages) {
-    if (!_trustedChatEnabled || _markReadInFlight) return;
-    final hasIncoming = messages.any((doc) => doc.data()['senderId'] != currentUid);
+  void _markIncomingMessagesRead(
+    int messageCount,
+    List<QueryDocumentSnapshot<Map<String, dynamic>>> messages,
+  ) {
+    if (!_trustedChatEnabled) return;
+    final hasIncoming =
+        messages.any((doc) => doc.data()['senderId'] != currentUid);
     if (!hasIncoming || messageCount <= _lastObservedMessageCount) return;
     _lastObservedMessageCount = messageCount;
+    if (_markReadInFlight) {
+      _pendingReadAgain = true;
+      return;
+    }
+
     _markReadInFlight = true;
     final chatId = selectedChatId;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       try {
         if (mounted && chatId != null && selectedChatId == chatId) {
           await _chatApi.markRead(chatId: chatId);
+          while (_pendingReadAgain &&
+              mounted &&
+              selectedChatId == chatId) {
+            _pendingReadAgain = false;
+            await _chatApi.markRead(chatId: chatId);
+          }
         }
       } catch (error) {
         debugPrint('HUM LIVE incoming mark-read pending: $error');
@@ -111,6 +127,7 @@ class _ChatPageState extends State<ChatPage> {
       if (!mounted) return;
 
       _lastObservedMessageCount = 0;
+      _pendingReadAgain = false;
       setState(() {
         selectedChatId = id;
         selectedUserId = otherUid;
