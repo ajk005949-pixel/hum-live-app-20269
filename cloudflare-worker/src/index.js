@@ -12,6 +12,7 @@ import {
   countFirestoreCollection,
   getFirestoreAccessToken,
   getFirestoreDocument,
+  createFirestoreDocument,
 } from "./firestore-admin.js";
 
 const json = (data, status = 200) =>
@@ -59,7 +60,7 @@ async function verifyFirebaseToken(request, env) {
     throw new Error("Invalid Firebase ID token.");
   }
   if (!payload.sub) throw new Error("Invalid Firebase user.");
-  return { uid: payload.sub, idToken: match[1], role: payload.role || null };
+  return { uid: payload.sub, idToken: match[1], role: payload.role || null, authTime: payload.auth_time, signInProvider: payload.firebase?.sign_in_provider || "unknown" };
 }
 
 async function getRevenueBalance(env, accessToken, accountId) {
@@ -103,6 +104,50 @@ export default {
     if (request.method === "GET" && url.pathname === "/health") {
       return json({ ok: true, service: "HUM LIVE API Worker" });
     }
+
+    if (request.method === "POST" && url.pathname === "/api/account/deletion-request") {
+      try {
+        if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+          return json({ error: "Account deletion request service is not configured." }, 503);
+        }
+        const { uid, authTime, signInProvider } = await verifyFirebaseToken(request, env);
+        const now = Math.floor(Date.now() / 1000);
+        if (typeof authTime !== "number" || authTime > now + 30 || now - authTime > 300) {
+          return json({
+            error: "Recent sign-in required.",
+            code: "reauthentication-required",
+          }, 428);
+        }
+        const accessToken = await getFirestoreAccessToken(env);
+        try {
+          await createFirestoreDocument(env, accessToken, "deletion_requests", uid, {
+            uid: { stringValue: uid },
+            status: { stringValue: "pending" },
+            authProvider: { stringValue: String(signInProvider).slice(0, 80) },
+            requestedAt: { timestampValue: new Date().toISOString() },
+          });
+        } catch (error) {
+          if (error.status === 409) {
+            return json({ error: "An account deletion request already exists." }, 409);
+          }
+          throw error;
+        }
+        return json({
+          ok: true,
+          status: "pending",
+          message: "Your deletion request was securely submitted for review.",
+        }, 202);
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 :
+          error.status || (error.message?.includes("not configured") ? 503 : 500);
+        return json({
+          error: status === 401 ? "Authentication required." :
+            status === 503 ? "Account deletion request service is not configured." :
+            "Could not submit the account deletion request.",
+        }, status);
+      }
+    }
+
     if (request.method === "GET" && url.pathname === "/api/super-owner/overview") {
       try {
         if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON ||
