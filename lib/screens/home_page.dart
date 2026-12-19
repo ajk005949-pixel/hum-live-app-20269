@@ -87,6 +87,25 @@ class _HomePageState extends State<HomePage> {
     _loadUserData();
   }
 
+  String _verifiedRoleFromClaim(dynamic rawRole) {
+    final normalized = rawRole
+        .toString()
+        .trim()
+        .toLowerCase()
+        .replaceAll(RegExp(r'[_-]+'), ' ')
+        .replaceAll(RegExp(r'\\s+'), ' ');
+    switch (normalized) {
+      case 'super owner':
+        return 'Super Owner';
+      case 'agency owner':
+        return 'Agency Owner';
+      case 'streamer':
+        return 'Streamer';
+      default:
+        return 'User';
+    }
+  }
+
   Future<void> _loadUserData() async {
     final user = _auth.currentUser;
     if (user == null) {
@@ -99,30 +118,40 @@ class _HomePageState extends State<HomePage> {
     }
 
     try {
-      final document =
-          await _firestore.collection('users').doc(user.uid).get();
-      if (!document.exists) {
-        throw Exception('User profile does not exist');
-      }
-      final data = document.data() ?? <String, dynamic>{};
-
-      // Privileged roles must come from trusted Firebase Custom Claims.
+      // Role authorization comes only from trusted Firebase Custom Claims.
+      // Load it independently so a missing/offline profile document cannot
+      // hide the verified Agency Owner dashboard.
       final tokenResult = await user.getIdTokenResult(true);
-      final claims = tokenResult.claims ?? <String, dynamic>{};
-      final claimedRole = (claims['role'] ?? 'User').toString().trim();
-      final verifiedRole =
-          allowedRoles.contains(claimedRole) ? claimedRole : 'User';
+      final verifiedRole = _verifiedRoleFromClaim(tokenResult.claims?['role']);
+
+      String resolvedName = widget.name;
+      String resolvedCountry = widget.country;
+      try {
+        final document =
+            await _firestore.collection('users').doc(user.uid).get();
+        if (document.exists) {
+          final data = document.data() ?? <String, dynamic>{};
+          resolvedName =
+              (data['name'] ?? user.displayName ?? widget.name).toString();
+          resolvedCountry = (data['country'] ?? widget.country).toString();
+        } else {
+          debugPrint('HUM LIVE profile document is missing; using auth details.');
+          resolvedName = user.displayName ?? widget.name;
+        }
+      } catch (profileError) {
+        debugPrint('HUM LIVE profile data unavailable: $profileError');
+        resolvedName = user.displayName ?? widget.name;
+      }
 
       if (!mounted) return;
       setState(() {
-        userName =
-            (data['name'] ?? user.displayName ?? widget.name).toString();
-        country = (data['country'] ?? widget.country).toString();
+        userName = resolvedName;
+        country = resolvedCountry;
         currentRole = verifiedRole;
         isLoadingProfile = false;
       });
-    } catch (e) {
-      debugPrint('HUM LIVE profile loading error: $e');
+    } catch (error) {
+      debugPrint('HUM LIVE trusted role loading error: $error');
       if (!mounted) return;
       setState(() {
         currentRole = 'User';
