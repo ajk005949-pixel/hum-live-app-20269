@@ -8,6 +8,7 @@ import 'agency_dashboard_page.dart';
 import 'super_owner_dashboard_page.dart';
 import 'settings_page.dart';
 import 'privacy_security_page.dart';
+import '../services/hum_live_account_api.dart';
 
 class ProfilePage extends StatelessWidget {
   final String name;
@@ -337,6 +338,13 @@ class ProfilePage extends StatelessWidget {
                 MaterialPageRoute(builder: (_) => const PrivacySecurityPage())),
           ),
 
+          _profileTile(
+            Icons.delete_forever_outlined,
+            'Delete Account',
+            'Submit a secure account deletion request',
+            onTap: () => _requestAccountDeletion(context),
+          ),
+
           const SizedBox(height: 15),
 
           const Padding(
@@ -461,6 +469,55 @@ class ProfilePage extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  Future<void> _requestAccountDeletion(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Request Account Deletion?'),
+        content: const Text(
+          'This will securely submit an account deletion request for review. '
+          'Your account will not be deleted immediately. For security, sign in '
+          'again within 5 minutes before submitting. Any legally required records '
+          'may be retained as required by applicable rules.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Continue'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+
+    final api = HumLiveAccountApi();
+    try {
+      await api.submitDeletionRequest();
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Account deletion request submitted securely for review.'),
+        ),
+      );
+    } on HumLiveApiException catch (error) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.message)),
+      );
+    } catch (_) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not submit the deletion request. Please try again.')),
+      );
+    } finally {
+      api.close();
+    }
   }
 
   void _showFeatureInfo(BuildContext context, String title, String message) {
