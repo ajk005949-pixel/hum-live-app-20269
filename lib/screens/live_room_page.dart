@@ -35,6 +35,8 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
   bool _muted = false;
   bool _cameraOff = false;
   bool _ending = false;
+  bool _sendingChat = false;
+  final TextEditingController _liveChatController = TextEditingController();
   bool _premiumEntryRequired = false;
   bool _purchasingEntry = false;
   int? _premiumCoinPrice;
@@ -254,6 +256,154 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
     }
   }
 
+  Future<void> _sendLiveChatMessage() async {
+    final text = _liveChatController.text.trim();
+    final user = FirebaseAuth.instance.currentUser;
+    if (text.isEmpty || user == null || _sendingChat) return;
+    if (text.length > 500) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Message is too long (500 characters max).')),
+      );
+      return;
+    }
+    setState(() => _sendingChat = true);
+    _liveChatController.clear();
+    try {
+      final profile = await FirebaseFirestore.instance
+          .collection('users').doc(user.uid).get();
+      final name = (profile.data()?['name'] ??
+          user.displayName ?? 'HUM LIVE User').toString();
+      await _roomRef.collection('messages').add({
+        'senderId': user.uid,
+        'senderName': name,
+        'text': text,
+        'type': 'text',
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    } catch (error) {
+      _liveChatController.text = text;
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Message could not be sent. Try again.')),
+        );
+      }
+      debugPrint('Live chat send error: $error');
+    } finally {
+      if (mounted) setState(() => _sendingChat = false);
+    }
+  }
+
+  Widget _liveChatPanel() {
+    final currentUid = FirebaseAuth.instance.currentUser?.uid;
+    return Container(
+      height: 225,
+      color: const Color(0xFF171717),
+      child: Column(
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(14, 8, 14, 6),
+            child: Row(
+              children: [
+                Icon(Icons.chat_bubble, color: humPink, size: 17),
+                SizedBox(width: 7),
+                Text('Live Chat', style: TextStyle(
+                  color: Colors.white, fontWeight: FontWeight.bold)),
+              ],
+            ),
+          ),
+          Expanded(
+            child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+              stream: _roomRef.collection('messages')
+                  .orderBy('createdAt', descending: true)
+                  .limit(100)
+                  .snapshots(),
+              builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return const Center(child: Text(
+                    'Chat is temporarily unavailable.',
+                    style: TextStyle(color: Colors.white70, fontSize: 12)));
+                }
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Center(child: SizedBox(
+                    width: 18, height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2, color: humPink)));
+                }
+                final messages = snapshot.data?.docs ?? [];
+                if (messages.isEmpty) {
+                  return const Center(child: Text(
+                    'Say hello in the live chat!',
+                    style: TextStyle(color: Colors.white60, fontSize: 12)));
+                }
+                return ListView.builder(
+                  reverse: true,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+                  itemCount: messages.length,
+                  itemBuilder: (context, index) {
+                    final data = messages[index].data();
+                    final mine = data['senderId'] == currentUid;
+                    final sender = (data['senderName'] ?? 'HUM LIVE User').toString();
+                    final message = (data['text'] ?? '').toString();
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 3),
+                      child: RichText(text: TextSpan(
+                        children: [
+                          TextSpan(text: mine ? 'You: ' : '$sender: ',
+                            style: const TextStyle(
+                              color: humPink, fontWeight: FontWeight.bold,
+                              fontSize: 12)),
+                          TextSpan(text: message,
+                            style: const TextStyle(
+                              color: Colors.white, fontSize: 12)),
+                        ],
+                      )),
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(9, 5, 7, 7),
+              child: Row(
+                children: [
+                  Expanded(child: TextField(
+                    controller: _liveChatController,
+                    minLines: 1,
+                    maxLines: 2,
+                    maxLength: 500,
+                    style: const TextStyle(color: Colors.white, fontSize: 13),
+                    decoration: InputDecoration(
+                      counterText: '',
+                      hintText: 'Write a message...',
+                      hintStyle: const TextStyle(color: Colors.white54, fontSize: 12),
+                      filled: true,
+                      fillColor: const Color(0xFF303030),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(22),
+                        borderSide: BorderSide.none),
+                    ),
+                    onSubmitted: (_) => _sendLiveChatMessage(),
+                  )),
+                  IconButton(
+                    onPressed: _sendingChat ? null : _sendLiveChatMessage,
+                    icon: _sendingChat
+                      ? const SizedBox(width: 18, height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: humPink))
+                      : const Icon(Icons.send, color: humPink),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _toggleMicrophone() async {
     final engine = _engine;
     if (engine == null || !widget.isHost) return;
@@ -324,6 +474,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
 
   @override
   void dispose() {
+    _liveChatController.dispose();
     _disposeEngine();
     super.dispose();
   }
@@ -391,6 +542,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
         child: Column(
           children: [
             Expanded(
+              flex: 6,
               child: Stack(
                 fit: StackFit.expand,
                 children: [
@@ -540,6 +692,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
                   ],
                 ),
               ),
+            _liveChatPanel(),
           ],
         ),
       ),
