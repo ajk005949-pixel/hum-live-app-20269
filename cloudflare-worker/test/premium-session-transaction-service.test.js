@@ -21,15 +21,22 @@ const env = {
   }),
 };
 
+function encodeValue(value) {
+  if (typeof value === "string") return { stringValue: value };
+  if (typeof value === "boolean") return { booleanValue: value };
+  if (Number.isSafeInteger(value)) return { integerValue: String(value) };
+  if (value && typeof value === "object") {
+    return { mapValue: { fields: Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, encodeValue(item)]),
+    ) } };
+  }
+  return { timestampValue: value };
+}
+
 function firestoreDocument(collection, id, fields) {
   return {
     name: `projects/${projectId}/databases/(default)/documents/${collection}/${id}`,
-    fields: Object.fromEntries(Object.entries(fields).map(([key, value]) => {
-      if (typeof value === "string") return [key, { stringValue: value }];
-      if (typeof value === "boolean") return [key, { booleanValue: value }];
-      if (Number.isSafeInteger(value)) return [key, { integerValue: String(value) }];
-      return [key, { timestampValue: value }];
-    })),
+    fields: Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, encodeValue(value)])),
   };
 }
 
