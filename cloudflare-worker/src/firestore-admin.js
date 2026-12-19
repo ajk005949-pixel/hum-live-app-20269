@@ -169,6 +169,22 @@ export async function getFirestoreDocument(env, accessToken, documentPath, fetch
 }
 
 
+
+/** Create a document with a caller-selected ID; existing documents are never overwritten. */
+export async function createFirestoreDocument(env, accessToken, collectionId, documentId, fields, fetchImpl = fetch) {
+  if (typeof collectionId !== "string" || !/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(collectionId) ||
+      typeof documentId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(documentId) ||
+      !fields || typeof fields !== "object" || Array.isArray(fields)) {
+    throw new TypeError("Invalid Firestore document creation request.");
+  }
+  return firestoreRequest(
+    `${databaseRoot(env)}/documents/${encodeURIComponent(collectionId)}?documentId=${encodeURIComponent(documentId)}`,
+    accessToken,
+    { method: "POST", body: JSON.stringify({ fields }) },
+    fetchImpl,
+  );
+}
+
 /** Count documents in one top-level collection using Firestore aggregation. */
 export async function countFirestoreCollection(env, accessToken, collectionId, fetchImpl = fetch) {
   if (typeof collectionId !== "string" || !/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(collectionId)) {
