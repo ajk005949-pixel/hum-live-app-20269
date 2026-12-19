@@ -9,6 +9,20 @@ service cloud.firestore {
       return signedIn() && request.auth.token.role == 'Super Owner';
     }
 
+    function validSignupCountry(country, callingCode) {
+      return
+        (country == 'Pakistan' && callingCode == '+92') ||
+        (country == 'India' && callingCode == '+91') ||
+        (country == 'United Arab Emirates' && callingCode == '+971') ||
+        (country == 'Saudi Arabia' && callingCode == '+966') ||
+        (country == 'United Kingdom' && callingCode == '+44') ||
+        (country == 'United States' && callingCode == '+1') ||
+        (country == 'Bangladesh' && callingCode == '+880') ||
+        (country == 'Afghanistan' && callingCode == '+93') ||
+        (country == 'Turkey' && callingCode == '+90') ||
+        (country == 'Canada' && callingCode == '+1');
+    }
+
     match /users/{userId} {
       // Users may read their own private profile and edit only approved self-service fields.
       // Roles, wallet balances, counters and verification flags remain protected.
@@ -30,14 +44,7 @@ service cloud.firestore {
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0
         && request.resource.data.name.size() <= 50
-        && request.resource.data.country in [
-          'Pakistan', 'India', 'United Arab Emirates', 'Saudi Arabia',
-          'United Kingdom', 'United States', 'Bangladesh', 'Afghanistan',
-          'Turkey', 'Canada'
-        ]
-        && request.resource.data.callingCode in [
-          '+92', '+91', '+971', '+966', '+44', '+1', '+880', '+93', '+90'
-        ]
+        && validSignupCountry(request.resource.data.country, request.resource.data.callingCode)
         && request.resource.data.photoUrl is string
         && request.resource.data.photoUrl.size() <= 2048
         && request.resource.data.followersCount == 0
