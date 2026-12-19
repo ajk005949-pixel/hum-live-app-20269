@@ -16,6 +16,7 @@ class _AgencyDashboardPageState extends State<AgencyDashboardPage> {
   bool _checkingAccess = true;
   bool _allowed = false;
   bool _isSuperOwner = false;
+  int _portfolioPage = 0;
   String? _accessError;
   Future<HumLiveAgencyOverview>? _overviewFuture;
   Future<HumLiveAgencyPortfolio>? _portfolioFuture;
@@ -43,7 +44,8 @@ class _AgencyDashboardPageState extends State<AgencyDashboardPage> {
             ? null
             : 'Only verified Agency Owners and the Super Owner can open this dashboard.';
         _overviewFuture = allowed && !isSuperOwner ? _api.fetchOverview() : null;
-        _portfolioFuture = isSuperOwner ? _api.fetchPortfolio() : null;
+        _portfolioPage = 0;
+        _portfolioFuture = isSuperOwner ? _api.fetchPortfolio(page: 0) : null;
       });
     } catch (_) {
       if (!mounted) return;
@@ -63,7 +65,7 @@ class _AgencyDashboardPageState extends State<AgencyDashboardPage> {
     }
     setState(() {
       if (_isSuperOwner) {
-        _portfolioFuture = _api.fetchPortfolio();
+        _portfolioFuture = _api.fetchPortfolio(page: _portfolioPage);
       } else {
         _overviewFuture = _api.fetchOverview();
       }
@@ -167,7 +169,7 @@ class _AgencyDashboardPageState extends State<AgencyDashboardPage> {
         if (data.truncated)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 10),
-            child: Text('Only the first 10 agencies are displayed in this version; the remaining agencies are not shown yet.', style: TextStyle(color: Colors.deepOrange)),
+            child: Text('Agency directory is paginated. Use the controls below to view the remaining agencies.', style: TextStyle(color: Colors.black54)),
           ),
         const SizedBox(height: 18),
         const Text('Agency Directory', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
@@ -184,6 +186,36 @@ class _AgencyDashboardPageState extends State<AgencyDashboardPage> {
             ),
           )),
         const SizedBox(height: 12),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            OutlinedButton.icon(
+              onPressed: data.page > 0
+                  ? () {
+                      setState(() {
+                        _portfolioPage = data.page - 1;
+                        _portfolioFuture = _api.fetchPortfolio(page: _portfolioPage);
+                      });
+                    }
+                  : null,
+              icon: const Icon(Icons.chevron_left),
+              label: const Text('Previous'),
+            ),
+            Text('Page ${data.page + 1} of ${(data.totalAgencyCount / (data.pageSize == 0 ? 10 : data.pageSize)).ceil().clamp(1, 1001)}'),
+            OutlinedButton.icon(
+              onPressed: data.hasMore
+                  ? () {
+                      setState(() {
+                        _portfolioPage = data.page + 1;
+                        _portfolioFuture = _api.fetchPortfolio(page: _portfolioPage);
+                      });
+                    }
+                  : null,
+              icon: const Icon(Icons.chevron_right),
+              label: const Text('Next'),
+            ),
+          ],
+        ),
         Text('Updated: ${data.generatedAt.toLocal()}', style: const TextStyle(color: Colors.black54, fontSize: 11)),
       ],
     );
