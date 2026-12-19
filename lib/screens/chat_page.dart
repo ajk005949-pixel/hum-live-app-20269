@@ -58,7 +58,7 @@ class _ChatPageState extends State<ChatPage> {
           .get();
 
       final otherProfile = await _firestore
-          .collection('users')
+          .collection('public_profiles')
           .doc(otherUid)
           .get();
 
@@ -456,7 +456,11 @@ class _ChatPageState extends State<ChatPage> {
     }
 
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-      stream: _firestore.collection('users').limit(100).snapshots(),
+      stream: _firestore
+          .collection('public_profiles')
+          .where('isPrivate', isEqualTo: false)
+          .limit(100)
+          .snapshots(),
       builder: (context, snapshot) {
         if (snapshot.hasError) {
           return const Center(
@@ -475,12 +479,9 @@ class _ChatPageState extends State<ChatPage> {
 
           final data = doc.data();
           final name = (data['name'] ?? '').toString().toLowerCase();
-          final email = (data['email'] ?? '').toString().toLowerCase();
           final country = (data['country'] ?? '').toString().toLowerCase();
 
-          return name.contains(query) ||
-              email.contains(query) ||
-              country.contains(query);
+          return name.contains(query) || country.contains(query);
         }).toList();
 
         if (matches.isEmpty) {
