@@ -5,6 +5,7 @@ import 'package:country_picker/country_picker.dart';
 
 import 'explore_page.dart';
 import 'live_page.dart';
+import 'live_room_page.dart';
 import 'chat_page.dart';
 import 'wallet_page.dart';
 import 'profile_page.dart';
@@ -399,6 +400,7 @@ class _HomePageState extends State<HomePage> {
                 final title = (data['title'] ?? 'Live Room').toString();
                 final hostName =
                     (data['hostName'] ?? 'HUM LIVE Host').toString();
+                final roomCountry = (data['country'] ?? '').toString();
                 return Card(
                   color: Colors.white,
                   margin: const EdgeInsets.only(bottom: 12),
@@ -413,9 +415,22 @@ class _HomePageState extends State<HomePage> {
                         style: const TextStyle(
                             fontWeight: FontWeight.bold,
                             color: Colors.black)),
-                    subtitle: Text('Host: $hostName'),
+                    subtitle: Text(roomCountry.isEmpty
+                        ? 'Host: $hostName'
+                        : 'Host: $hostName • $roomCountry'),
                     trailing: const Icon(Icons.circle,
                         color: Colors.red, size: 12),
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => LiveRoomPage(
+                            roomId: room.id,
+                            isHost: _auth.currentUser?.uid == data['hostUid'],
+                          ),
+                        ),
+                      );
+                    },
                   ),
                 );
               }).toList(),
