@@ -139,7 +139,7 @@ jobs:
               raise SystemExit("No resolved Flutter plugin Android Gradle files were found")
 
           declaration = re.compile(
-              r"^(\s*)(compileSdkVersion|compileSdk)(\s*=\s*|\s+)(\d+)(\s*(?://.*)?)$"
+              r"^(\s*)(compileSdkVersion|compileSdk)(?:\s*=\s*|\s+).*$"
           )
           changed = []
           for gradle in gradle_files:
@@ -148,12 +148,11 @@ jobs:
               file_changed = False
               for line in original.splitlines():
                   match = declaration.match(line)
-                  if match and int(match.group(4)) < 36:
-                      line = (
-                          match.group(1) + match.group(2) + match.group(3)
-                          + "36" + match.group(5)
-                      )
-                      file_changed = True
+                  if match:
+                      replacement = match.group(1) + match.group(2) + (" = " if gradle.suffix == ".kts" or match.group(2) == "compileSdk" and "=" in line else " ") + "36"
+                      if line.strip() != replacement.strip():
+                          line = replacement
+                          file_changed = True
                   revised_lines.append(line)
               if file_changed:
                   gradle.write_text("\n".join(revised_lines) + "\n")
@@ -168,7 +167,17 @@ jobs:
               if re.search(r"compileSdkVersion\s+31\b|compileSdk\s*=\s*31\b", content):
                   raise SystemExit(f"iris_method_channel compile SDK is still pinned to 31: {gradle}")
 
+          if not changed:
+              raise SystemExit("No Flutter plugin compileSdk declarations were updated; refusing to continue.")
+          agora_files = [p for p in gradle_files if p.parent.parent.name.startswith("agora_rtc_engine-")]
+          if not agora_files:
+              raise SystemExit("Agora RTC Engine Android Gradle file was not found in resolved Pub cache.")
+          for gradle in agora_files:
+              content = gradle.read_text()
+              if not re.search(r"^\s*compileSdk(?:Version)?\s*(?:=\s*)?36\s*$", content, re.M):
+                  raise SystemExit(f"Agora RTC Engine compileSdk 36 verification failed: {gradle}")
           print(f"Updated {len(changed)} Flutter plugin Gradle file(s) to compileSdk 36.")
+          print(f"Verified Agora RTC Engine compileSdk 36 in {len(agora_files)} file(s).")
           print("Verified iris_method_channel no longer declares compileSdk 31.")
           PY
 
