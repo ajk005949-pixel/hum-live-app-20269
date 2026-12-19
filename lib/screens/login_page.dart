@@ -275,7 +275,7 @@ class _LoginPageState extends State<LoginPage> {
       ),
       onSelect: (country) {
         completer.complete({
-          'country': country.displayName,
+          'country': country.name,
           'callingCode': '+${country.phoneCode}',
         });
       },
@@ -491,7 +491,7 @@ class _LoginPageState extends State<LoginPage> {
                 ),
                 onSelect: (country) {
                   setState(() {
-                    signupCountry = country.displayName;
+                    signupCountry = country.name;
                     signupCallingCode = '+${country.phoneCode}';
                   });
                 },
