@@ -162,7 +162,7 @@ export default {
       try {
         await verifyFirebaseToken(request, env);
         const rawId = url.searchParams.get("userIdNumber") || "";
-        if (!/^\\d{9}$/.test(rawId)) {
+        if (!/^[0-9]{9}$/.test(rawId)) {
           return json({ error: "Enter a valid 9-digit HUM LIVE User ID." }, 400);
         }
         const profile = await searchUserByNumericId({
