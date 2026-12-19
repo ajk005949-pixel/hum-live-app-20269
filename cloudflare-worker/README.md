@@ -78,3 +78,9 @@ The Flutter app must obtain the signed-in user's Firebase ID token, call `/api/r
 Firestore security rules must allow authenticated users to read the required live room document. Review and test those rules before production use.
 
 This source package is not a completed deployment. It must be installed, configured, deployed, and tested in your Cloudflare account before it is live.
+
+## Account deletion request
+
+- `POST /api/account/deletion-request` — accepts a verified Firebase ID token only when the user's last sign-in is within five minutes. It creates a create-only `deletion_requests/{uid}` record with status `pending`; repeat requests are rejected rather than overwriting the first request.
+- The endpoint does **not** immediately delete the Firebase Auth account or user data. A trusted review/fulfillment process must first check wallet balances, withdrawals, disputes, agency obligations, and legally required financial records, then perform secure data cleanup and Auth deletion. Do not claim account deletion is complete when only a request has been submitted.
+- The Flutter Settings action uses the existing `HUM_LIVE_API_BASE_URL` build define. The service-account secret must be configured in Cloudflare for the endpoint to accept requests. The endpoint remains source code until the Worker is deployed.
