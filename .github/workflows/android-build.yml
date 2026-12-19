@@ -136,9 +136,9 @@ jobs:
                   stripped = line.strip()
                   if stripped.startswith(("compileSdkVersion ", "compileSdkVersion=", "compileSdk ", "compileSdk=")):
                       indent = line[:len(line) - len(line.lstrip())]
-                      key = "compileSdk" if stripped.startswith("compileSdk") else "compileSdkVersion"
+                      key = "compileSdkVersion" if stripped.startswith("compileSdkVersion") else "compileSdk"
                       separator = " = " if "=" in stripped else " "
-                      revised.append(indent + key + separator + "35")
+                      revised.append(indent + key + separator + "36")
                       found = True
                   else:
                       revised.append(line)
