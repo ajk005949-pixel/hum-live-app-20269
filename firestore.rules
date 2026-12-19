@@ -118,6 +118,8 @@ service cloud.firestore {
           'uid', 'name', 'country', 'photoUrl', 'aboutMe', 'isPrivate', 'updatedAt'
         ])
         && request.resource.data.uid == userId
+        && exists(/databases/$(database)/documents/users/$(userId))
+        && request.resource.data.country == get(/databases/$(database)/documents/users/$(userId)).data.country
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0
         && request.resource.data.name.size() <= 50
