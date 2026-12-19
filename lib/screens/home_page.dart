@@ -9,6 +9,7 @@ import 'wallet_page.dart';
 import 'profile_page.dart';
 import 'settings_page.dart';
 import 'super_owner_dashboard_page.dart';
+import 'agency_dashboard_page.dart';
 import 'streamer_dashboard_page.dart';
 
 const Color humPink = Color(0xFFD94391);
@@ -74,6 +75,7 @@ class _HomePageState extends State<HomePage> {
   static const Set<String> allowedRoles = {
     'Super Owner',
     'Agency Owner',
+    'Streamer',
     'User',
   };
 
@@ -221,29 +223,75 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
         const SizedBox(height: 14),
-        SizedBox(
-          height: 50,
-          child: OutlinedButton.icon(
-            onPressed: () {
-              Navigator.push(
+        if (currentRole == 'Super Owner') ...[
+          SizedBox(
+            height: 50,
+            child: OutlinedButton.icon(
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => const SuperOwnerDashboardPage()),
+                );
+              },
+              icon: const Icon(Icons.admin_panel_settings),
+              label: const Text('Super Owner Dashboard'),
+            ),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 50,
+            child: OutlinedButton.icon(
+              onPressed: () => Navigator.push(
                 context,
                 MaterialPageRoute(
-                    builder: (_) => const SuperOwnerDashboardPage()),
-              );
-            },
-            icon: const Icon(Icons.admin_panel_settings),
-            label: const Text('Super Owner Dashboard'),
+                    builder: (_) => const AgencyDashboardPage()),
+              ),
+              icon: const Icon(Icons.business),
+              label: const Text('Agency Owner Dashboard'),
+            ),
           ),
-        ),
-        const SizedBox(height: 12),
-        SizedBox(
-          height: 50,
-          child: OutlinedButton.icon(
-            onPressed: _openStreamerDashboard,
-            icon: const Icon(Icons.video_camera_front),
-            label: const Text('Streamer Dashboard'),
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 50,
+            child: OutlinedButton.icon(
+              onPressed: _openStreamerDashboard,
+              icon: const Icon(Icons.video_camera_front),
+              label: const Text('Streamer Dashboard'),
+            ),
           ),
-        ),
+        ] else if (currentRole == 'Agency Owner') ...[
+          SizedBox(
+            height: 50,
+            child: OutlinedButton.icon(
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                    builder: (_) => const AgencyDashboardPage()),
+              ),
+              icon: const Icon(Icons.business),
+              label: const Text('Agency Owner Dashboard'),
+            ),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 50,
+            child: OutlinedButton.icon(
+              onPressed: _openStreamerDashboard,
+              icon: const Icon(Icons.video_camera_front),
+              label: const Text('Streamer Dashboard'),
+            ),
+          ),
+        ] else if (currentRole == 'Streamer') ...[
+          SizedBox(
+            height: 50,
+            child: OutlinedButton.icon(
+              onPressed: _openStreamerDashboard,
+              icon: const Icon(Icons.video_camera_front),
+              label: const Text('Streamer Dashboard'),
+            ),
+          ),
+        ],
         const SizedBox(height: 20),
         SizedBox(
           height: 52,
