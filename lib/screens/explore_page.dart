@@ -8,7 +8,8 @@ import 'leaderboard_page.dart';
 import 'live_room_page.dart';
 
 class ExplorePage extends StatefulWidget {
-  const ExplorePage({super.key});
+  final String selectedCountry;
+  const ExplorePage({super.key, this.selectedCountry = 'All Countries'});
 
   @override
   State<ExplorePage> createState() => _ExplorePageState();
@@ -21,6 +22,7 @@ class _ExplorePageState extends State<ExplorePage> {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
   String selectedCategory = 'All';
+  String get selectedCountry => widget.selectedCountry;
 
   bool _isFollowingAction = false;
 
@@ -396,6 +398,7 @@ class _ExplorePageState extends State<ExplorePage> {
 
           return doc.id != currentUser.uid &&
               _matchesSearch(data) &&
+              (selectedCountry == 'All Countries' || (data['country'] ?? '').toString().trim().toLowerCase() == selectedCountry.toLowerCase()) &&
               _matchesCategory(data);
         }).toList();
 
@@ -481,7 +484,8 @@ class _ExplorePageState extends State<ExplorePage> {
           );
         }
 
-        final rooms = snapshot.data?.docs ?? [];
+        final allRooms = snapshot.data?.docs ?? [];
+        final rooms = selectedCountry == 'All Countries' ? allRooms : allRooms.where((doc) => (doc.data()['country'] ?? '').toString().trim().toLowerCase() == selectedCountry.toLowerCase()).toList();
 
         if (rooms.isEmpty) {
           return const Card(
