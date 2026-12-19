@@ -97,6 +97,79 @@ class _ChatPageState extends State<ChatPage> {
     }
   }
 
+  Future<void> _blockSelectedUser() async {
+    final otherUid = selectedUserId;
+    if (otherUid == null || otherUid.isEmpty) return;
+    try {
+      await _firestore
+          .collection('users')
+          .doc(currentUid)
+          .collection('blocked_users')
+          .doc(otherUid)
+          .set({
+        'blockedUserId': otherUid,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      if (!mounted) return;
+      closeChat();
+      _showMessage('User blocked. New private messages are now restricted.');
+    } catch (e) {
+      _showMessage('Could not block this user. Please try again.');
+      debugPrint('Block chat user error: $e');
+    }
+  }
+
+  Future<void> _reportSelectedUser() async {
+    final otherUid = selectedUserId;
+    if (otherUid == null || otherUid.isEmpty) return;
+    final reasonController = TextEditingController();
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Report user'),
+        content: TextField(
+          controller: reasonController,
+          autofocus: true,
+          maxLength: 300,
+          maxLines: 3,
+          decoration: const InputDecoration(
+            hintText: 'Tell us why you are reporting this user...',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final value = reasonController.text.trim();
+              if (value.isEmpty) return;
+              Navigator.pop(dialogContext, value);
+            },
+            child: const Text('Submit report'),
+          ),
+        ],
+      ),
+    );
+    reasonController.dispose();
+    if (reason == null || reason.isEmpty || !mounted) return;
+    try {
+      await _firestore.collection('user_reports').add({
+        'reporterUid': currentUid,
+        'reportedUid': otherUid,
+        'source': 'private_chat',
+        'reason': reason,
+        'status': 'pending',
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      if (mounted) _showMessage('Report submitted for review.');
+    } catch (e) {
+      _showMessage('Could not submit report. Please try again.');
+      debugPrint('Report chat user error: $e');
+    }
+  }
+
   Future<void> sendMessage() async {
     final text = messageController.text.trim();
     final chatId = selectedChatId;
@@ -226,13 +299,29 @@ class _ChatPageState extends State<ChatPage> {
             : null,
         actions: [
           if (selectedChatId != null)
-            const Padding(
-              padding: EdgeInsets.only(right: 16),
-              child: Icon(
-                Icons.circle,
-                color: Colors.green,
-                size: 10,
-              ),
+            PopupMenuButton<String>(
+              onSelected: (value) {
+                if (value == 'block') _blockSelectedUser();
+                if (value == 'report') _reportSelectedUser();
+              },
+              itemBuilder: (context) => const [
+                PopupMenuItem(
+                  value: 'report',
+                  child: ListTile(
+                    dense: true,
+                    leading: Icon(Icons.flag_outlined),
+                    title: Text('Report user'),
+                  ),
+                ),
+                PopupMenuItem(
+                  value: 'block',
+                  child: ListTile(
+                    dense: true,
+                    leading: Icon(Icons.block),
+                    title: Text('Block user'),
+                  ),
+                ),
+              ],
             ),
         ],
       ),
