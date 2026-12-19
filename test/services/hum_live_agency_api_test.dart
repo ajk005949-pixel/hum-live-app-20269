@@ -75,4 +75,44 @@ void main() {
       );
     });
   });
+
+  group('HumLiveAgencyStreamerPage', () {
+    test('parses a scoped read-only membership page', () {
+      final page = HumLiveAgencyStreamerPage.fromJson({
+        'ok': true,
+        'agency': {'id': 'agency-owned', 'name': 'My Agency'},
+        'page': 0,
+        'pageSize': 50,
+        'totalCount': 2,
+        'hasMore': false,
+        'members': [
+          {'userId': 'streamer-1', 'status': 'approved'},
+          {'userId': 'streamer-2', 'status': 'pending'},
+        ],
+        'generatedAt': '2026-12-19T12:00:00.000Z',
+      });
+      expect(page.totalCount, 2);
+      expect(page.members, hasLength(2));
+      expect(page.members.first.userId, 'streamer-1');
+      expect(page.members.first.status, 'approved');
+      expect(page.members.last.status, 'pending');
+    });
+
+    test('rejects unknown membership status and unsafe pagination', () {
+      expect(
+        () => HumLiveAgencyStreamer.fromJson({
+          'userId': 'streamer-1', 'status': 'owner',
+        }),
+        throwsFormatException,
+      );
+      expect(
+        () => HumLiveAgencyStreamerPage.fromJson({
+          'page': 201, 'pageSize': 50, 'totalCount': 0,
+          'hasMore': false, 'members': [],
+        }),
+        throwsFormatException,
+      );
+    });
+  });
+
 }
