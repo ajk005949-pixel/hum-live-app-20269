@@ -352,9 +352,10 @@ class _ExplorePageState extends State<ExplorePage> {
     );
   }
 
+
   void _handleSearchChanged(String value) {
     final query = value.trim();
-    if (RegExp(r'^\\d{9}
+    if (RegExp(r'^[0-9]{9}
     final currentUser = _auth.currentUser;
 
     if (currentUser == null) {
@@ -738,8 +739,6 @@ class _ExplorePageState extends State<ExplorePage> {
           _userIdSearchFuture =
               HumLiveProfileApi.searchByUserId(int.parse(query));
         });
-      } else {
-        setState(() {});
       }
       return;
     }
