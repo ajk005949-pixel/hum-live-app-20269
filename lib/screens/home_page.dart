@@ -45,6 +45,52 @@ class _HomePageState extends State<HomePage> {
   final TextEditingController _hostIdSearchController = TextEditingController();
   static const List<String> countryOptions = ['All Countries','Pakistan','India','United Arab Emirates','Saudi Arabia','United Kingdom','United States','Bangladesh','Afghanistan','Turkey','Canada'];
 
+  Future<void> _searchNumericUser() async {
+    final id = _hostIdSearchController.text.trim();
+    if (id.isEmpty) return;
+    try {
+      final profile = await HumLiveNumericIdApi().lookupById(id);
+      if (!mounted) return;
+      final photo = (profile['photoUrl'] ?? '').toString();
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('User Profile'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              CircleAvatar(
+                radius: 36,
+                backgroundImage: photo.isNotEmpty ? NetworkImage(photo) : null,
+                child: photo.isEmpty ? const Icon(Icons.person, size: 38) : null,
+              ),
+              const SizedBox(height: 12),
+              Text((profile['name'] ?? 'HUM LIVE User').toString(),
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+              Text('User ID: ${profile['userId'] ?? id}'),
+              Text((profile['country'] ?? '').toString()),
+              if ((profile['aboutMe'] ?? '').toString().isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text((profile['aboutMe'] ?? '').toString(), textAlign: TextAlign.center),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Close'),
+            ),
+          ],
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.toString().replaceFirst('Bad state: ', ''))),
+      );
+    }
+  }
+
   Future<void> _chooseCountry() async {
     final controller = TextEditingController();
     String query = '';
@@ -268,6 +314,8 @@ class _HomePageState extends State<HomePage> {
                   child: TextField(
                     controller: _hostIdSearchController,
                     keyboardType: TextInputType.number,
+                    textInputAction: TextInputAction.search,
+                    onSubmitted: (_) => _searchNumericUser(),
                     onChanged: (_) => setState(() {}),
                     decoration: const InputDecoration(
                       hintText: 'Search numeric User ID',
