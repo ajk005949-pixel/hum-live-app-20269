@@ -208,15 +208,17 @@ function equalityFilter(filters) {
 
 /** Query a top-level collection with bounded, server-defined equality filters. */
 export async function queryFirestoreCollection(
-  env, accessToken, collectionId, filters = [], limit = 100, fetchImpl = fetch,
+  env, accessToken, collectionId, filters = [], limit = 100, fetchImpl = fetch, offset = 0,
 ) {
   if (typeof collectionId !== "string" || !/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(collectionId) ||
-      !Number.isInteger(limit) || limit < 1 || limit > 200) {
+      !Number.isInteger(limit) || limit < 1 || limit > 200 ||
+      !Number.isInteger(offset) || offset < 0 || offset > 10000) {
     throw new TypeError("Invalid Firestore collection query.");
   }
   const structuredQuery = {
     from: [{ collectionId }],
     limit,
+    ...(offset > 0 ? { offset } : {}),
   };
   const where = equalityFilter(filters);
   if (where) structuredQuery.where = where;
