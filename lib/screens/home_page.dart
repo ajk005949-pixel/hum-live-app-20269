@@ -7,7 +7,6 @@ import 'live_page.dart';
 import 'chat_page.dart';
 import 'wallet_page.dart';
 import 'profile_page.dart';
-import 'settings_page.dart';
 import 'super_owner_dashboard_page.dart';
 import 'agency_dashboard_page.dart';
 import 'streamer_dashboard_page.dart';
@@ -138,10 +137,8 @@ class _HomePageState extends State<HomePage> {
       case 2:
         return const LivePage();
       case 3:
-        return const ChatPage();
-      case 4:
         return const WalletPage();
-      case 5:
+      case 4:
         return ProfilePage(
           name: userName,
           role: currentRole,
@@ -151,13 +148,6 @@ class _HomePageState extends State<HomePage> {
       default:
         return _buildHomeContent();
     }
-  }
-
-  void _openSettings() {
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => const SettingsPage()),
-    );
   }
 
   void _openStreamerDashboard() {
@@ -411,7 +401,6 @@ class _HomePageState extends State<HomePage> {
       'HUM LIVE',
       'Discover',
       'Go Live',
-      'Messages',
       'Wallet',
       'My Profile',
     ];
@@ -427,10 +416,15 @@ class _HomePageState extends State<HomePage> {
                 color: Colors.black, fontWeight: FontWeight.bold)),
         iconTheme: const IconThemeData(color: humPink),
         actions: [
-          IconButton(
-              onPressed: _openSettings,
-              icon: const Icon(Icons.settings_outlined),
-              tooltip: 'Settings'),
+          if (selectedIndex != 3 && selectedIndex != 4)
+            IconButton(
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const ChatPage()),
+              ),
+              icon: const Icon(Icons.chat_bubble_outline),
+              tooltip: 'Messages',
+            ),
         ],
       ),
       body: _selectedPage(),
@@ -456,10 +450,6 @@ class _HomePageState extends State<HomePage> {
               icon: Icon(Icons.video_call_outlined),
               activeIcon: Icon(Icons.video_call),
               label: 'On Live'),
-          BottomNavigationBarItem(
-              icon: Icon(Icons.chat_bubble_outline),
-              activeIcon: Icon(Icons.chat),
-              label: 'Message'),
           BottomNavigationBarItem(
               icon: Icon(Icons.account_balance_wallet_outlined),
               activeIcon: Icon(Icons.account_balance_wallet),
