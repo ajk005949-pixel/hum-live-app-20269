@@ -7,10 +7,7 @@ import 'live_page.dart';
 import 'chat_page.dart';
 import 'wallet_page.dart';
 import 'profile_page.dart';
-import 'settings_page.dart';
-import 'super_owner_dashboard_page.dart';
-import 'agency_dashboard_page.dart';
-import 'streamer_dashboard_page.dart';
+import 'live_room_page.dart';
 
 const Color humPink = Color(0xFFD94391);
 const Color humLightPink = Color(0xFFFFF5FA);
@@ -43,6 +40,8 @@ class _HomePageState extends State<HomePage> {
   String country = 'Not set';
   bool isLoadingProfile = true;
   String selectedCountry = 'All Countries';
+  String selectedHomeCategory = 'HOT';
+  final TextEditingController _hostIdSearchController = TextEditingController();
   static const List<String> countryOptions = ['All Countries','Pakistan','India','United Arab Emirates','Saudi Arabia','United Kingdom','United States','Bangladesh','Afghanistan','Turkey','Canada'];
 
   Future<void> _chooseCountry() async {
@@ -84,6 +83,7 @@ class _HomePageState extends State<HomePage> {
     super.initState();
     userName = widget.name;
     country = widget.country;
+    _followingIdsFuture = _loadFollowingIds();
     _loadUserData();
   }
 
@@ -153,19 +153,48 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  void _openSettings() {
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => const SettingsPage()),
-    );
+  Future<Set<String>> _loadFollowingIds() async {
+    final user = _auth.currentUser;
+    if (user == null) return <String>{};
+    final snapshot = await _firestore
+        .collection('follows')
+        .where('followerUid', isEqualTo: user.uid)
+        .get();
+    return snapshot.docs
+        .map((doc) => (doc.data()['targetUid'] ?? '').toString())
+        .where((id) => id.isNotEmpty)
+        .toSet();
   }
 
-  void _openStreamerDashboard() {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-          builder: (_) => const StreamerDashboardPage()),
-    );
+  late Future<Set<String>> _followingIdsFuture;
+
+  bool _matchesHomeCategory(
+    Map<String, dynamic> room,
+    Set<String> followingIds,
+  ) {
+    final hostId = (room['hostId'] ?? room['hostUid'] ?? '').toString();
+    switch (selectedHomeCategory) {
+      case 'HOT':
+        return room['isHot'] == true;
+      case 'Popular':
+        final viewers = (room['viewerCount'] as num?)?.toInt() ?? 0;
+        final likes = (room['totalLikes'] as num?)?.toInt() ?? 0;
+        return viewers >= 50 || likes >= 50;
+      case 'Premium':
+        return room['roomType'] == 'Premium' ||
+            room['isPremiumEnabled'] == true;
+      case 'PK':
+        return room['isPkBattle'] == true ||
+            room['liveType'] == 'PK' ||
+            room['roomType'] == 'PK';
+      case 'Multiple Guest':
+        return room['isMultiGuest'] == true ||
+            ((room['maxGuests'] as num?)?.toInt() ?? 0) >= 6;
+      case 'Following':
+        return followingIds.contains(hostId);
+      default:
+        return true;
+    }
   }
 
   Widget _buildHomeContent() {
@@ -174,235 +203,346 @@ class _HomePageState extends State<HomePage> {
       return const Center(child: Text('Please sign in to continue.'));
     }
 
-    return ListView(
-      padding: const EdgeInsets.all(16),
+    const categories = [
+      'HOT',
+      'Popular',
+      'Premium',
+      'PK',
+      'Multiple Guest',
+      'Following',
+    ];
+
+    return Column(
       children: [
-        Container(
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: humPink.withOpacity(0.18)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Welcome to HUM LIVE',
-                style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.black),
-              ),
-              const SizedBox(height: 8),
-              Text(userName,
-                  style: const TextStyle(
-                      fontSize: 18,
-                      color: humPink,
-                      fontWeight: FontWeight.w600)),
-              const SizedBox(height: 5),
-              Row(
-                children: [
-                  const Text('Role: ',
-                      style: TextStyle(color: Colors.black87)),
-                  if (isLoadingProfile)
-                    const SizedBox(
-                      height: 14,
-                      width: 14,
-                      child: CircularProgressIndicator(
-                          strokeWidth: 2, color: humPink),
-                    )
-                  else
-                    Text(currentRole,
-                        style: const TextStyle(
-                            color: Colors.black87,
-                            fontWeight: FontWeight.w600)),
-                ],
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 14),
-        if (currentRole == 'Super Owner') ...[
-          SizedBox(
-            height: 50,
-            child: OutlinedButton.icon(
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (_) => const SuperOwnerDashboardPage()),
-                );
-              },
-              icon: const Icon(Icons.admin_panel_settings),
-              label: const Text('Super Owner Dashboard'),
-            ),
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            height: 50,
-            child: OutlinedButton.icon(
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                    builder: (_) => const AgencyDashboardPage()),
-              ),
-              icon: const Icon(Icons.business),
-              label: const Text('Agency Owner Dashboard'),
-            ),
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            height: 50,
-            child: OutlinedButton.icon(
-              onPressed: _openStreamerDashboard,
-              icon: const Icon(Icons.video_camera_front),
-              label: const Text('Streamer Dashboard'),
-            ),
-          ),
-        ] else if (currentRole == 'Agency Owner') ...[
-          SizedBox(
-            height: 50,
-            child: OutlinedButton.icon(
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                    builder: (_) => const AgencyDashboardPage()),
-              ),
-              icon: const Icon(Icons.business),
-              label: const Text('Agency Owner Dashboard'),
-            ),
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            height: 50,
-            child: OutlinedButton.icon(
-              onPressed: _openStreamerDashboard,
-              icon: const Icon(Icons.video_camera_front),
-              label: const Text('Streamer Dashboard'),
-            ),
-          ),
-        ] else if (currentRole == 'Streamer') ...[
-          SizedBox(
-            height: 50,
-            child: OutlinedButton.icon(
-              onPressed: _openStreamerDashboard,
-              icon: const Icon(Icons.video_camera_front),
-              label: const Text('Streamer Dashboard'),
-            ),
-          ),
-        ],
-        const SizedBox(height: 20),
         SizedBox(
-          height: 52,
-          child: ElevatedButton.icon(
-            onPressed: () => setState(() => selectedIndex = 2),
-            icon: const Icon(Icons.video_call),
-            label: const Text('Start Live Streaming',
-                style: TextStyle(fontWeight: FontWeight.bold)),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: humPink,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14)),
+          height: 48,
+          child: ListView.separated(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+            scrollDirection: Axis.horizontal,
+            itemCount: categories.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 8),
+            itemBuilder: (context, index) {
+              final category = categories[index];
+              final selected = selectedHomeCategory == category;
+              return ChoiceChip(
+                label: Text(category, style: const TextStyle(fontSize: 12)),
+                selected: selected,
+                showCheckmark: false,
+                onSelected: (_) =>
+                    setState(() => selectedHomeCategory = category),
+                selectedColor: humPink.withOpacity(0.14),
+                backgroundColor: Colors.white,
+                side: BorderSide(
+                  color: selected ? humPink : Colors.black12,
+                ),
+                labelStyle: TextStyle(
+                  color: selected ? humPink : Colors.black87,
+                  fontWeight: selected ? FontWeight.bold : FontWeight.normal,
+                ),
+                padding: const EdgeInsets.symmetric(horizontal: 5),
+              );
+            },
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(13),
+              border: Border.all(color: humPink.withOpacity(0.25)),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.search, color: humPink, size: 21),
+                const SizedBox(width: 7),
+                Expanded(
+                  child: TextField(
+                    controller: _hostIdSearchController,
+                    keyboardType: TextInputType.number,
+                    onChanged: (_) => setState(() {}),
+                    decoration: const InputDecoration(
+                      hintText: 'Search numeric User ID',
+                      border: InputBorder.none,
+                      isDense: true,
+                      contentPadding: EdgeInsets.symmetric(vertical: 10),
+                    ),
+                  ),
+                ),
+                if (_hostIdSearchController.text.isNotEmpty)
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    tooltip: 'Clear ID',
+                    onPressed: () {
+                      _hostIdSearchController.clear();
+                      setState(() {});
+                    },
+                    icon: const Icon(Icons.close, size: 18),
+                  ),
+                Container(width: 1, height: 28, color: Colors.black12),
+                TextButton.icon(
+                  onPressed: _chooseCountry,
+                  icon: const Icon(Icons.public, size: 18),
+                  label: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 92),
+                    child: Text(
+                      selectedCountry == 'All Countries'
+                          ? 'Country'
+                          : selectedCountry,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  style: TextButton.styleFrom(
+                    foregroundColor: humPink,
+                    padding: const EdgeInsets.symmetric(horizontal: 7),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
-        const SizedBox(height: 24),
-        InkWell(onTap:_chooseCountry,child:Container(
-          margin:const EdgeInsets.only(bottom:18),padding:const EdgeInsets.all(16),
-          decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(18),border:Border.all(color:humPink.withOpacity(.2))),
-          child:Row(children:[const Icon(Icons.public,color:humPink,size:48),const SizedBox(width:14),
-            Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-              const Text('WORLD • Explore by Country',style:TextStyle(fontWeight:FontWeight.bold,fontSize:16)),
-              Text(selectedCountry,style:const TextStyle(color:humPink,fontWeight:FontWeight.w600)),
-              const Text('Tap to search countries and view live users',style:TextStyle(fontSize:12,color:Colors.black54)),
-            ])),const Icon(Icons.search,color:humPink)]))),
-        const Text('Live Rooms',
-            style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: Colors.black)),
-        const SizedBox(height: 12),
-        StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-          stream: _firestore
-              .collection('live_rooms')
-              .where('status', isEqualTo: 'live')
-              .snapshots(),
-          builder: (context, snapshot) {
-            if (snapshot.hasError) {
-              return const Padding(
-                padding: EdgeInsets.all(16),
-                child: Text('Unable to load live rooms.',
-                    style: TextStyle(color: Colors.grey)),
-              );
-            }
-            if (snapshot.connectionState == ConnectionState.waiting) {
-              return const Center(
-                  child: CircularProgressIndicator(color: humPink));
-            }
-            final allRooms = snapshot.data?.docs ?? [];
-            final rooms = selectedCountry == 'All Countries' ? allRooms : allRooms.where((room) => (room.data()['country'] ?? '').toString().trim().toLowerCase() == selectedCountry.toLowerCase()).toList();
-            if (rooms.isEmpty) {
-              return Container(
-                padding: const EdgeInsets.all(22),
-                decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(15)),
-                child: const Column(
-                  children: [
-                    Icon(Icons.live_tv, size: 42, color: humPink),
-                    SizedBox(height: 10),
-                    Text('No one is live right now.',
-                        style: TextStyle(color: Colors.black87)),
-                  ],
-                ),
-              );
-            }
-            return Column(
-              children: rooms.map((room) {
-                final data = room.data();
-                final title = (data['title'] ?? 'Live Room').toString();
-                final hostName =
-                    (data['hostName'] ?? 'HUM LIVE Host').toString();
-                return Card(
-                  color: Colors.white,
-                  margin: const EdgeInsets.only(bottom: 12),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14)),
-                  child: ListTile(
-                    leading: const CircleAvatar(
-                      backgroundColor: humLightPink,
-                      child: Icon(Icons.live_tv, color: humPink),
-                    ),
-                    title: Text(title,
-                        style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: Colors.black)),
-                    subtitle: Text('Host: $hostName'),
-                    trailing: const Icon(Icons.circle,
-                        color: Colors.red, size: 12),
-                  ),
+        Expanded(
+          child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+            stream: _firestore
+                .collection('live_rooms')
+                .where('status', isEqualTo: 'live')
+                .snapshots(),
+            builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return const Center(
+                  child: Text('Unable to load live rooms. Please try again.'),
                 );
-              }).toList(),
-            );
-          },
+              }
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Center(
+                  child: CircularProgressIndicator(color: humPink),
+                );
+              }
+              return FutureBuilder<Set<String>>(
+                future: _followingIdsFuture,
+                builder: (context, followingSnapshot) {
+                  if (selectedHomeCategory == 'Following' &&
+                      followingSnapshot.connectionState ==
+                          ConnectionState.waiting) {
+                    return const Center(
+                      child: CircularProgressIndicator(color: humPink),
+                    );
+                  }
+                  final followingIds = followingSnapshot.data ?? <String>{};
+                  final idQuery = _hostIdSearchController.text.trim();
+                  final rooms = (snapshot.data?.docs ?? []).where((doc) {
+                    final room = doc.data();
+                    final roomCountry =
+                        (room['country'] ?? '').toString().trim();
+                    if (selectedCountry != 'All Countries' &&
+                        roomCountry.toLowerCase() !=
+                            selectedCountry.toLowerCase()) {
+                      return false;
+                    }
+                    if (idQuery.isNotEmpty) {
+                      // Numeric host IDs are matched only when the room document
+                      // carries the server-assigned hostNumericId field.
+                      if ((room['hostNumericId'] ?? '').toString() != idQuery) {
+                        return false;
+                      }
+                    }
+                    return _matchesHomeCategory(room, followingIds);
+                  }).toList();
+
+                  if (rooms.isEmpty) {
+                    return Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.live_tv,
+                                size: 44, color: humPink),
+                            const SizedBox(height: 10),
+                            Text(
+                              idQuery.isNotEmpty
+                                  ? 'No live host found for this User ID.'
+                                  : 'No live rooms in $selectedHomeCategory right now.',
+                              textAlign: TextAlign.center,
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }
+
+                  return ListView.builder(
+                    padding: const EdgeInsets.fromLTRB(12, 2, 12, 16),
+                    itemCount: rooms.length,
+                    itemBuilder: (context, index) {
+                      final roomDoc = rooms[index];
+                      final room = roomDoc.data();
+                      final title = (room['title'] ?? 'Live Room').toString();
+                      final hostName =
+                          (room['hostName'] ?? 'HUM LIVE Host').toString();
+                      final imageUrl =
+                          (room['coverImage'] ?? room['thumbnailUrl'] ?? '')
+                              .toString();
+                      final viewers =
+                          (room['viewerCount'] as num?)?.toInt() ?? 0;
+                      final hostId =
+                          (room['hostId'] ?? room['hostUid'] ?? '').toString();
+
+                      return Card(
+                        color: Colors.white,
+                        margin: const EdgeInsets.only(bottom: 12),
+                        clipBehavior: Clip.antiAlias,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(15),
+                        ),
+                        child: InkWell(
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => LiveRoomPage(
+                                  roomId: roomDoc.id,
+                                  isHost: hostId == user.uid,
+                                ),
+                              ),
+                            );
+                          },
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              SizedBox(
+                                height: 170,
+                                width: double.infinity,
+                                child: Stack(
+                                  fit: StackFit.expand,
+                                  children: [
+                                    if (imageUrl.startsWith('https://'))
+                                      Image.network(
+                                        imageUrl,
+                                        fit: BoxFit.cover,
+                                        errorBuilder: (_, __, ___) =>
+                                            Container(
+                                          color: humLightPink,
+                                          child: const Icon(
+                                            Icons.videocam,
+                                            size: 48,
+                                            color: humPink,
+                                          ),
+                                        ),
+                                      )
+                                    else
+                                      Container(
+                                        color: humLightPink,
+                                        child: const Icon(
+                                          Icons.videocam,
+                                          size: 48,
+                                          color: humPink,
+                                        ),
+                                      ),
+                                    Positioned(
+                                      top: 10,
+                                      left: 10,
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 9, vertical: 5),
+                                        decoration: BoxDecoration(
+                                          color: Colors.red,
+                                          borderRadius:
+                                              BorderRadius.circular(6),
+                                        ),
+                                        child: const Text(
+                                          'LIVE',
+                                          style: TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    Positioned(
+                                      right: 10,
+                                      bottom: 10,
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 8, vertical: 5),
+                                        decoration: BoxDecoration(
+                                          color: Colors.black54,
+                                          borderRadius:
+                                              BorderRadius.circular(8),
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            const Icon(Icons.visibility,
+                                                color: Colors.white, size: 14),
+                                            const SizedBox(width: 4),
+                                            Text(
+                                              '$viewers',
+                                              style: const TextStyle(
+                                                  color: Colors.white,
+                                                  fontSize: 12),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.all(12),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            title,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 15,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            hostName,
+                                            style: const TextStyle(
+                                                color: Colors.black54,
+                                                fontSize: 12),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const Icon(Icons.play_circle_fill,
+                                        color: humPink, size: 30),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  );
+                },
+              );
+            },
+          ),
         ),
-        const SizedBox(height: 20),
-        const Center(
-          child: Text('HUM LIVE',
-              style: TextStyle(
-                  fontSize: 23,
-                  fontWeight: FontWeight.bold,
-                  color: humPink)),
-        ),
-        const SizedBox(height: 5),
-        const Center(
-            child: Text('Your Live Streaming Community',
-                style: TextStyle(color: Colors.grey))),
-        const SizedBox(height: 20),
       ],
     );
+  }
+
+  @override
+  void dispose() {
+    _hostIdSearchController.dispose();
+    super.dispose();
   }
 
   @override
@@ -426,12 +566,7 @@ class _HomePageState extends State<HomePage> {
             style: const TextStyle(
                 color: Colors.black, fontWeight: FontWeight.bold)),
         iconTheme: const IconThemeData(color: humPink),
-        actions: [
-          IconButton(
-              onPressed: _openSettings,
-              icon: const Icon(Icons.settings_outlined),
-              tooltip: 'Settings'),
-        ],
+
       ),
       body: _selectedPage(),
       bottomNavigationBar: BottomNavigationBar(
