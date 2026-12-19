@@ -304,7 +304,8 @@ service cloud.firestore {
           && request.resource.data.status == 'pending'
           && request.resource.data.createdAt == request.time;
 
-        allow update: if signedIn()
+        allow update: if (
+          signedIn()
           && request.auth.uid == roomHost()
           && resource.data.status == 'pending'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
@@ -316,7 +317,17 @@ service cloud.firestore {
             (request.resource.data.status == 'accepted'
               && request.resource.data.seat in ['seat1', 'seat2', 'seat3', 'seat4', 'seat5'])
             || request.resource.data.status == 'rejected'
-          );
+          )
+        ) || (
+          signedIn()
+          && request.auth.uid == guestUid
+          && resource.data.status == 'pending'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'processedAt'
+          ])
+          && request.resource.data.status == 'cancelled'
+          && request.resource.data.processedAt == request.time
+        );
 
         allow delete: if signedIn()
           && request.auth.uid == guestUid

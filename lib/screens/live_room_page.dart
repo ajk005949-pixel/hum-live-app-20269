@@ -312,6 +312,28 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
     }
   }
 
+  Future<void> _cancelGuestSeatRequest() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+    try {
+      await _guestRequests.doc(user.uid).update({
+        'status': 'cancelled',
+        'processedAt': FieldValue.serverTimestamp(),
+      });
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('مہمان نشست کی درخواست منسوخ کر دی گئی ہے۔')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
+    }
+  }
+
   Future<void> _reviewGuestRequest(
     QueryDocumentSnapshot<Map<String, dynamic>> request,
     bool accept,
@@ -478,9 +500,18 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
           );
         }
         if (status == 'pending') {
-          return const Padding(
-            padding: EdgeInsets.all(12),
-            child: Center(child: Text('آپ کی مہمان درخواست میزبان کی منظوری کے انتظار میں ہے۔')),
+          return Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              children: [
+                const Text('آپ کی مہمان درخواست میزبان کی منظوری کے انتظار میں ہے۔'),
+                TextButton.icon(
+                  onPressed: _isRequestingSeat ? null : _cancelGuestSeatRequest,
+                  icon: const Icon(Icons.close),
+                  label: const Text('درخواست منسوخ کریں'),
+                ),
+              ],
+            ),
           );
         }
         if (_isGuest) return const Padding(
