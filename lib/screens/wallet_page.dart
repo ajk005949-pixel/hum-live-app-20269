@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import '../main.dart';
 import '../models/coin_pricing_model.dart';
 import '../services/hum_live_wallet_api.dart';
@@ -161,42 +160,12 @@ class _WalletPageState extends State<WalletPage> {
       return;
     }
 
-    try {
-      await FirebaseFirestore.instance.collection('withdrawal_requests').add({
-        'userId': user.uid,
-        'amount': amount,
-        'currency': 'PKR',
-        'paymentMethod': _selectedMethod,
-        'status': 'pending',
-        'adminNote': '',
-        'requestedAt': FieldValue.serverTimestamp(),
-      });
-      if (!mounted) return;
-      _amountController.clear();
-      setState(() => _selectedMethod = null);
-      _showMessage('Withdrawal request submitted for Super Owner approval.');
-      await showDialog<void>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('Request submitted'),
-          content: const Text(
-            'Your withdrawal request is now Pending. The Super Owner can review it in the Dashboard. This is only an approval request; no money has been transferred. Payment details are not saved.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('OK'),
-            ),
-          ],
-        ),
-      );
-    } on FirebaseException catch (error) {
-      if (!mounted) return;
-      _showMessage('Could not submit request: ${error.message ?? error.code}');
-    } catch (error) {
-      if (!mounted) return;
-      _showMessage('Could not submit withdrawal request.');
-    }
+    // Do not let the mobile client create financial requests directly.
+    // This action stays safely blocked until the authenticated Worker endpoint,
+    // server-side balance checks, audit ledger and approval flow are available.
+    _showMessage(
+      'Secure withdrawal service is not connected yet. No request was submitted and no money was transferred.',
+    );
   }
 
   void _showMessage(String message) {
@@ -325,7 +294,43 @@ class _WalletPageState extends State<WalletPage> {
               ],
             ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 16),
+          _sectionTitle('Earnings Balance'),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: humPink.withOpacity(0.2)),
+            ),
+            child: const Row(
+              children: [
+                CircleAvatar(
+                  backgroundColor: Color(0xFFFFE7F2),
+                  child: Icon(Icons.savings_outlined, color: humPink),
+                ),
+                SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Available Earnings',
+                          style: TextStyle(fontWeight: FontWeight.bold)),
+                      SizedBox(height: 4),
+                      Text('Not connected yet',
+                          style: TextStyle(color: Colors.black54)),
+                      Text(
+                        'Earnings will appear after the secure revenue ledger is connected.',
+                        style: TextStyle(color: Colors.black45, fontSize: 11),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(Icons.lock_outline, color: Colors.black38),
+              ],
+            ),
+          ),
+          const SizedBox(height: 4),
           SegmentedButton<_WalletAction>(
             segments: const [
               ButtonSegment(
@@ -424,6 +429,31 @@ class _WalletPageState extends State<WalletPage> {
                     : 'Submit Withdrawal Request',
                 style: const TextStyle(fontWeight: FontWeight.bold),
               ),
+            ),
+          ),
+          _sectionTitle('Transaction History'),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: humPink.withOpacity(0.2)),
+            ),
+            child: const Column(
+              children: [
+                Icon(Icons.receipt_long_outlined, size: 30, color: humPink),
+                SizedBox(height: 8),
+                Text('Transaction history is not connected yet',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontWeight: FontWeight.w600)),
+                SizedBox(height: 4),
+                Text(
+                  'Completed recharge, gifts, earnings and withdrawals will be listed here once the trusted wallet ledger is enabled.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.black54, fontSize: 12),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 18),
