@@ -91,6 +91,7 @@ class _WalletPageState extends State<WalletPage> {
     _PaymentMethod('Bank Account', Icons.account_balance, Color(0xFF8E24AA)),
     _PaymentMethod('Google Play', Icons.shop, Color(0xFF4285F4)),
     _PaymentMethod('Visa Debit Card', Icons.credit_card, Color(0xFF3949AB)),
+    _PaymentMethod('Credit Card', Icons.credit_card, Color(0xFF5C6BC0)),
   ];
 
   static const List<_PaymentMethod> _withdrawalMethods = [
