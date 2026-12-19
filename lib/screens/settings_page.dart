@@ -63,7 +63,7 @@ class SettingsPage extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         children: [
           const Text(
-            'اکاؤنٹ کی ترتیبات',
+            'Account & App Preferences',
             style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.bold,
@@ -178,7 +178,7 @@ class SettingsPage extends StatelessWidget {
           const Divider(height: 30),
 
           const Text(
-            'Privacy & Support',
+            'Privacy, Security & Support',
             style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.bold,
@@ -225,6 +225,58 @@ class SettingsPage extends StatelessWidget {
                 ),
               );
             },
+          ),
+
+          const Divider(height: 30),
+          const Text(
+            'Live & App Information',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              color: Colors.black,
+            ),
+          ),
+          const SizedBox(height: 10),
+
+          _actionTile(
+            icon: Icons.videocam_outlined,
+            title: 'Live & Camera Settings',
+            subtitle: 'کیمرہ، مائیک اور لائیو کی ترجیحات',
+            onTap: () => _showInfo(
+              context,
+              'Live & Camera Settings',
+              'Camera and microphone permissions are managed by Android. Open your phone Settings → Apps → HUM LIVE → Permissions to review them.',
+            ),
+          ),
+          _actionTile(
+            icon: Icons.volume_up_outlined,
+            title: 'Sound Settings',
+            subtitle: 'ایپ کی آواز اور نوٹیفکیشن کی ترجیحات',
+            onTap: () => _showInfo(
+              context,
+              'Sound Settings',
+              'Sound controls will be available here when in-app sound preferences are connected. Notification delivery can be controlled above.',
+            ),
+          ),
+          _actionTile(
+            icon: Icons.description_outlined,
+            title: 'Terms & Conditions',
+            subtitle: 'HUM LIVE کے استعمال کی شرائط',
+            onTap: () => _showInfo(
+              context,
+              'Terms & Conditions',
+              'The official Terms & Conditions page has not yet been connected.',
+            ),
+          ),
+          _actionTile(
+            icon: Icons.privacy_tip_outlined,
+            title: 'Privacy Policy',
+            subtitle: 'آپ کے ڈیٹا اور پرائیویسی کی معلومات',
+            onTap: () => _showInfo(
+              context,
+              'Privacy Policy',
+              'The official Privacy Policy page has not yet been connected.',
+            ),
           ),
 
           _actionTile(
@@ -323,6 +375,22 @@ class SettingsPage extends StatelessWidget {
     );
   }
 
+
+  void _showInfo(BuildContext context, String title, String message) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
 
   Future<void> _requestAccountDeletion(BuildContext context) async {
     final confirmed = await showDialog<bool>(
