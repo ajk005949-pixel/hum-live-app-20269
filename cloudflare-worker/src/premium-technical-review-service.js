@@ -55,6 +55,14 @@ function decodeDocument(document) {
   ));
 }
 
+async function stableAppealId(roomId, hostUid) {
+  const bytes = new TextEncoder().encode(`${roomId}:${hostUid}`);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return "pa_" + Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+}
+
 function documentName(projectId, collection, id) {
   return `projects/${projectId}/databases/(default)/documents/${collection}/${id}`;
 }
@@ -107,7 +115,7 @@ export async function submitPremiumSessionAppeal({
     throw Object.assign(new Error("This session is not a Premium session."), { status: 409 });
   }
 
-  const appealId = `${roomKey}_${hostUid}`;
+  const appealId = await stableAppealId(roomKey, hostUid);
   try {
     await createFirestoreDocument(env, token, "premium_session_appeals", appealId, fields({
       appealId,
