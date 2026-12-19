@@ -4,6 +4,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../main.dart';
 import 'streamer_dashboard_page.dart';
+import 'settings_page.dart';
+import 'privacy_security_page.dart';
 
 class ProfilePage extends StatelessWidget {
   final String name;
@@ -297,6 +299,35 @@ class ProfilePage extends StatelessWidget {
             Icons.flag,
             'Country',
             '$displayCountry ($displayCallingCode)',
+          ),
+
+          const SizedBox(height: 15),
+
+          const Padding(
+            padding: EdgeInsets.only(bottom: 10),
+            child: Text(
+              'Account & Security',
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+
+          _profileTile(
+            Icons.settings_outlined,
+            'Settings',
+            'Account preferences, language and privacy controls',
+            onTap: () => Navigator.push(context,
+                MaterialPageRoute(builder: (_) => const SettingsPage())),
+          ),
+
+          _profileTile(
+            Icons.security,
+            'Privacy & Security',
+            'Account security and sign-in protection',
+            onTap: () => Navigator.push(context,
+                MaterialPageRoute(builder: (_) => const PrivacySecurityPage())),
           ),
 
           const SizedBox(height: 15),
