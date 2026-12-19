@@ -30,6 +30,21 @@ class _LoginPageState extends State<LoginPage> {
   bool registering = false;
   bool hidePassword = true;
   bool hideConfirm = true;
+  String signupCountry = 'Pakistan';
+  String signupCallingCode = '+92';
+
+  static const Map<String, String> signupCountries = {
+    'Pakistan': '+92',
+    'India': '+91',
+    'United Arab Emirates': '+971',
+    'Saudi Arabia': '+966',
+    'United Kingdom': '+44',
+    'United States': '+1',
+    'Bangladesh': '+880',
+    'Afghanistan': '+93',
+    'Turkey': '+90',
+    'Canada': '+1',
+  };
 
   @override
   void dispose() {
@@ -46,7 +61,11 @@ class _LoginPageState extends State<LoginPage> {
     );
   }
 
-  Future<Map<String, dynamic>> saveUserProfile(User user) async {
+  Future<Map<String, dynamic>> saveUserProfile(
+    User user, {
+    String? signupCountry,
+    String? signupCallingCode,
+  }) async {
     final userRef = firestore.collection('users').doc(user.uid);
     final userDoc = await userRef.get();
 
@@ -60,8 +79,8 @@ class _LoginPageState extends State<LoginPage> {
         'name': name,
         'email': user.email ?? '',
         'role': 'User',
-        'country': 'Not set',
-        'callingCode': '',
+        'country': signupCountry ?? 'Not set',
+        'callingCode': signupCallingCode ?? '',
         'photoUrl': user.photoURL ?? '',
         'followersCount': 0,
         'followingCount': 0,
@@ -108,9 +127,17 @@ class _LoginPageState extends State<LoginPage> {
     return existingData;
   }
 
-  Future<void> completeAuthentication(User user) async {
+  Future<void> completeAuthentication(
+    User user, {
+    String? signupCountry,
+    String? signupCallingCode,
+  }) async {
     try {
-      final profile = await saveUserProfile(user);
+      final profile = await saveUserProfile(
+        user,
+        signupCountry: signupCountry,
+        signupCallingCode: signupCallingCode,
+      );
 
       if (!mounted) return;
 
@@ -167,12 +194,13 @@ class _LoginPageState extends State<LoginPage> {
       return;
     }
 
+    final isCreatingAccount = registering;
     setState(() => loading = true);
 
     try {
       UserCredential result;
 
-      if (registering) {
+      if (isCreatingAccount) {
         result = await auth.createUserWithEmailAndPassword(
           email: email,
           password: password,
@@ -185,7 +213,11 @@ class _LoginPageState extends State<LoginPage> {
       }
 
       if (result.user != null) {
-        await completeAuthentication(result.user!);
+        await completeAuthentication(
+          result.user!,
+          signupCountry: isCreatingAccount ? signupCountry : null,
+          signupCallingCode: isCreatingAccount ? signupCallingCode : null,
+        );
       }
     } on FirebaseAuthException catch (e) {
       switch (e.code) {
@@ -395,7 +427,7 @@ class _LoginPageState extends State<LoginPage> {
           icon: Icons.email_outlined,
           keyboard: TextInputType.emailAddress,
         ),
-        const SizedBox(height: 16),
+        ${countryField}        const SizedBox(height: 16),
         inputField(
           controller: passwordController,
           label: 'Password',
