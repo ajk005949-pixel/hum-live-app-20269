@@ -54,7 +54,6 @@ class ProfilePage extends StatelessWidget {
     }
 
     final nameController = TextEditingController(text: (data['name'] ?? name).toString());
-    final callingCodeController = TextEditingController(text: (data['callingCode'] ?? callingCode).toString());
     final aboutController = TextEditingController(text: (data['aboutMe'] ?? '').toString());
     final photoController = TextEditingController(text: (data['photoUrl'] ?? '').toString());
 
@@ -69,9 +68,6 @@ class ProfilePage extends StatelessWidget {
               TextField(controller: nameController, maxLength: 50,
                 textCapitalization: TextCapitalization.words,
                 decoration: const InputDecoration(labelText: 'Display name')),
-              TextField(controller: callingCodeController, maxLength: 8,
-                keyboardType: TextInputType.phone,
-                decoration: const InputDecoration(labelText: 'Calling code')),
               TextField(controller: aboutController, maxLength: 160, maxLines: 3,
                 decoration: const InputDecoration(labelText: 'About me')),
               TextField(controller: photoController, maxLength: 2048,
@@ -86,14 +82,13 @@ class ProfilePage extends StatelessWidget {
           ElevatedButton(
             onPressed: () async {
               final newName = nameController.text.trim();
-              final newCallingCode = callingCodeController.text.trim();
               final newAbout = aboutController.text.trim();
               final newPhotoUrl = photoController.text.trim();
               final photoUri = Uri.tryParse(newPhotoUrl);
 
-              if (newName.isEmpty || newCallingCode.isEmpty) {
+              if (newName.isEmpty) {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Name and calling code are required.')));
+                  const SnackBar(content: Text('Display name is required.')));
                 return;
               }
               if (newPhotoUrl.isNotEmpty &&
@@ -107,7 +102,6 @@ class ProfilePage extends StatelessWidget {
                 final firestore = FirebaseFirestore.instance;
                 await firestore.collection('users').doc(user.uid).update({
                   'name': newName,
-                  'callingCode': newCallingCode,
                   'aboutMe': newAbout,
                   'photoUrl': newPhotoUrl,
                   'updatedAt': FieldValue.serverTimestamp(),
@@ -147,7 +141,6 @@ class ProfilePage extends StatelessWidget {
     );
 
     nameController.dispose();
-    callingCodeController.dispose();
     aboutController.dispose();
     photoController.dispose();
   }
