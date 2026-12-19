@@ -9,9 +9,9 @@ service cloud.firestore {
       return signedIn() && request.auth.token.role == 'Super Owner';
     }
 
-    // Country values come from the app's searchable country picker.
-    // Keep the name bounded and require a syntactically valid international
-    // calling code. The country and calling code are immutable after signup.
+    // Country names come from the searchable signup picker.
+    // This validates the international calling-code format only. A complete
+    // authoritative country-to-code allowlist is still required before launch.
     function validSignupCountry(country, callingCode) {
       return country is string
         && country.size() > 0
