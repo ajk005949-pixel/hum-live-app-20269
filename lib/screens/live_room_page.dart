@@ -606,7 +606,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
                                   child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                               : Icon(
                                   widget.isHost
-                                    ? (enabled ? Icons.chat : Icons.chat_off)
+                                    ? (enabled ? Icons.chat_bubble_outline : Icons.comments_disabled)
                                     : (_viewerChatVisible ? Icons.visibility_off : Icons.visibility),
                                   color: Colors.white,
                                 ),
