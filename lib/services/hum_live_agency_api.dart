@@ -1,0 +1,118 @@
+import 'dart:convert';
+
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:http/http.dart' as http;
+
+class HumLiveAgencyOverview {
+  final String agencyId;
+  final String agencyName;
+  final int totalMembers;
+  final int activeStreamers;
+  final int pendingRequests;
+  final int earningsMinor;
+  final DateTime generatedAt;
+
+  const HumLiveAgencyOverview({
+    required this.agencyId,
+    required this.agencyName,
+    required this.totalMembers,
+    required this.activeStreamers,
+    required this.pendingRequests,
+    required this.earningsMinor,
+    required this.generatedAt,
+  });
+
+  factory HumLiveAgencyOverview.fromJson(Map<String, dynamic> json) {
+    final agency = json['agency'];
+    final counts = json['counts'];
+    final earnings = json['earnings'];
+    if (agency is! Map<String, dynamic> ||
+        counts is! Map<String, dynamic> ||
+        earnings is! Map<String, dynamic>) {
+      throw const FormatException('Agency overview response is incomplete.');
+    }
+
+    int readCount(Map<String, dynamic> source, String key) {
+      final value = source[key];
+      if (value is! num || !value.isFinite || value < 0 ||
+          value != value.roundToDouble()) {
+        throw FormatException('Invalid agency count: $key');
+      }
+      return value.toInt();
+    }
+
+    final agencyId = agency['id'];
+    final agencyName = agency['name'];
+    final generatedAt = DateTime.tryParse(json['generatedAt']?.toString() ?? '');
+    final amountMinor = readCount(earnings, 'amountMinor');
+    if (agencyId is! String || agencyId.isEmpty ||
+        agencyName is! String || agencyName.isEmpty ||
+        earnings['currency'] != 'PKR' || generatedAt == null) {
+      throw const FormatException('Agency overview contains invalid fields.');
+    }
+
+    return HumLiveAgencyOverview(
+      agencyId: agencyId,
+      agencyName: agencyName,
+      totalMembers: readCount(counts, 'totalMembers'),
+      activeStreamers: readCount(counts, 'activeStreamers'),
+      pendingRequests: readCount(counts, 'pendingRequests'),
+      earningsMinor: amountMinor,
+      generatedAt: generatedAt,
+    );
+  }
+}
+
+class HumLiveAgencyApi {
+  HumLiveAgencyApi({
+    http.Client? client,
+    FirebaseAuth? auth,
+    String? baseUrl,
+  })  : _client = client ?? http.Client(),
+        _auth = auth ?? FirebaseAuth.instance,
+        _baseUrl = (baseUrl ??
+                const String.fromEnvironment('HUM_LIVE_API_BASE_URL'))
+            .trim()
+            .replaceFirst(RegExp(r'/+$'), '');
+
+  final http.Client _client;
+  final FirebaseAuth _auth;
+  final String _baseUrl;
+
+  Future<HumLiveAgencyOverview> fetchOverview() async {
+    final uri = Uri.tryParse(_baseUrl);
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
+      throw const FormatException('Secure HUM LIVE server URL is not configured.');
+    }
+    final user = _auth.currentUser;
+    if (user == null) throw StateError('Please sign in again.');
+    final token = await user.getIdToken();
+    if (token == null || token.isEmpty) throw StateError('Please sign in again.');
+
+    final response = await _client.get(
+      Uri.parse('$_baseUrl/api/agency/overview'),
+      headers: {
+        'authorization': 'Bearer $token',
+        'accept': 'application/json',
+      },
+    );
+    if (response.statusCode != 200) {
+      final message = switch (response.statusCode) {
+        401 => 'Please sign in again.',
+        403 => 'This account is not verified as an Agency Owner.',
+        404 => 'No agency is assigned to this account yet.',
+        409 => 'Agency ownership records need administrator review.',
+        503 => 'Agency dashboard server is not configured yet.',
+        _ => 'Could not load agency overview.',
+      };
+      throw Exception(message);
+    }
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map<String, dynamic> || decoded['ok'] != true) {
+      throw const FormatException('Invalid Agency overview response.');
+    }
+    return HumLiveAgencyOverview.fromJson(decoded);
+  }
+
+  void close() => _client.close();
+}
