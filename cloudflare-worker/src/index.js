@@ -1,5 +1,6 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { RtcTokenBuilder, RtcRole } from "agora-token";
+import { createRtcTokenFailureResponse } from "./rtc-token-errors.js";
 import {
   getWalletBalance,
   sendGiftTransaction,
@@ -539,8 +540,7 @@ export default {
         expiresIn: tokenExpirySeconds
       });
     } catch {
-      // Never expose JWT, Firestore, Agora, or runtime error details to clients.
-      return json({ error: "Token request failed." }, 401);
+      return createRtcTokenFailureResponse(json);
     }
   }
 };
