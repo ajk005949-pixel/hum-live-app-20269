@@ -80,9 +80,6 @@ class HumLiveAgencyApi {
   final String _baseUrl;
 
   Future<HumLiveAgencyOverview> fetchOverview() async {
-    if (page < 0 || page > 1000) {
-      throw ArgumentError.value(page, 'page', 'Must be between 0 and 1000.');
-    }
     final uri = Uri.tryParse(_baseUrl);
     if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
       throw const FormatException('Secure HUM LIVE server URL is not configured.');
@@ -119,6 +116,9 @@ class HumLiveAgencyApi {
 
 
   Future<HumLiveAgencyPortfolio> fetchPortfolio({int page = 0}) async {
+    if (page < 0 || page > 1000) {
+      throw ArgumentError.value(page, 'page', 'Must be between 0 and 1000.');
+    }
     final uri = Uri.tryParse(_baseUrl);
     if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
       throw const FormatException('Secure HUM LIVE server URL is not configured.');
@@ -194,10 +194,15 @@ class HumLiveAgencyPortfolio {
       }
       return value.toInt();
     }
+    final page = readInt(json['page'], 'page');
+    final pageSize = readInt(json['pageSize'], 'pageSize');
+    if (page > 1000 || pageSize < 1 || pageSize > 10) {
+      throw const FormatException('Invalid agency portfolio pagination.');
+    }
     return HumLiveAgencyPortfolio(
       totalAgencyCount: readInt(json['totalAgencyCount'], 'totalAgencyCount'),
-      page: readInt(json['page'], 'page'),
-      pageSize: readInt(json['pageSize'], 'pageSize'),
+      page: page,
+      pageSize: pageSize,
       hasMore: json['hasMore'] as bool,
       truncated: json['truncated'] as bool,
       agencies: rawAgencies.map((item) {
