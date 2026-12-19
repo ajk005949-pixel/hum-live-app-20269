@@ -13,6 +13,7 @@ import {
   getFirestoreAccessToken,
   getFirestoreDocument,
   createFirestoreDocument,
+  queryFirestoreCollection,
 } from "./firestore-admin.js";
 
 const json = (data, status = 200) =>
@@ -188,6 +189,76 @@ export default {
             status === 403 ? "Super Owner access is required." :
             status === 503 ? "Super Owner overview is not configured." :
             "Could not load Super Owner overview.",
+        }, status);
+      }
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/agency/overview") {
+      try {
+        if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+          return json({ error: "Agency dashboard service is not configured." }, 503);
+        }
+        const { uid, role } = await verifyFirebaseToken(request, env);
+        if (role !== "Agency Owner") {
+          return json({ error: "Verified Agency Owner access is required." }, 403);
+        }
+        const accessToken = await getFirestoreAccessToken(env);
+        const ownedAgencies = await queryFirestoreCollection(
+          env, accessToken, "agencies",
+          [{ field: "ownerUid", value: uid }], 2,
+        );
+        if (ownedAgencies.length === 0) {
+          return json({ error: "No agency is assigned to this account." }, 404);
+        }
+        if (ownedAgencies.length !== 1) {
+          return json({ error: "Agency ownership records require administrator review." }, 409);
+        }
+        const agencyDocument = ownedAgencies[0];
+        const agencyFields = Object.fromEntries(
+          Object.entries(agencyDocument.fields || {}).map(([key, value]) => [key, firestoreValue(value)]),
+        );
+        const agencyId = agencyDocument.name?.split("/").pop();
+        if (!agencyId || agencyFields.ownerUid !== uid) {
+          return json({ error: "Agency ownership record is invalid." }, 409);
+        }
+        const [totalMembers, approvedMembers, pendingMembers, earningsMinor] = await Promise.all([
+          countFirestoreCollection(env, accessToken, "agency_members", fetch, [
+            { field: "agencyId", value: agencyId },
+          ]),
+          countFirestoreCollection(env, accessToken, "agency_members", fetch, [
+            { field: "agencyId", value: agencyId },
+            { field: "status", value: "approved" },
+          ]),
+          countFirestoreCollection(env, accessToken, "agency_members", fetch, [
+            { field: "agencyId", value: agencyId },
+            { field: "status", value: "pending" },
+          ]),
+          getRevenueBalance(env, accessToken, uid),
+        ]);
+        return json({
+          ok: true,
+          generatedAt: new Date().toISOString(),
+          agency: {
+            id: agencyId,
+            name: typeof agencyFields.name === "string" ? agencyFields.name : "HUM LIVE Agency",
+          },
+          counts: {
+            totalMembers,
+            activeStreamers: approvedMembers,
+            pendingRequests: pendingMembers,
+          },
+          earnings: { amountMinor: earningsMinor, currency: "PKR" },
+        });
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 :
+          error.status || (error.message?.includes("not configured") ? 503 : 500);
+        return json({
+          error: status === 401 ? "Authentication required." :
+            status === 403 ? "Verified Agency Owner access is required." :
+            status === 404 ? "No agency is assigned to this account." :
+            status === 409 ? "Agency ownership records require administrator review." :
+            status === 503 ? "Agency dashboard service is not configured." :
+            "Could not load agency dashboard.",
         }, status);
       }
     }
