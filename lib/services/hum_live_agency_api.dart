@@ -80,6 +80,9 @@ class HumLiveAgencyApi {
   final String _baseUrl;
 
   Future<HumLiveAgencyOverview> fetchOverview() async {
+    if (page < 0 || page > 1000) {
+      throw ArgumentError.value(page, 'page', 'Must be between 0 and 1000.');
+    }
     final uri = Uri.tryParse(_baseUrl);
     if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
       throw const FormatException('Secure HUM LIVE server URL is not configured.');
@@ -115,7 +118,7 @@ class HumLiveAgencyApi {
   }
 
 
-  Future<HumLiveAgencyPortfolio> fetchPortfolio() async {
+  Future<HumLiveAgencyPortfolio> fetchPortfolio({int page = 0}) async {
     final uri = Uri.tryParse(_baseUrl);
     if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
       throw const FormatException('Secure HUM LIVE server URL is not configured.');
@@ -126,7 +129,7 @@ class HumLiveAgencyApi {
     if (token == null || token.isEmpty) throw StateError('Please sign in again.');
 
     final response = await _client.get(
-      Uri.parse('$_baseUrl/api/agency/portfolio'),
+      Uri.parse('$_baseUrl/api/agency/portfolio?page=$page'),
       headers: {'authorization': 'Bearer $token', 'accept': 'application/json'},
     );
     if (response.statusCode != 200) {
@@ -150,6 +153,9 @@ class HumLiveAgencyApi {
 
 class HumLiveAgencyPortfolio {
   final int totalAgencyCount;
+  final int page;
+  final int pageSize;
+  final bool hasMore;
   final bool truncated;
   final List<HumLiveAgencyPortfolioItem> agencies;
   final int totalMembers;
@@ -160,6 +166,9 @@ class HumLiveAgencyPortfolio {
 
   const HumLiveAgencyPortfolio({
     required this.totalAgencyCount,
+    required this.page,
+    required this.pageSize,
+    required this.hasMore,
     required this.truncated,
     required this.agencies,
     required this.totalMembers,
@@ -174,7 +183,8 @@ class HumLiveAgencyPortfolio {
     final totals = json['totals'];
     final generatedAt = DateTime.tryParse(json['generatedAt']?.toString() ?? '');
     if (rawAgencies is! List || totals is! Map<String, dynamic> ||
-        generatedAt == null || json['truncated'] is! bool) {
+        generatedAt == null || json['truncated'] is! bool ||
+        json['hasMore'] is! bool) {
       throw const FormatException('Agency portfolio response is incomplete.');
     }
     int readInt(dynamic value, String field) {
@@ -186,6 +196,9 @@ class HumLiveAgencyPortfolio {
     }
     return HumLiveAgencyPortfolio(
       totalAgencyCount: readInt(json['totalAgencyCount'], 'totalAgencyCount'),
+      page: readInt(json['page'], 'page'),
+      pageSize: readInt(json['pageSize'], 'pageSize'),
+      hasMore: json['hasMore'] as bool,
       truncated: json['truncated'] as bool,
       agencies: rawAgencies.map((item) {
         if (item is! Map<String, dynamic>) {
