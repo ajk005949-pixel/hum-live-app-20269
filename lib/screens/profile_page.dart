@@ -145,7 +145,9 @@ class ProfilePage extends StatelessWidget {
 
     final photoUrl = (data['photoUrl'] ?? '').toString();
     final rawUserId = data['userId'];
-    final userId = rawUserId is int && rawUserId > 0
+    final userId = rawUserId is int &&
+            rawUserId >= 100000001 &&
+            rawUserId <= 999999999
         ? rawUserId.toString()
         : 'Being assigned';
 
