@@ -413,7 +413,7 @@ class _HomePageState extends State<HomePage> {
       'Go Live',
       'Messages',
       'Wallet',
-      'My Profile',
+      'Profile',
     ];
 
     return Scaffold(
@@ -455,11 +455,11 @@ class _HomePageState extends State<HomePage> {
           BottomNavigationBarItem(
               icon: Icon(Icons.video_call_outlined),
               activeIcon: Icon(Icons.video_call),
-              label: 'On Live'),
+              label: 'Go Live'),
           BottomNavigationBarItem(
               icon: Icon(Icons.chat_bubble_outline),
               activeIcon: Icon(Icons.chat),
-              label: 'Message'),
+              label: 'Messages'),
           BottomNavigationBarItem(
               icon: Icon(Icons.account_balance_wallet_outlined),
               activeIcon: Icon(Icons.account_balance_wallet),
