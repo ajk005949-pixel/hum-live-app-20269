@@ -76,3 +76,26 @@ test("Firestore equality filters reject invalid field names and non-string value
     /Invalid Firestore equality filters/,
   );
 });
+
+
+test("agency directory query applies a bounded page offset", async () => {
+  let captured;
+  const response = await queryFirestoreCollection(
+    env, "token", "agencies", [], 10,
+    async (url, options) => {
+      captured = JSON.parse(options.body).structuredQuery;
+      return Response.json([{ document: { name: "agencies/agency-11" } }]);
+    },
+    10,
+  );
+  assert.equal(captured.limit, 10);
+  assert.equal(captured.offset, 10);
+  assert.equal(response.length, 1);
+});
+
+test("Firestore collection query rejects unsafe offsets", async () => {
+  await assert.rejects(
+    queryFirestoreCollection(env, "token", "agencies", [], 10, fetch, 10001),
+    /Invalid Firestore collection query/,
+  );
+});
