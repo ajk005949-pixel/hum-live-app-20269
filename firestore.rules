@@ -93,6 +93,75 @@ service cloud.firestore {
       }
     }
 
+    // Public, email-free profile documents used by Explore.
+    // Private profiles are visible only to their owner and are excluded from public discovery.
+    match /public_profiles/{userId} {
+      allow get, list: if signedIn()
+        && (request.auth.uid == userId || resource.data.isPrivate == false);
+
+      allow create: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly([
+          'uid', 'name', 'country', 'photoUrl', 'aboutMe', 'isPrivate', 'updatedAt'
+        ])
+        && request.resource.data.uid == userId
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 50
+        && request.resource.data.country is string
+        && request.resource.data.country.size() <= 80
+        && request.resource.data.photoUrl is string
+        && request.resource.data.photoUrl.size() <= 2048
+        && request.resource.data.aboutMe is string
+        && request.resource.data.aboutMe.size() <= 160
+        && request.resource.data.isPrivate is bool
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name', 'country', 'photoUrl', 'aboutMe', 'isPrivate', 'updatedAt'
+        ])
+        && request.resource.data.uid == userId
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 50
+        && request.resource.data.country is string
+        && request.resource.data.country.size() <= 80
+        && request.resource.data.photoUrl is string
+        && request.resource.data.photoUrl.size() <= 2048
+        && request.resource.data.aboutMe is string
+        && request.resource.data.aboutMe.size() <= 160
+        && request.resource.data.isPrivate is bool
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if false;
+    }
+
+    // A user can create or remove only their own follow edge.
+    // Followers/following counters remain server-managed and cannot be forged by clients.
+    match /follows/{followId} {
+      allow get, list: if signedIn()
+        && (resource.data.followerUid == request.auth.uid
+          || resource.data.targetUid == request.auth.uid);
+
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly([
+          'followerUid', 'targetUid', 'createdAt'
+        ])
+        && request.resource.data.followerUid == request.auth.uid
+        && request.resource.data.targetUid is string
+        && request.resource.data.targetUid != request.auth.uid
+        && followId == request.auth.uid + '_' + request.resource.data.targetUid
+        && request.resource.data.createdAt == request.time
+        && exists(/databases/$(database)/documents/public_profiles/$(request.resource.data.targetUid))
+        && get(/databases/$(database)/documents/public_profiles/$(request.resource.data.targetUid)).data.isPrivate == false;
+
+      allow delete: if signedIn()
+        && resource.data.followerUid == request.auth.uid;
+      allow update: if false;
+    }
+
     match /live_rooms/{roomId} {
       allow read: if signedIn();
 
