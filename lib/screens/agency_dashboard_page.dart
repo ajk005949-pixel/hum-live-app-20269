@@ -15,8 +15,10 @@ class _AgencyDashboardPageState extends State<AgencyDashboardPage> {
   final HumLiveAgencyApi _api = HumLiveAgencyApi();
   bool _checkingAccess = true;
   bool _allowed = false;
+  bool _isSuperOwner = false;
   String? _accessError;
   Future<HumLiveAgencyOverview>? _overviewFuture;
+  Future<HumLiveAgencyPortfolio>? _portfolioFuture;
 
   @override
   void initState() {
@@ -30,15 +32,18 @@ class _AgencyDashboardPageState extends State<AgencyDashboardPage> {
       if (user == null) throw StateError('Please sign in again.');
       final token = await user.getIdTokenResult(true);
       final role = token.claims?['role'];
-      final allowed = role == 'Agency Owner' || role == 'Super Owner';
+      final isSuperOwner = role == 'Super Owner';
+      final allowed = role == 'Agency Owner' || isSuperOwner;
       if (!mounted) return;
       setState(() {
         _allowed = allowed;
+        _isSuperOwner = isSuperOwner;
         _checkingAccess = false;
         _accessError = allowed
             ? null
             : 'Only verified Agency Owners and the Super Owner can open this dashboard.';
-        _overviewFuture = allowed ? _api.fetchOverview() : null;
+        _overviewFuture = allowed && !isSuperOwner ? _api.fetchOverview() : null;
+        _portfolioFuture = isSuperOwner ? _api.fetchPortfolio() : null;
       });
     } catch (_) {
       if (!mounted) return;
@@ -56,7 +61,13 @@ class _AgencyDashboardPageState extends State<AgencyDashboardPage> {
       _verifyAccess();
       return;
     }
-    setState(() => _overviewFuture = _api.fetchOverview());
+    setState(() {
+      if (_isSuperOwner) {
+        _portfolioFuture = _api.fetchPortfolio();
+      } else {
+        _overviewFuture = _api.fetchOverview();
+      }
+    });
   }
 
   @override
@@ -86,26 +97,97 @@ class _AgencyDashboardPageState extends State<AgencyDashboardPage> {
           ? const Center(child: CircularProgressIndicator(color: humPink))
           : !_allowed
               ? _AccessDenied(message: _accessError ?? 'Access denied.')
-              : FutureBuilder<HumLiveAgencyOverview>(
-                  future: _overviewFuture,
-                  builder: (context, snapshot) {
-                    if (snapshot.connectionState == ConnectionState.waiting) {
-                      return const Center(
-                          child: CircularProgressIndicator(color: humPink));
-                    }
-                    if (snapshot.hasError || !snapshot.hasData) {
-                      return _LoadError(
-                        message: snapshot.error?.toString() ??
-                            'Agency overview is not available.',
-                        onRetry: _refresh,
-                      );
-                    }
-                    return _buildOverview(snapshot.data!);
-                  },
-                ),
+              : _isSuperOwner
+                  ? FutureBuilder<HumLiveAgencyPortfolio>(
+                      future: _portfolioFuture,
+                      builder: (context, snapshot) {
+                        if (snapshot.connectionState == ConnectionState.waiting) {
+                          return const Center(child: CircularProgressIndicator(color: humPink));
+                        }
+                        if (snapshot.hasError || !snapshot.hasData) {
+                          return _LoadError(
+                            message: snapshot.error?.toString() ?? 'Agency portfolio is not available.',
+                            onRetry: _refresh,
+                          );
+                        }
+                        return _buildPortfolio(snapshot.data!);
+                      },
+                    )
+                  : FutureBuilder<HumLiveAgencyOverview>(
+                      future: _overviewFuture,
+                      builder: (context, snapshot) {
+                        if (snapshot.connectionState == ConnectionState.waiting) {
+                          return const Center(child: CircularProgressIndicator(color: humPink));
+                        }
+                        if (snapshot.hasError || !snapshot.hasData) {
+                          return _LoadError(
+                            message: snapshot.error?.toString() ?? 'Agency overview is not available.',
+                            onRetry: _refresh,
+                          );
+                        }
+                        return _buildOverview(snapshot.data!);
+                      },
+                    ),
     );
   }
 
+  Widget _buildPortfolio(HumLiveAgencyPortfolio data) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(colors: [humPink, humGold]),
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: const Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.admin_panel_settings, color: Colors.white, size: 38),
+              SizedBox(height: 12),
+              Text('All Agencies', style: TextStyle(color: Colors.white, fontSize: 23, fontWeight: FontWeight.bold)),
+              Text('Super Owner verified portfolio', style: TextStyle(color: Colors.white)),
+            ],
+          ),
+        ),
+        const SizedBox(height: 18),
+        GridView.count(
+          crossAxisCount: 2, shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          crossAxisSpacing: 12, mainAxisSpacing: 12, childAspectRatio: 1.5,
+          children: [
+            _StatusCard('Total Agencies', data.totalAgencyCount.toString(), Icons.business),
+            _StatusCard('Total Members', data.totalMembers.toString(), Icons.people),
+            _StatusCard('Active Streamers', data.activeStreamers.toString(), Icons.videocam),
+            _StatusCard('Pending Requests', data.pendingRequests.toString(), Icons.pending_actions),
+            _StatusCard('Agency Earnings', 'PKR ${(data.earningsMinor / 100).toStringAsFixed(2)}', Icons.account_balance_wallet),
+          ],
+        ),
+        if (data.truncated)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 10),
+            child: Text('Showing the first 200 agencies. Additional agencies require pagination.', style: TextStyle(color: Colors.deepOrange)),
+          ),
+        const SizedBox(height: 18),
+        const Text('Agency Directory', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        if (data.agencies.isEmpty)
+          const Card(child: Padding(padding: EdgeInsets.all(18), child: Text('No agency records are available yet.')))
+        else
+          ...data.agencies.map((agency) => Card(
+            child: ListTile(
+              leading: const Icon(Icons.business, color: humPink),
+              title: Text(agency.name),
+              subtitle: Text('Members: ${agency.totalMembers} • Active: ${agency.activeStreamers} • Pending: ${agency.pendingRequests}'),
+              trailing: Text('PKR ${(agency.earningsMinor / 100).toStringAsFixed(2)}'),
+            ),
+          )),
+        const SizedBox(height: 12),
+        Text('Updated: ${data.generatedAt.toLocal()}', style: const TextStyle(color: Colors.black54, fontSize: 11)),
+      ],
+    );
+  }
   Widget _buildOverview(HumLiveAgencyOverview data) {
     return ListView(
       padding: const EdgeInsets.all(16),
