@@ -45,7 +45,7 @@ class _LoginPageState extends State<LoginPage> {
     );
   }
 
-  Future<Map<String, dynamic>> saveUserProfile(User user) async {
+  Future<Map<String, dynamic>> saveUserProfile() async {
     // Profile creation and permanent numeric ID assignment are performed by
     // the authenticated Worker using the Firebase Admin SDK credentials.
     // The existing Login/Signup UI and authentication flows remain unchanged.
@@ -54,7 +54,7 @@ class _LoginPageState extends State<LoginPage> {
 
   Future<void> completeAuthentication(User user) async {
     try {
-      final profile = await saveUserProfile(user);
+      final profile = await saveUserProfile();
 
       if (!mounted) return;
 
