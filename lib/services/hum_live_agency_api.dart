@@ -114,5 +114,132 @@ class HumLiveAgencyApi {
     return HumLiveAgencyOverview.fromJson(decoded);
   }
 
+
+  Future<HumLiveAgencyPortfolio> fetchPortfolio() async {
+    final uri = Uri.tryParse(_baseUrl);
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
+      throw const FormatException('Secure HUM LIVE server URL is not configured.');
+    }
+    final user = _auth.currentUser;
+    if (user == null) throw StateError('Please sign in again.');
+    final token = await user.getIdToken();
+    if (token == null || token.isEmpty) throw StateError('Please sign in again.');
+
+    final response = await _client.get(
+      Uri.parse('$_baseUrl/api/agency/portfolio'),
+      headers: {'authorization': 'Bearer $token', 'accept': 'application/json'},
+    );
+    if (response.statusCode != 200) {
+      final message = switch (response.statusCode) {
+        401 => 'Please sign in again.',
+        403 => 'Super Owner access is required.',
+        503 => 'Agency portfolio service is not configured yet.',
+        _ => 'Could not load agency portfolio.',
+      };
+      throw Exception(message);
+    }
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map<String, dynamic> || decoded['ok'] != true) {
+      throw const FormatException('Invalid Agency portfolio response.');
+    }
+    return HumLiveAgencyPortfolio.fromJson(decoded);
+  }
+
   void close() => _client.close();
+}
+
+class HumLiveAgencyPortfolio {
+  final int totalAgencyCount;
+  final bool truncated;
+  final List<HumLiveAgencyPortfolioItem> agencies;
+  final int totalMembers;
+  final int activeStreamers;
+  final int pendingRequests;
+  final int earningsMinor;
+  final DateTime generatedAt;
+
+  const HumLiveAgencyPortfolio({
+    required this.totalAgencyCount,
+    required this.truncated,
+    required this.agencies,
+    required this.totalMembers,
+    required this.activeStreamers,
+    required this.pendingRequests,
+    required this.earningsMinor,
+    required this.generatedAt,
+  });
+
+  factory HumLiveAgencyPortfolio.fromJson(Map<String, dynamic> json) {
+    final rawAgencies = json['agencies'];
+    final totals = json['totals'];
+    final generatedAt = DateTime.tryParse(json['generatedAt']?.toString() ?? '');
+    if (rawAgencies is! List || totals is! Map<String, dynamic> ||
+        generatedAt == null || json['truncated'] is! bool) {
+      throw const FormatException('Agency portfolio response is incomplete.');
+    }
+    int readInt(dynamic value, String field) {
+      if (value is! num || !value.isFinite || value < 0 ||
+          value != value.roundToDouble()) {
+        throw FormatException('Invalid agency portfolio field: $field');
+      }
+      return value.toInt();
+    }
+    return HumLiveAgencyPortfolio(
+      totalAgencyCount: readInt(json['totalAgencyCount'], 'totalAgencyCount'),
+      truncated: json['truncated'] as bool,
+      agencies: rawAgencies.map((item) {
+        if (item is! Map<String, dynamic>) {
+          throw const FormatException('Invalid agency portfolio item.');
+        }
+        return HumLiveAgencyPortfolioItem.fromJson(item);
+      }).toList(growable: false),
+      totalMembers: readInt(totals['totalMembers'], 'totalMembers'),
+      activeStreamers: readInt(totals['activeStreamers'], 'activeStreamers'),
+      pendingRequests: readInt(totals['pendingRequests'], 'pendingRequests'),
+      earningsMinor: readInt(totals['earningsMinor'], 'earningsMinor'),
+      generatedAt: generatedAt,
+    );
+  }
+}
+
+class HumLiveAgencyPortfolioItem {
+  final String id;
+  final String name;
+  final int totalMembers;
+  final int activeStreamers;
+  final int pendingRequests;
+  final int earningsMinor;
+
+  const HumLiveAgencyPortfolioItem({
+    required this.id,
+    required this.name,
+    required this.totalMembers,
+    required this.activeStreamers,
+    required this.pendingRequests,
+    required this.earningsMinor,
+  });
+
+  factory HumLiveAgencyPortfolioItem.fromJson(Map<String, dynamic> json) {
+    int readInt(String key) {
+      final value = json[key];
+      if (value is! num || !value.isFinite || value < 0 ||
+          value != value.roundToDouble()) {
+        throw FormatException('Invalid agency field: $key');
+      }
+      return value.toInt();
+    }
+    final id = json['id'];
+    final name = json['name'];
+    if (id is! String || id.isEmpty || name is! String || name.isEmpty) {
+      throw const FormatException('Invalid agency identity.');
+    }
+    return HumLiveAgencyPortfolioItem(
+      id: id,
+      name: name,
+      totalMembers: readInt('totalMembers'),
+      activeStreamers: readInt('activeStreamers'),
+      pendingRequests: readInt('pendingRequests'),
+      earningsMinor: readInt('earningsMinor'),
+    );
+  }
 }
