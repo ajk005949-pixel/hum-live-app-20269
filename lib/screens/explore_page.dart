@@ -352,10 +352,9 @@ class _ExplorePageState extends State<ExplorePage> {
     );
   }
 
-
   void _handleSearchChanged(String value) {
     final query = value.trim();
-    if (RegExp(r'^[0-9]{9}
+    if (query.length == 9 && RegExp(r'^[0-9]+
     final currentUser = _auth.currentUser;
 
     if (currentUser == null) {
@@ -736,8 +735,7 @@ class _ExplorePageState extends State<ExplorePage> {
       if (_lastUserIdSearch != query) {
         _lastUserIdSearch = query;
         setState(() {
-          _userIdSearchFuture =
-              HumLiveProfileApi.searchByUserId(int.parse(query));
+          _userIdSearchFuture = HumLiveProfileApi.searchByUserId(int.parse(query));
         });
       }
       return;
@@ -749,59 +747,43 @@ class _ExplorePageState extends State<ExplorePage> {
   Widget _buildUserIdSearchResult() {
     final future = _userIdSearchFuture;
     if (future == null) return const SizedBox.shrink();
-
-    return FutureBuilder<Map<String, dynamic>?>(
+    return FutureBuilder<Map<String, dynamic>?>( 
       future: future,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Padding(
             padding: EdgeInsets.symmetric(vertical: 12),
-            child: Center(
-              child: CircularProgressIndicator(color: humPink),
-            ),
+            child: Center(child: CircularProgressIndicator(color: humPink)),
           );
         }
         if (snapshot.hasError) {
-          return Card(
-            child: ListTile(
-              leading: const Icon(Icons.error_outline, color: Colors.red),
-              title: const Text('User ID search failed'),
-              subtitle: Text(snapshot.error.toString()),
-            ),
-          );
+          return Card(child: ListTile(
+            leading: const Icon(Icons.error_outline, color: Colors.red),
+            title: const Text('User ID search failed'),
+            subtitle: Text(snapshot.error.toString()),
+          ));
         }
         final profile = snapshot.data;
         if (profile == null) {
-          return const Card(
-            child: ListTile(
-              leading: Icon(Icons.person_search, color: humPink),
-              title: Text('No user found'),
-              subtitle: Text('Check the 9-digit HUM LIVE User ID.'),
-            ),
-          );
+          return const Card(child: ListTile(
+            leading: Icon(Icons.person_search, color: humPink),
+            title: Text('No user found'),
+            subtitle: Text('Check the 9-digit HUM LIVE User ID.'),
+          ));
         }
-
         final photo = (profile['photoUrl'] ?? '').toString();
         return Card(
           color: Colors.white,
           child: ListTile(
             leading: CircleAvatar(
               backgroundColor: humLightPink,
-              backgroundImage: photo.startsWith('https://')
-                  ? NetworkImage(photo)
-                  : null,
-              child: photo.startsWith('https://')
-                  ? null
-                  : const Icon(Icons.person, color: humPink),
+              backgroundImage: photo.startsWith('https://') ? NetworkImage(photo) : null,
+              child: photo.startsWith('https://') ? null : const Icon(Icons.person, color: humPink),
             ),
-            title: Text(
-              (profile['name'] ?? 'HUM LIVE User').toString(),
-              style: const TextStyle(fontWeight: FontWeight.bold),
-            ),
-            subtitle: Text(
-              'User ID: ${profile['userIdNumber']} • '
-              '${profile['country'] ?? 'Not set'}',
-            ),
+            title: Text((profile['name'] ?? 'HUM LIVE User').toString(),
+              style: const TextStyle(fontWeight: FontWeight.bold)),
+            subtitle: Text('User ID: ' + profile['userIdNumber'].toString() + ' • ' +
+              (profile['country'] ?? 'Not set').toString()),
             trailing: const Icon(Icons.arrow_forward_ios, size: 16),
             onTap: () => _showNumericUserProfile(profile),
           ),
@@ -810,9 +792,7 @@ class _ExplorePageState extends State<ExplorePage> {
     );
   }
 
-  Future<void> _showNumericUserProfile(
-    Map<String, dynamic> profile,
-  ) async {
+  Future<void> _showNumericUserProfile(Map<String, dynamic> profile) async {
     final photo = (profile['photoUrl'] ?? '').toString();
     await showDialog<void>(
       context: context,
@@ -824,48 +804,29 @@ class _ExplorePageState extends State<ExplorePage> {
             CircleAvatar(
               radius: 38,
               backgroundColor: humLightPink,
-              backgroundImage: photo.startsWith('https://')
-                  ? NetworkImage(photo)
-                  : null,
-              child: photo.startsWith('https://')
-                  ? null
-                  : const Icon(Icons.person, color: humPink, size: 38),
+              backgroundImage: photo.startsWith('https://') ? NetworkImage(photo) : null,
+              child: photo.startsWith('https://') ? null : const Icon(Icons.person, color: humPink, size: 38),
             ),
             const SizedBox(height: 12),
-            Text(
-              (profile['name'] ?? 'HUM LIVE User').toString(),
-              style: const TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
+            Text((profile['name'] ?? 'HUM LIVE User').toString(),
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
             const SizedBox(height: 4),
-            Text('User ID: ${profile['userIdNumber']}'),
+            Text('User ID: ' + profile['userIdNumber'].toString()),
             Text((profile['country'] ?? 'Not set').toString()),
             const SizedBox(height: 12),
-            Text(
-              (profile['aboutMe'] ?? '').toString().isEmpty
-                  ? 'HUM LIVE Member'
-                  : profile['aboutMe'].toString(),
-              textAlign: TextAlign.center,
-            ),
+            Text((profile['aboutMe'] ?? '').toString().isEmpty ? 'HUM LIVE Member' : profile['aboutMe'].toString(),
+              textAlign: TextAlign.center),
             const SizedBox(height: 8),
-            Text(
-              '${profile['followersCount'] ?? 0} followers',
-              style: const TextStyle(color: Colors.black54),
-            ),
+            Text(profile['followersCount'].toString() + ' followers',
+              style: const TextStyle(color: Colors.black54)),
           ],
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Close'),
-          ),
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Close')),
         ],
       ),
     );
   }
-
   Widget _buildUsersSection() {
     final currentUser = _auth.currentUser;
 
