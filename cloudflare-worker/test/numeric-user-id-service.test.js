@@ -47,16 +47,17 @@ test("legacy short User ID is upgraded once to a unique nine-digit ID", async ()
   try {
     const result = await ensureNumericUserId({
       uid: "alice", env, accessToken: "test",
+      candidateFactory: () => 684291735,
     });
-    assert.deepEqual(result, { userId: 100000124, alreadyAssigned: false });
+    assert.deepEqual(result, { userId: 684291735, alreadyAssigned: false });
     assert.deepEqual(h.batches[0], [doc("users/alice"), doc("user_id_counters/global")]);
-    assert.deepEqual(h.batches[1], [doc("user_ids/100000124"), h.oldReverse]);
+    assert.deepEqual(h.batches[1], [doc("user_ids/684291735"), h.oldReverse]);
     assert.equal(h.writes.find((write) => write.update?.name === doc("users/alice"))
-      .update.fields.userId.integerValue, "100000124");
+      .update.fields.userId.integerValue, "684291735");
     assert.equal(h.writes.find((write) => write.update?.name === doc("public_profiles/alice"))
-      .update.fields.userId.integerValue, "100000124");
+      .update.fields.userId.integerValue, "684291735");
     assert.ok(h.writes.some((write) => write.delete?.name === h.oldReverse));
-    assert.ok(h.writes.some((write) => write.update?.name === doc("user_ids/100000124")));
+    assert.ok(h.writes.some((write) => write.update?.name === doc("user_ids/684291735")));
     assert.ok(h.writes.some((write) => write.update?.name === doc("user_id_counters/global")));
   } finally {
     h.restore();
