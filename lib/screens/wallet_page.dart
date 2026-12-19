@@ -290,7 +290,7 @@ class _WalletPageState extends State<WalletPage> {
                           fontSize: 17)),
                 ]),
                 const SizedBox(height: 24),
-                const Text('Available Balance',
+                const Text('Coin Balance',
                     style: TextStyle(color: Colors.white70, fontSize: 14)),
                 const SizedBox(height: 7),
                 Text(
@@ -323,6 +323,26 @@ class _WalletPageState extends State<WalletPage> {
                     ),
                   ),
               ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          Card(
+            color: Colors.white,
+            elevation: 1,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: ListTile(
+              leading: const CircleAvatar(
+                backgroundColor: Color(0xFFFFE6F1),
+                child: Icon(Icons.savings_outlined, color: humPink),
+              ),
+              title: const Text('Earnings Balance',
+                  style: TextStyle(fontWeight: FontWeight.bold)),
+              subtitle: const Text(
+                'Not connected yet — earnings will appear after the verified earnings service is enabled.',
+              ),
+              trailing: const Icon(Icons.lock_outline, color: Colors.black45),
             ),
           ),
           const SizedBox(height: 20),
