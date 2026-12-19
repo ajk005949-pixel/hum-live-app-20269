@@ -104,12 +104,12 @@ jobs:
           updated = False
           for gradle in gradle_files:
               source = gradle.read_text()
-              pattern = re.compile(r"(?m)^(\\s*compileSdk(?:Version)?\\s*(?:=\\s*)?)(\\d+)(\\s*(?:\\s*//.*)?)$")
+              pattern = re.compile(r"(?m)^(\s*compileSdk(?:Version)?\s*(?:=\s*)?)(\\d+)(\s*(?:\s*//.*)?)$")
               revised, count = pattern.subn(lambda match: match.group(1) + "35" + match.group(3), source)
               if count:
                   gradle.write_text(revised)
                   updated = True
-              if re.search(r"(?m)^\\s*compileSdk(?:Version)?\\s*(?:=\\s*)?35\\b", revised):
+              if re.search(r"(?m)^\s*compileSdk(?:Version)?\s*(?:=\s*)?35\\b", revised):
                   updated = True
 
           if not updated:
