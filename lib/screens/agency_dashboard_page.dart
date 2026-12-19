@@ -19,6 +19,8 @@ class _AgencyDashboardPageState extends State<AgencyDashboardPage> {
   int _portfolioPage = 0;
   String? _accessError;
   Future<HumLiveAgencyOverview>? _overviewFuture;
+  Future<HumLiveAgencyStreamerPage>? _streamersFuture;
+  int _streamersPage = 0;
   Future<HumLiveAgencyPortfolio>? _portfolioFuture;
 
   @override
@@ -44,6 +46,8 @@ class _AgencyDashboardPageState extends State<AgencyDashboardPage> {
             ? null
             : 'Only verified Agency Owners and the Super Owner can open this dashboard.';
         _overviewFuture = allowed && !isSuperOwner ? _api.fetchOverview() : null;
+        _streamersPage = 0;
+        _streamersFuture = allowed && !isSuperOwner ? _api.fetchStreamers(page: 0) : null;
         _portfolioPage = 0;
         _portfolioFuture = isSuperOwner ? _api.fetchPortfolio(page: 0) : null;
       });
@@ -53,6 +57,7 @@ class _AgencyDashboardPageState extends State<AgencyDashboardPage> {
         _allowed = false;
         _checkingAccess = false;
         _overviewFuture = null;
+        _streamersFuture = null;
         _accessError = 'Could not verify dashboard access. Please sign in again.';
       });
     }
@@ -68,6 +73,7 @@ class _AgencyDashboardPageState extends State<AgencyDashboardPage> {
         _portfolioFuture = _api.fetchPortfolio(page: _portfolioPage);
       } else {
         _overviewFuture = _api.fetchOverview();
+        _streamersFuture = _api.fetchStreamers(page: _streamersPage);
       }
     });
   }
@@ -220,6 +226,85 @@ class _AgencyDashboardPageState extends State<AgencyDashboardPage> {
       ],
     );
   }
+
+  Widget _buildStreamerManagement() {
+    return FutureBuilder<HumLiveAgencyStreamerPage>(
+      future: _streamersFuture,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Card(child: Padding(
+            padding: EdgeInsets.all(18),
+            child: Row(children: [
+              SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: humPink)),
+              SizedBox(width: 12), Expanded(child: Text('Loading agency streamers...')),
+            ]),
+          ));
+        }
+        if (snapshot.hasError || !snapshot.hasData) {
+          return Card(child: ListTile(
+            leading: const Icon(Icons.cloud_off, color: humPink),
+            title: const Text('Streamer Management'),
+            subtitle: Text(snapshot.error?.toString() ?? 'Streamer list is unavailable.'),
+            trailing: IconButton(
+              tooltip: 'Retry streamer list',
+              onPressed: () => setState(() { _streamersFuture = _api.fetchStreamers(page: _streamersPage); }),
+              icon: const Icon(Icons.refresh),
+            ),
+          ));
+        }
+        final data = snapshot.data!;
+        return Card(
+          margin: const EdgeInsets.only(bottom: 9),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                const Icon(Icons.videocam, color: humPink),
+                const SizedBox(width: 8),
+                const Expanded(child: Text('Streamer Management', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16))),
+                Text('${data.totalCount} total'),
+              ]),
+              const SizedBox(height: 8),
+              if (data.members.isEmpty)
+                const Text('No streamer membership records are assigned to this agency yet.')
+              else
+                ...data.members.map((member) => ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.person_outline),
+                  title: Text(member.userId, style: const TextStyle(fontSize: 12)),
+                  subtitle: Text('Membership: ${member.status}'),
+                  trailing: const Icon(Icons.lock_outline, size: 16, color: Colors.black38),
+                )),
+              if (data.totalCount > data.pageSize)
+                Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                  TextButton(
+                    onPressed: data.page > 0 ? () => setState(() {
+                      _streamersPage = data.page - 1;
+                      _streamersFuture = _api.fetchStreamers(page: _streamersPage);
+                    }) : null,
+                    child: const Text('Previous'),
+                  ),
+                  Text('Page ${data.page + 1}'),
+                  TextButton(
+                    onPressed: data.hasMore ? () => setState(() {
+                      _streamersPage = data.page + 1;
+                      _streamersFuture = _api.fetchStreamers(page: _streamersPage);
+                    }) : null,
+                    child: const Text('Next'),
+                  ),
+                ]),
+              const Text(
+                'Read-only list. Membership approval, suspension and transfers remain Super Owner controlled.',
+                style: TextStyle(color: Colors.black54, fontSize: 11),
+              ),
+            ]),
+          ),
+        );
+      },
+    );
+  }
+
   Widget _buildOverview(HumLiveAgencyOverview data) {
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -279,11 +364,7 @@ class _AgencyDashboardPageState extends State<AgencyDashboardPage> {
           title: 'Member Requests',
           subtitle: 'Request approval controls are not enabled yet',
         ),
-        const _UnavailableAction(
-          icon: Icons.videocam,
-          title: 'Streamer Management',
-          subtitle: 'Member-level details will be connected after access testing',
-        ),
+        _buildStreamerManagement(),
         const _UnavailableAction(
           icon: Icons.bar_chart,
           title: 'Earnings and Reports',

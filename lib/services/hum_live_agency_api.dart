@@ -148,6 +148,41 @@ class HumLiveAgencyApi {
     return HumLiveAgencyPortfolio.fromJson(decoded);
   }
 
+
+  Future<HumLiveAgencyStreamerPage> fetchStreamers({int page = 0}) async {
+    if (page < 0 || page > 200) {
+      throw ArgumentError.value(page, 'page', 'Must be between 0 and 200.');
+    }
+    final uri = Uri.tryParse(_baseUrl);
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
+      throw const FormatException('Secure HUM LIVE server URL is not configured.');
+    }
+    final user = _auth.currentUser;
+    if (user == null) throw StateError('Please sign in again.');
+    final token = await user.getIdToken();
+    if (token == null || token.isEmpty) throw StateError('Please sign in again.');
+    final response = await _client.get(
+      Uri.parse('$_baseUrl/api/agency/streamers?page=$page'),
+      headers: {'authorization': 'Bearer $token', 'accept': 'application/json'},
+    );
+    if (response.statusCode != 200) {
+      final message = switch (response.statusCode) {
+        401 => 'Please sign in again.',
+        403 => 'This account is not verified as an Agency Owner.',
+        404 => 'No agency is assigned to this account yet.',
+        409 => 'Agency membership records need administrator review.',
+        503 => 'Streamer list service is not configured yet.',
+        _ => 'Could not load agency streamers.',
+      };
+      throw Exception(message);
+    }
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map<String, dynamic> || decoded['ok'] != true) {
+      throw const FormatException('Invalid agency streamer response.');
+    }
+    return HumLiveAgencyStreamerPage.fromJson(decoded);
+  }
+
   void close() => _client.close();
 }
 
@@ -259,5 +294,66 @@ class HumLiveAgencyPortfolioItem {
       pendingRequests: readInt('pendingRequests'),
       earningsMinor: readInt('earningsMinor'),
     );
+  }
+}
+
+class HumLiveAgencyStreamerPage {
+  final int page;
+  final int pageSize;
+  final int totalCount;
+  final bool hasMore;
+  final List<HumLiveAgencyStreamer> members;
+
+  const HumLiveAgencyStreamerPage({
+    required this.page, required this.pageSize, required this.totalCount,
+    required this.hasMore, required this.members,
+  });
+
+  factory HumLiveAgencyStreamerPage.fromJson(Map<String, dynamic> json) {
+    int readInt(dynamic value, String key) {
+      if (value is! num || !value.isFinite || value < 0 ||
+          value != value.roundToDouble()) {
+        throw FormatException('Invalid streamer page field: $key');
+      }
+      return value.toInt();
+    }
+    final raw = json['members'];
+    if (raw is! List || json['hasMore'] is! bool) {
+      throw const FormatException('Agency streamer page is incomplete.');
+    }
+    final page = readInt(json['page'], 'page');
+    final pageSize = readInt(json['pageSize'], 'pageSize');
+    final totalCount = readInt(json['totalCount'], 'totalCount');
+    if (page > 200 || pageSize != 50 || raw.length > pageSize) {
+      throw const FormatException('Invalid agency streamer pagination.');
+    }
+    return HumLiveAgencyStreamerPage(
+      page: page, pageSize: pageSize, totalCount: totalCount,
+      hasMore: json['hasMore'] as bool,
+      members: raw.map((item) {
+        if (item is! Map<String, dynamic>) {
+          throw const FormatException('Invalid agency streamer item.');
+        }
+        return HumLiveAgencyStreamer.fromJson(item);
+      }).toList(growable: false),
+    );
+  }
+}
+
+class HumLiveAgencyStreamer {
+  final String userId;
+  final String status;
+
+  const HumLiveAgencyStreamer({required this.userId, required this.status});
+
+  factory HumLiveAgencyStreamer.fromJson(Map<String, dynamic> json) {
+    final userId = json['userId'];
+    final status = json['status'];
+    if (userId is! String || userId.isEmpty ||
+        status is! String ||
+        !['pending', 'approved', 'rejected', 'suspended'].contains(status)) {
+      throw const FormatException('Invalid agency streamer identity or status.');
+    }
+    return HumLiveAgencyStreamer(userId: userId, status: status);
   }
 }

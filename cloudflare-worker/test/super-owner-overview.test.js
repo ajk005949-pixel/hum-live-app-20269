@@ -99,3 +99,32 @@ test("Firestore collection query rejects unsafe offsets", async () => {
     /Invalid Firestore collection query/,
   );
 });
+
+test("agency streamer query is constrained to the authenticated owner's resolved agency", async () => {
+  let captured;
+  const rows = await queryFirestoreCollection(
+    env,
+    "token",
+    "agency_members",
+    [{ field: "agencyId", value: "agency-owned-by-authenticated-owner" }],
+    50,
+    async (_url, options) => {
+      captured = JSON.parse(options.body).structuredQuery;
+      return Response.json([
+        { document: { name: "agency_members/streamer-1", fields: {
+          agencyId: { stringValue: "agency-owned-by-authenticated-owner" },
+          status: { stringValue: "approved" },
+        } } },
+      ]);
+    },
+    50,
+  );
+  assert.equal(captured.from[0].collectionId, "agency_members");
+  assert.equal(captured.limit, 50);
+  assert.equal(captured.offset, 50);
+  assert.deepEqual(
+    [captured.where.fieldFilter.field.fieldPath, captured.where.fieldFilter.value.stringValue],
+    ["agencyId", "agency-owned-by-authenticated-owner"],
+  );
+  assert.equal(rows[0].name, "agency_members/streamer-1");
+});

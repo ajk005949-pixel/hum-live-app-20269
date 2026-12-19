@@ -263,6 +263,76 @@ export default {
       }
     }
 
+    if (request.method === "GET" && url.pathname === "/api/agency/streamers") {
+      try {
+        if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+          return json({ error: "Agency streamer service is not configured." }, 503);
+        }
+        const { uid, role } = await verifyFirebaseToken(request, env);
+        if (role !== "Agency Owner") {
+          return json({ error: "Verified Agency Owner access is required." }, 403);
+        }
+        const rawPage = Number(url.searchParams.get("page") || "0");
+        if (!Number.isSafeInteger(rawPage) || rawPage < 0 || rawPage > 200) {
+          return json({ error: "A valid streamer page is required." }, 400);
+        }
+        const accessToken = await getFirestoreAccessToken(env);
+        const ownedAgencies = await queryFirestoreCollection(
+          env, accessToken, "agencies", [{ field: "ownerUid", value: uid }], 2,
+        );
+        if (ownedAgencies.length === 0) return json({ error: "No agency is assigned to this account." }, 404);
+        if (ownedAgencies.length !== 1) {
+          return json({ error: "Agency ownership records require administrator review." }, 409);
+        }
+        const agencyId = ownedAgencies[0].name?.split("/").pop();
+        const ownerFields = Object.fromEntries(
+          Object.entries(ownedAgencies[0].fields || {}).map(([key, value]) => [key, firestoreValue(value)]),
+        );
+        if (!agencyId || ownerFields.ownerUid !== uid) {
+          return json({ error: "Agency ownership record is invalid." }, 409);
+        }
+        const pageSize = 50;
+        const filters = [{ field: "agencyId", value: agencyId }];
+        const [documents, totalCount] = await Promise.all([
+          queryFirestoreCollection(env, accessToken, "agency_members", filters, pageSize, fetch, rawPage * pageSize),
+          countFirestoreCollection(env, accessToken, "agency_members", fetch, filters),
+        ]);
+        const members = documents.map((document) => {
+          const userId = document.name?.split("/").pop();
+          const fields = Object.fromEntries(
+            Object.entries(document.fields || {}).map(([key, value]) => [key, firestoreValue(value)]),
+          );
+          const status = fields.status;
+          if (!userId || typeof status !== "string" ||
+              !["pending", "approved", "rejected", "suspended"].includes(status)) {
+            throw Object.assign(new Error("Agency membership record is invalid."), { status: 409 });
+          }
+          return { userId, status };
+        });
+        return json({
+          ok: true,
+          agency: { id: agencyId, name: typeof ownerFields.name === "string" ? ownerFields.name : "HUM LIVE Agency" },
+          page: rawPage,
+          pageSize,
+          totalCount,
+          hasMore: (rawPage + 1) * pageSize < totalCount,
+          members,
+          generatedAt: new Date().toISOString(),
+        });
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 :
+          error.status || (error.message?.includes("not configured") ? 503 : 500);
+        return json({
+          error: status === 401 ? "Authentication required." :
+            status === 403 ? "Verified Agency Owner access is required." :
+            status === 404 ? "No agency is assigned to this account." :
+            status === 409 ? "Agency ownership or membership records require administrator review." :
+            status === 503 ? "Agency streamer service is not configured." :
+            "Could not load agency streamers.",
+        }, status);
+      }
+    }
+
     if (request.method === "GET" && url.pathname === "/api/agency/portfolio") {
       try {
         if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON ||
