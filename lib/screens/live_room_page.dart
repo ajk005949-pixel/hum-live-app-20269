@@ -270,6 +270,21 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
     if (mounted) setState(() => _cameraOff = next);
   }
 
+  Future<void> _switchCamera() async {
+    final engine = _engine;
+    if (engine == null || !widget.isHost || _cameraOff) return;
+    try {
+      await engine.switchCamera();
+    } catch (error) {
+      debugPrint('Camera switch error: $error');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not switch camera. Please try again.')),
+        );
+      }
+    }
+  }
+
   Future<void> _disposeEngine() async {
     final engine = _engine;
     _engine = null;
@@ -493,7 +508,13 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
                         _cameraOff ? Icons.videocam_off : Icons.videocam,
                       ),
                     ),
-                    const SizedBox(width: 24),
+                    const SizedBox(width: 12),
+                    IconButton.filled(
+                      tooltip: 'Switch front/rear camera',
+                      onPressed: _cameraOff ? null : _switchCamera,
+                      icon: const Icon(Icons.cameraswitch),
+                    ),
+                    const SizedBox(width: 12),
                     IconButton.filled(
                       onPressed: _ending ? null : _endRoom,
                       style: IconButton.styleFrom(
