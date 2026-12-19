@@ -43,6 +43,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
   String? _error;
   int? _localUid;
   int? _hostRemoteUid;
+  final Set<int> _remoteUids = <int>{};
   RtcEngineEventHandler? _eventHandler;
 
   DocumentReference<Map<String, dynamic>> get _roomRef =>
@@ -200,13 +201,16 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
           },
           onUserJoined: (connection, remoteUid, elapsed) {
             if (!mounted) return;
-            setState(() => _hostRemoteUid = remoteUid);
+            setState(() { _hostRemoteUid = remoteUid; _remoteUids.add(remoteUid); });
           },
           onUserOffline: (connection, remoteUid, reason) {
             if (!mounted) return;
-            if (_hostRemoteUid == remoteUid) {
-              setState(() => _hostRemoteUid = null);
-            }
+            setState(() {
+              _remoteUids.remove(remoteUid);
+              if (_hostRemoteUid == remoteUid) {
+                _hostRemoteUid = _remoteUids.isEmpty ? null : _remoteUids.first;
+              }
+            });
           },
           onError: (error, message) {
             debugPrint('Agora error: $error $message');
@@ -509,7 +513,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
 
   Future<void> _toggleCamera() async {
     final engine = _engine;
-    if (engine == null || !widget.isHost) return;
+    if (engine == null || !(widget.isHost || _isGuest)) return;
     final next = !_cameraOff;
     await engine.muteLocalVideoStream(next);
     if (mounted) setState(() => _cameraOff = next);
@@ -573,45 +577,89 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
     super.dispose();
   }
 
+  Widget _remoteVideoTile(int uid) {
+    final engine = _engine!;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(10),
+      child: AgoraVideoView(
+        controller: VideoViewController.remote(
+          rtcEngine: engine,
+          canvas: VideoCanvas(uid: uid),
+          connection: RtcConnection(
+            channelId: widget.roomId,
+            localUid: _localUid!,
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _videoSurface() {
     final engine = _engine;
-
-    // The host's local camera preview must be visible as soon as the Agora
-    // engine is initialized; it should not wait for onJoinChannelSuccess.
-    if ((widget.isHost || _isGuest) && engine != null) {
-      return AgoraVideoView(
-        controller: VideoViewController(
-          rtcEngine: engine,
-          canvas: const VideoCanvas(uid: 0),
-        ),
-      );
-    }
-
     if (!_joined || engine == null) {
+      if ((widget.isHost || _isGuest) && engine != null) {
+        return AgoraVideoView(
+          controller: VideoViewController(
+            rtcEngine: engine,
+            canvas: const VideoCanvas(uid: 0),
+          ),
+        );
+      }
       return const Center(
         child: Icon(Icons.videocam_off, color: Colors.white70, size: 64),
       );
     }
 
-    final remoteUid = _hostRemoteUid;
-    if (remoteUid == null) {
+    final isPublisher = widget.isHost || _isGuest;
+    final remoteTiles = _remoteUids.toList()..sort();
+    if (isPublisher) {
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          AgoraVideoView(
+            controller: VideoViewController(
+              rtcEngine: engine,
+              canvas: const VideoCanvas(uid: 0),
+            ),
+          ),
+          if (remoteTiles.isNotEmpty)
+            Positioned(
+              left: 8,
+              right: 8,
+              bottom: 8,
+              height: 116,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: remoteTiles.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 8),
+                itemBuilder: (context, index) => SizedBox(
+                  width: 92,
+                  child: _remoteVideoTile(remoteTiles[index]),
+                ),
+              ),
+            ),
+        ],
+      );
+    }
+
+    if (remoteTiles.isEmpty) {
       return const Center(
         child: Text(
-          'Waiting for the host video…',
+          'میزبان کی ویڈیو کا انتظار ہے…',
           style: TextStyle(color: Colors.white70),
         ),
       );
     }
-
-    return AgoraVideoView(
-      controller: VideoViewController.remote(
-        rtcEngine: engine,
-        canvas: VideoCanvas(uid: remoteUid),
-        connection: RtcConnection(
-          channelId: widget.roomId,
-          localUid: _localUid!,
-        ),
+    return GridView.builder(
+      padding: const EdgeInsets.all(6),
+      itemCount: remoteTiles.length,
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        crossAxisSpacing: 6,
+        mainAxisSpacing: 6,
+        childAspectRatio: 0.72,
       ),
+      itemBuilder: (context, index) => _remoteVideoTile(remoteTiles[index]),
     );
   }
 
