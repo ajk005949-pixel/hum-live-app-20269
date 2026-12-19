@@ -36,7 +36,9 @@ function encodeValue(value) {
 function firestoreDocument(collection, id, fields) {
   return {
     name: `projects/${projectId}/databases/(default)/documents/${collection}/${id}`,
-    fields: Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, encodeValue(value)])),
+    fields: Object.fromEntries(Object.entries(fields).map(([key, value]) => [
+      key, key === "createdAt" ? { timestampValue: value } : encodeValue(value),
+    ])),
   };
 }
 
