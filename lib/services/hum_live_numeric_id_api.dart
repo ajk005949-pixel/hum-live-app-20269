@@ -51,9 +51,7 @@ class HumLiveNumericIdApi {
 
 
   Future<Map<String, dynamic>> lookupById(String numericId) async {
-    if (!RegExp(r'^\\d{9}
-}
-).hasMatch(numericId)) {
+    if (!RegExp(r'^\d{9}$').hasMatch(numericId)) {
       throw const FormatException('Enter a valid 9-digit User ID.');
     }
     final uri = Uri.tryParse(_baseUrl);
@@ -65,8 +63,8 @@ class HumLiveNumericIdApi {
     final token = await user.getIdToken();
     if (token == null || token.isEmpty) throw StateError('Please sign in again.');
     final response = await _client.get(
-      Uri.parse('$_baseUrl/api/users/by-id/$numericId'),
-      headers: {'authorization': 'Bearer $token', 'accept': 'application/json'},
+      Uri.parse(_baseUrl + '/api/users/by-id/' + numericId),
+      headers: {'authorization': 'Bearer ' + token, 'accept': 'application/json'},
     );
     if (response.statusCode == 404) throw StateError('No user found with this ID.');
     if (response.statusCode == 403) throw StateError('This profile is private.');
