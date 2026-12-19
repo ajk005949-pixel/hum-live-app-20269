@@ -91,6 +91,7 @@ void main() {
         title: 'Room',
       );
 
+      expect(room.maxGuests, 5);
       expect(service.addGuest(room.id, 'host-1'), isFalse);
       expect(service.addGuest(room.id, 'guest-1'), isTrue);
       expect(service.addGuest(room.id, 'guest-1'), isFalse);
