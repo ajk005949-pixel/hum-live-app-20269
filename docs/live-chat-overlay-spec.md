@@ -1,6 +1,6 @@
 # HUM LIVE — Approved Live Chat Overlay Behavior
 
-Status: approved product specification; implementation and device validation remain required.
+Status: approved behavior implemented in the feature branch; CI/build, Firebase deployment, and physical-device validation remain required.
 
 ## Viewer experience
 - Render live-room messages as a transparent scrolling overlay on top of the live video, rising upward like a live-streaming chat.
@@ -29,4 +29,4 @@ Status: approved product specification; implementation and device validation rem
 6. Viewer hide/show preference does not alter host or other viewers' settings.
 
 ## Implementation boundary
-This document records the newly approved behavior on a feature branch. It is not proof that Flutter code, Firestore rules, CI, Firebase deployment, or physical-device tests are complete.
+Flutter LiveRoomPage and Firestore rules have now been updated on this branch. GitHub Actions build is pending; Firebase rules have not been deployed and physical-device checks are still outstanding.
