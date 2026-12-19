@@ -254,8 +254,8 @@ jobs:
 
       - name: Verify Android configuration
         run: |
-          grep -E 'namespace|applicationId|ndkVersion|compileSdk' \\
-            android/app/build.gradle.kts
+          grep -E 'namespace|applicationId|ndkVersion|compileSdk' android/app/build.gradle.kts
+          grep -q 'compileSdk = 36' android/app/build.gradle.kts
 
       - name: Get SHA fingerprints
         run: |
