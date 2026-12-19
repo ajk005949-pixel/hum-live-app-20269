@@ -17,13 +17,13 @@ function integerField(value) {
 
 function randomNineDigitId() {
   // Rejection sampling avoids modulo bias while keeping IDs unpredictable.
-  const range = 900000000;
+  const range = 899999999;
   const limit = Math.floor(0x100000000 / range) * range;
   const sample = new Uint32Array(1);
   do {
     crypto.getRandomValues(sample);
   } while (sample[0] >= limit);
-  return 100000000 + (sample[0] % range);
+  return 100000001 + (sample[0] % range);
 }
 
 /**
@@ -66,7 +66,7 @@ export async function ensureNumericUserId({
       }
 
       const nextId = candidateFactory();
-      if (!Number.isInteger(nextId) || nextId < 100000000 || nextId > 999999999) {
+      if (!Number.isInteger(nextId) || nextId < 100000001 || nextId > 999999999) {
         throw new TypeError("The numeric User ID generator returned an invalid candidate.");
       }
       const reverseName = `${root}/user_ids/${nextId}`;
