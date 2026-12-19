@@ -8,6 +8,7 @@ import 'agency_dashboard_page.dart';
 import 'super_owner_dashboard_page.dart';
 import 'settings_page.dart';
 import 'privacy_security_page.dart';
+import 'dashboard_page.dart';
 
 class ProfilePage extends StatelessWidget {
   final String name;
@@ -181,6 +182,16 @@ class ProfilePage extends StatelessWidget {
         elevation: 0,
         iconTheme: const IconThemeData(color: humPink),
         actions: [
+          IconButton(
+            tooltip: 'Dashboard',
+            icon: const Icon(Icons.dashboard_outlined),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => DashboardPage(role: displayRole),
+              ),
+            ),
+          ),
           IconButton(
             tooltip: 'Edit profile',
             icon: const Icon(Icons.edit_outlined),
@@ -374,52 +385,6 @@ class ProfilePage extends StatelessWidget {
             onTap: () => _showFeatureInfo(context, 'Profile Frame',
                 'Profile frames are not available yet. No purchase is enabled.'),
           ),
-
-          if (displayRole == 'Super Owner') ...[
-            _profileTile(
-              Icons.admin_panel_settings,
-              'Super Owner Dashboard',
-              'Platform-wide overview and controls',
-              onTap: () => Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => const SuperOwnerDashboardPage())),
-            ),
-            _profileTile(
-              Icons.business,
-              'Agency Owner Dashboard',
-              'Review agency dashboard access',
-              onTap: () => Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => const AgencyDashboardPage())),
-            ),
-            _profileTile(
-              Icons.video_camera_front,
-              'Streamer Dashboard',
-              'View streamer dashboard access',
-              onTap: () => Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => const StreamerDashboardPage())),
-            ),
-          ] else if (displayRole == 'Agency Owner') ...[
-            _profileTile(
-              Icons.business,
-              'Agency Owner Dashboard',
-              'View your agency dashboard',
-              onTap: () => Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => const AgencyDashboardPage())),
-            ),
-            _profileTile(
-              Icons.video_camera_front,
-              'Streamer Dashboard',
-              'View your own streamer dashboard',
-              onTap: () => Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => const StreamerDashboardPage())),
-            ),
-          ] else if (displayRole == 'Streamer')
-            _profileTile(
-              Icons.video_camera_front,
-              'Streamer Dashboard',
-              'View your own streaming activity',
-              onTap: () => Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => const StreamerDashboardPage())),
-            ),
 
           _profileTile(
             Icons.card_giftcard,
