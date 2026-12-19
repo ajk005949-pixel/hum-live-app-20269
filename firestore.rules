@@ -218,6 +218,14 @@ service cloud.firestore {
           (
             request.resource.data.status == resource.data.status
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'chatEnabled'
+            ])
+            && request.resource.data.chatEnabled is bool
+          )
+          ||
+          (
+            request.resource.data.status == resource.data.status
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
               'premiumEntryEnabled', 'premiumEntryPrice',
               'premiumRoomName', 'premiumRoomDescription',
               'premiumEntryUpdatedAt'
@@ -245,6 +253,8 @@ service cloud.firestore {
 
         allow create: if signedIn()
           && get(/databases/$(database)/documents/live_rooms/$(roomId)).data.status == 'live'
+          && (!('chatEnabled' in get(/databases/$(database)/documents/live_rooms/$(roomId)).data)
+            || get(/databases/$(database)/documents/live_rooms/$(roomId)).data.chatEnabled == true)
           && request.resource.data.keys().hasOnly([
             'senderId', 'senderName', 'text', 'type', 'createdAt'
           ])
