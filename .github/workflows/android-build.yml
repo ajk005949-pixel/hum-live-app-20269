@@ -139,7 +139,7 @@ jobs:
               raise SystemExit("No resolved Flutter plugin Android Gradle files were found")
 
           declaration = re.compile(
-              r"^(\s*)(compileSdkVersion|compileSdk)(\s*=\s*|\s+)(\\d+)(\s*(?://.*)?)$"
+              r"^(\s*)(compileSdkVersion|compileSdk)(\s*=\s*|\s+)(\d+)(\s*(?://.*)?)$"
           )
           changed = []
           for gradle in gradle_files:
@@ -165,7 +165,7 @@ jobs:
               raise SystemExit("iris_method_channel Android Gradle file was not found")
           for gradle in iris_files:
               content = gradle.read_text()
-              if re.search(r"compileSdkVersion\s+31\\b|compileSdk\s*=\s*31\\b", content):
+              if re.search(r"compileSdkVersion\s+31\b|compileSdk\s*=\s*31\b", content):
                   raise SystemExit(f"iris_method_channel compile SDK is still pinned to 31: {gradle}")
 
           print(f"Updated {len(changed)} Flutter plugin Gradle file(s) to compileSdk 36.")
