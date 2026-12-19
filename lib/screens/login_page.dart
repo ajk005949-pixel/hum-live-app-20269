@@ -489,7 +489,41 @@ class _LoginPageState extends State<LoginPage> {
           icon: Icons.email_outlined,
           keyboard: TextInputType.emailAddress,
         ),
-        ${countryField}        const SizedBox(height: 16),
+        if (registering) ...[
+          const SizedBox(height: 16),
+          DropdownButtonFormField<String>(
+            value: signupCountry,
+            isExpanded: true,
+            decoration: InputDecoration(
+              labelText: 'Country (cannot be changed later)',
+              prefixIcon: const Icon(Icons.flag_outlined, color: humPink),
+              filled: true,
+              fillColor: Colors.white,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(15),
+                borderSide: BorderSide.none,
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(15),
+                borderSide: BorderSide(color: humPink.withOpacity(0.2)),
+              ),
+            ),
+            items: signupCountries.entries.map((entry) {
+              return DropdownMenuItem<String>(
+                value: entry.key,
+                child: Text('${entry.key} (${entry.value})'),
+              );
+            }).toList(),
+            onChanged: loading ? null : (value) {
+              if (value == null) return;
+              setState(() {
+                signupCountry = value;
+                signupCallingCode = signupCountries[value]!;
+              });
+            },
+          ),
+        ],
+        const SizedBox(height: 16),
         inputField(
           controller: passwordController,
           label: 'Password',
