@@ -6,7 +6,7 @@ class LiveService {
   final Map<String, LiveRoom> _rooms = {};
 
   // Maximum guests allowed in one live room.
-  static const int maxGuests = 6;
+  static const int maxGuests = 5;
 
   // Create a demo live room.
   LiveRoom createLiveRoom({
