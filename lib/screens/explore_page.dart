@@ -6,6 +6,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../main.dart';
 import 'leaderboard_page.dart';
 import 'live_room_page.dart';
+import '../services/hum_live_profile_api.dart';
 
 class ExplorePage extends StatefulWidget {
   const ExplorePage({super.key});
@@ -23,6 +24,8 @@ class _ExplorePageState extends State<ExplorePage> {
   String selectedCategory = 'All';
 
   bool _isFollowingAction = false;
+  Future<Map<String, dynamic>?>? _userIdSearchFuture;
+  String _lastUserIdSearch = '';
 
   // Approved category order. Do not change.
   final List<String> categories = [
@@ -345,6 +348,521 @@ class _ExplorePageState extends State<ExplorePage> {
                   ),
                 ),
               ),
+      ),
+    );
+  }
+
+  void _handleSearchChanged(String value) {
+    final query = value.trim();
+    if (RegExp(r'^\\d{9}
+    final currentUser = _auth.currentUser;
+
+    if (currentUser == null) {
+      return const Card(
+        child: ListTile(
+          leading: Icon(Icons.lock_outline, color: humPink),
+          title: Text('Sign in to discover users'),
+        ),
+      );
+    }
+
+    final usersStream = _firestore
+        .collection('users')
+        .limit(100)
+        .snapshots();
+
+    final followingStream = _firestore
+        .collection('users')
+        .doc(currentUser.uid)
+        .collection('following')
+        .snapshots();
+
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: usersStream,
+      builder: (context, usersSnapshot) {
+        if (usersSnapshot.hasError) {
+          return const Text('Unable to load users. Please try again.');
+        }
+
+        if (usersSnapshot.connectionState ==
+            ConnectionState.waiting) {
+          return const Center(
+            child: Padding(
+              padding: EdgeInsets.all(20),
+              child: CircularProgressIndicator(color: humPink),
+            ),
+          );
+        }
+
+        final allUsers = usersSnapshot.data?.docs ?? [];
+
+        final filteredUsers = allUsers.where((doc) {
+          final data = doc.data();
+
+          return doc.id != currentUser.uid &&
+              _matchesSearch(data) &&
+              _matchesCategory(data);
+        }).toList();
+
+        filteredUsers.sort((a, b) {
+          final aCount = a.data()['followersCount'] is num
+              ? (a.data()['followersCount'] as num).toInt()
+              : 0;
+
+          final bCount = b.data()['followersCount'] is num
+              ? (b.data()['followersCount'] as num).toInt()
+              : 0;
+
+          return bCount.compareTo(aCount);
+        });
+
+        return StreamBuilder<
+            QuerySnapshot<Map<String, dynamic>>>(
+          stream: followingStream,
+          builder: (context, followingSnapshot) {
+            if (followingSnapshot.hasError) {
+              return const Text(
+                'Unable to load your following list.',
+              );
+            }
+
+            final followingIds = <String>{
+              for (final doc
+                  in followingSnapshot.data?.docs ?? [])
+                doc.id,
+            };
+
+            if (filteredUsers.isEmpty) {
+              return const Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(
+                  child: Text(
+                    'No users found in this category.',
+                    style: TextStyle(color: Colors.black54),
+                  ),
+                ),
+              );
+            }
+
+            return Column(
+              children: filteredUsers
+                  .map(
+                    (doc) => _buildUserCard(
+                      doc,
+                      followingIds,
+                    ),
+                  )
+                  .toList(),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildLiveRoomsSection() {
+    return StreamBuilder<
+        QuerySnapshot<Map<String, dynamic>>>(
+      stream: _firestore
+          .collection('live_rooms')
+          .where('status', isEqualTo: 'live')
+          .snapshots(),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return const Card(
+            child: ListTile(
+              leading: Icon(Icons.error_outline, color: humPink),
+              title: Text('Unable to load live rooms'),
+            ),
+          );
+        }
+
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(
+            child: Padding(
+              padding: EdgeInsets.all(18),
+              child: CircularProgressIndicator(color: humPink),
+            ),
+          );
+        }
+
+        final rooms = snapshot.data?.docs ?? [];
+
+        if (rooms.isEmpty) {
+          return const Card(
+            color: Colors.white,
+            child: ListTile(
+              leading: Icon(Icons.live_tv, color: humPink),
+              title: Text('No one is live right now'),
+              subtitle: Text('Live rooms will appear here.'),
+            ),
+          );
+        }
+
+        return Column(
+          children: rooms.map((roomDoc) {
+            final room = roomDoc.data();
+
+            final title =
+                (room['title'] ?? 'Live Room').toString();
+
+            final host =
+                (room['hostName'] ?? 'HUM LIVE Host').toString();
+
+            final country =
+                (room['country'] ?? '').toString();
+
+            return Card(
+              color: Colors.white,
+              margin: const EdgeInsets.only(bottom: 10),
+              child: ListTile(
+                leading: const CircleAvatar(
+                  backgroundColor: humLightPink,
+                  child: Icon(
+                    Icons.live_tv,
+                    color: humPink,
+                  ),
+                ),
+                title: Text(
+                  title,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                subtitle: Text(
+                  country.isEmpty
+                      ? 'Host: $host'
+                      : 'Host: $host • $country',
+                ),
+                trailing: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.circle, color: Colors.red, size: 10),
+                    SizedBox(width: 5),
+                    Text(
+                      'LIVE',
+                      style: TextStyle(
+                        color: Colors.red,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
+                onTap: () {
+                  final currentUid = _auth.currentUser?.uid;
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => LiveRoomPage(
+                        roomId: roomDoc.id,
+                        isHost: currentUid == room['hostUid'],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            );
+          }).toList(),
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: humLightPink,
+      appBar: AppBar(
+        title: const Text(
+          'Explore HUM LIVE',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+        backgroundColor: humLightPink,
+        foregroundColor: Colors.black,
+        elevation: 0,
+        actions: [
+          IconButton(
+            tooltip: 'Top Rankings',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const LeaderboardPage(),
+                ),
+              );
+            },
+            icon: const Icon(
+              Icons.emoji_events_outlined,
+              color: humPink,
+            ),
+          ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          TextField(
+            controller: searchController,
+            onChanged: _handleSearchChanged,
+            decoration: InputDecoration(
+              hintText: 'Search by User ID, name or country...',
+              prefixIcon: const Icon(Icons.search, color: humPink),
+              filled: true,
+              fillColor: Colors.white,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(15),
+                borderSide: BorderSide.none,
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(15),
+                borderSide: BorderSide(
+                  color: humPink.withOpacity(0.15),
+                ),
+              ),
+            ),
+          ),
+
+          _buildUserIdSearchResult(),
+
+          const SizedBox(height: 20),
+
+          const Text(
+            'Discover People',
+            style: TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+
+          const SizedBox(height: 12),
+
+          SizedBox(
+            height: 42,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: categories.length,
+              separatorBuilder: (_, __) =>
+                  const SizedBox(width: 8),
+              itemBuilder: (context, index) {
+                final category = categories[index];
+                final selected =
+                    selectedCategory == category;
+
+                return ChoiceChip(
+                  label: Text(category),
+                  selected: selected,
+                  selectedColor: humPink,
+                  backgroundColor: Colors.white,
+                  labelStyle: TextStyle(
+                    color: selected ? Colors.white : Colors.black,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  onSelected: (_) {
+                    setState(() {
+                      selectedCategory = category;
+                    });
+                  },
+                );
+              },
+            ),
+          ),
+
+          const SizedBox(height: 18),
+
+          const Text(
+            'Suggested Users',
+            style: TextStyle(
+              fontSize: 19,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+
+          const SizedBox(height: 10),
+
+          _buildUsersSection(),
+
+          const SizedBox(height: 22),
+
+          const Text(
+            'Discover Live Rooms',
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+
+          const SizedBox(height: 10),
+
+          _buildLiveRoomsSection(),
+
+          const SizedBox(height: 22),
+
+          Card(
+            color: Colors.white,
+            child: ListTile(
+              leading: const Icon(
+                Icons.emoji_events,
+                color: humGold,
+                size: 32,
+              ),
+              title: const Text(
+                'Top Rankings',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              subtitle: const Text(
+                'Discover top users and streamers',
+              ),
+              trailing: const Icon(Icons.arrow_forward_ios),
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const LeaderboardPage(),
+                  ),
+                );
+              },
+            ),
+          ),
+
+          const SizedBox(height: 20),
+        ],
+      ),
+    );
+  }
+}
+).hasMatch(query)) {
+      if (_lastUserIdSearch != query) {
+        _lastUserIdSearch = query;
+        setState(() {
+          _userIdSearchFuture =
+              HumLiveProfileApi.searchByUserId(int.parse(query));
+        });
+      } else {
+        setState(() {});
+      }
+      return;
+    }
+    _lastUserIdSearch = '';
+    setState(() => _userIdSearchFuture = null);
+  }
+
+  Widget _buildUserIdSearchResult() {
+    final future = _userIdSearchFuture;
+    if (future == null) return const SizedBox.shrink();
+
+    return FutureBuilder<Map<String, dynamic>?>(
+      future: future,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Padding(
+            padding: EdgeInsets.symmetric(vertical: 12),
+            child: Center(
+              child: CircularProgressIndicator(color: humPink),
+            ),
+          );
+        }
+        if (snapshot.hasError) {
+          return Card(
+            child: ListTile(
+              leading: const Icon(Icons.error_outline, color: Colors.red),
+              title: const Text('User ID search failed'),
+              subtitle: Text(snapshot.error.toString()),
+            ),
+          );
+        }
+        final profile = snapshot.data;
+        if (profile == null) {
+          return const Card(
+            child: ListTile(
+              leading: Icon(Icons.person_search, color: humPink),
+              title: Text('No user found'),
+              subtitle: Text('Check the 9-digit HUM LIVE User ID.'),
+            ),
+          );
+        }
+
+        final photo = (profile['photoUrl'] ?? '').toString();
+        return Card(
+          color: Colors.white,
+          child: ListTile(
+            leading: CircleAvatar(
+              backgroundColor: humLightPink,
+              backgroundImage: photo.startsWith('https://')
+                  ? NetworkImage(photo)
+                  : null,
+              child: photo.startsWith('https://')
+                  ? null
+                  : const Icon(Icons.person, color: humPink),
+            ),
+            title: Text(
+              (profile['name'] ?? 'HUM LIVE User').toString(),
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            subtitle: Text(
+              'User ID: ${profile['userIdNumber']} • '
+              '${profile['country'] ?? 'Not set'}',
+            ),
+            trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+            onTap: () => _showNumericUserProfile(profile),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _showNumericUserProfile(
+    Map<String, dynamic> profile,
+  ) async {
+    final photo = (profile['photoUrl'] ?? '').toString();
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('HUM LIVE Profile'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CircleAvatar(
+              radius: 38,
+              backgroundColor: humLightPink,
+              backgroundImage: photo.startsWith('https://')
+                  ? NetworkImage(photo)
+                  : null,
+              child: photo.startsWith('https://')
+                  ? null
+                  : const Icon(Icons.person, color: humPink, size: 38),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              (profile['name'] ?? 'HUM LIVE User').toString(),
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text('User ID: ${profile['userIdNumber']}'),
+            Text((profile['country'] ?? 'Not set').toString()),
+            const SizedBox(height: 12),
+            Text(
+              (profile['aboutMe'] ?? '').toString().isEmpty
+                  ? 'HUM LIVE Member'
+                  : profile['aboutMe'].toString(),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '${profile['followersCount'] ?? 0} followers',
+              style: const TextStyle(color: Colors.black54),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Close'),
+          ),
+        ],
       ),
     );
   }
