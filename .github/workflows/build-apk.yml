@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - work/agora-live-room-integration
+      - work/settings-logout-and-account-audit
   pull_request:
     branches:
       - main
