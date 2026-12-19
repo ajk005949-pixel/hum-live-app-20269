@@ -30,34 +30,53 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          import re
+
           settings = Path("android/settings.gradle")
+          app = Path("android/app/build.gradle")
           if not settings.exists():
               settings = Path("android/settings.gradle.kts")
-          app = Path("android/app/build.gradle")
           if not app.exists():
               app = Path("android/app/build.gradle.kts")
+          if not settings.exists() or not app.exists():
+              raise SystemExit("Flutter did not generate the expected Android Gradle files")
+
+          kotlin_dsl = app.suffix == ".kts"
+          plugin_settings = (
+              '    id("com.google.gms.google-services") version "4.4.2" apply false'
+              if kotlin_dsl else
+              "    id 'com.google.gms.google-services' version '4.4.2' apply false"
+          )
+          plugin_app = (
+              '    id("com.google.gms.google-services")'
+              if kotlin_dsl else
+              "    id 'com.google.gms.google-services'"
+          )
 
           s = settings.read_text()
           if "com.google.gms.google-services" not in s:
-              marker = "plugins {"
-              if marker not in s:
-                  raise SystemExit("Could not find Android Gradle plugins block in settings.gradle")
-              s = s.replace(marker, marker + "\\n    id 'com.google.gms.google-services' version '4.4.2' apply false", 1)
+              s = s.replace("plugins {", "plugins {\\n" + plugin_settings, 1)
               settings.write_text(s)
 
           a = app.read_text()
           if "com.google.gms.google-services" not in a:
-              marker = "plugins {"
-              if marker not in a:
-                  raise SystemExit("Could not find Android app plugins block")
-              a = a.replace(marker, marker + "\\n    id 'com.google.gms.google-services'", 1)
-          import re
-          a = re.sub(r"applicationId\\s+['\"][^'\"]+['\"]", 'applicationId "com.humlive.app"', a, count=1)
-          a = re.sub(r"namespace\\s+['\"][^'\"]+['\"]", 'namespace "com.humlive.app"', a, count=1)
+              a = a.replace("plugins {", "plugins {\\n" + plugin_app, 1)
+
+          if kotlin_dsl:
+              a = re.sub(r'applicationId\\s*=\\s*["\'][^"\']+["\']',
+                         'applicationId = "com.humlive.app"', a, count=1)
+              a = re.sub(r'namespace\\s*=\\s*["\'][^"\']+["\']',
+                         'namespace = "com.humlive.app"', a, count=1)
+          else:
+              a = re.sub(r'applicationId\\s+["\'][^"\']+["\']',
+                         'applicationId "com.humlive.app"', a, count=1)
+              a = re.sub(r'namespace\\s+["\'][^"\']+["\']',
+                         'namespace "com.humlive.app"', a, count=1)
           app.write_text(a)
           PY
           mkdir -p android/app
-          test -f google-services.json && cp google-services.json android/app/google-services.json
+          test -f google-services.json
+          cp google-services.json android/app/google-services.json
 
       - name: Resolve Flutter packages
         run: flutter pub get
