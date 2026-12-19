@@ -114,74 +114,29 @@ class _ExplorePageState extends State<ExplorePage> {
 
     setState(() => _isFollowingAction = true);
 
-    final myFollowingRef = _firestore
-        .collection('users')
-        .doc(currentUser.uid)
-        .collection('following')
-        .doc(targetUid);
-
-    final targetFollowerRef = _firestore
-        .collection('users')
-        .doc(targetUid)
-        .collection('followers')
-        .doc(currentUser.uid);
-
-    final targetUserRef =
-        _firestore.collection('users').doc(targetUid);
-
-    final myUserRef =
-        _firestore.collection('users').doc(currentUser.uid);
+    final followRef = _firestore
+        .collection('follows')
+        .doc('${currentUser.uid}_${targetUid}');
+    final targetProfileRef =
+        _firestore.collection('public_profiles').doc(targetUid);
 
     try {
       await _firestore.runTransaction((transaction) async {
-        final followingSnapshot =
-            await transaction.get(myFollowingRef);
+        final followingSnapshot = await transaction.get(followRef);
+        final targetSnapshot = await transaction.get(targetProfileRef);
 
-        final targetSnapshot =
-            await transaction.get(targetUserRef);
-
-        final mySnapshot = await transaction.get(myUserRef);
-
-        if (!targetSnapshot.exists) {
-          throw Exception('This user account no longer exists.');
-        }
-
-        if (!mySnapshot.exists) {
-          throw Exception('Your user profile could not be found.');
+        if (!targetSnapshot.exists ||
+            targetSnapshot.data()?['isPrivate'] == true) {
+          throw Exception('This public profile is unavailable.');
         }
 
         if (followingSnapshot.exists) {
-          transaction.delete(myFollowingRef);
-          transaction.delete(targetFollowerRef);
-
-          transaction.update(targetUserRef, {
-            'followersCount': FieldValue.increment(-1),
-            'updatedAt': FieldValue.serverTimestamp(),
-          });
-
-          transaction.update(myUserRef, {
-            'followingCount': FieldValue.increment(-1),
-            'updatedAt': FieldValue.serverTimestamp(),
-          });
+          transaction.delete(followRef);
         } else {
-          transaction.set(myFollowingRef, {
-            'uid': targetUid,
+          transaction.set(followRef, {
+            'followerUid': currentUser.uid,
+            'targetUid': targetUid,
             'createdAt': FieldValue.serverTimestamp(),
-          });
-
-          transaction.set(targetFollowerRef, {
-            'uid': currentUser.uid,
-            'createdAt': FieldValue.serverTimestamp(),
-          });
-
-          transaction.update(targetUserRef, {
-            'followersCount': FieldValue.increment(1),
-            'updatedAt': FieldValue.serverTimestamp(),
-          });
-
-          transaction.update(myUserRef, {
-            'followingCount': FieldValue.increment(1),
-            'updatedAt': FieldValue.serverTimestamp(),
           });
         }
       });
@@ -363,15 +318,16 @@ class _ExplorePageState extends State<ExplorePage> {
       );
     }
 
+    // Only email-free public profiles are queried by Explore.
     final usersStream = _firestore
-        .collection('users')
+        .collection('public_profiles')
+        .where('isPrivate', isEqualTo: false)
         .limit(100)
         .snapshots();
 
     final followingStream = _firestore
-        .collection('users')
-        .doc(currentUser.uid)
-        .collection('following')
+        .collection('follows')
+        .where('followerUid', isEqualTo: currentUser.uid)
         .snapshots();
 
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
@@ -425,9 +381,8 @@ class _ExplorePageState extends State<ExplorePage> {
             }
 
             final followingIds = <String>{
-              for (final doc
-                  in followingSnapshot.data?.docs ?? [])
-                doc.id,
+              for (final doc in followingSnapshot.data?.docs ?? [])
+                (doc.data()['targetUid'] ?? '').toString(),
             };
 
             if (filteredUsers.isEmpty) {
