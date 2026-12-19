@@ -35,6 +35,8 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
   bool _muted = false;
   bool _cameraOff = false;
   bool _ending = false;
+  bool _isGuest = false;
+  bool _isRequestingSeat = false;
   bool _premiumEntryRequired = false;
   bool _purchasingEntry = false;
   int? _premiumCoinPrice;
@@ -254,9 +256,252 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
     }
   }
 
+
+  CollectionReference<Map<String, dynamic>> get _guestRequests =>
+      _roomRef.collection('guest_requests');
+
+  Future<void> _requestGuestSeat() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null || !_joined || _isGuest || _isRequestingSeat) return;
+    setState(() => _isRequestingSeat = true);
+    try {
+      final room = await _roomRef.get();
+      if (!room.exists || room.data()?['status'] != 'live') {
+        throw Exception('یہ لائیو ختم ہو چکی ہے۔');
+      }
+      final seats = Map<String, dynamic>.from(room.data()?['seats'] as Map? ?? {});
+      if (seats.values.any((seat) => seat is Map && seat['uid'] == user.uid)) {
+        await _activateGuestSeat();
+        return;
+      }
+      final occupied = seats.values.where((seat) =>
+        seat is Map && seat['uid'] is String && (seat['uid'] as String).isNotEmpty).length;
+      if (occupied >= 5) throw Exception('تمام پانچ مہمان نشستیں بھر چکی ہیں۔');
+      final profile = await FirebaseFirestore.instance.collection('users').doc(user.uid).get();
+      final name = (profile.data()?['name'] ?? user.displayName ?? 'HUM LIVE User').toString();
+      final requestRef = _guestRequests.doc(user.uid);
+      final previous = await requestRef.get();
+      if (previous.exists) {
+        final status = previous.data()?['status'];
+        if (status == 'pending') throw Exception('آپ کی درخواست پہلے ہی میزبان کے پاس موجود ہے۔');
+        if (status == 'accepted') {
+          await _activateGuestSeat();
+          return;
+        }
+        await requestRef.delete();
+      }
+      await requestRef.set({
+        'uid': user.uid,
+        'name': name.substring(0, name.length > 50 ? 50 : name.length),
+        'status': 'pending',
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('مہمان نشست کی درخواست میزبان کو بھیج دی گئی ہے۔')),
+      );
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
+      );
+    } finally {
+      if (mounted) setState(() => _isRequestingSeat = false);
+    }
+  }
+
+  Future<void> _reviewGuestRequest(
+    QueryDocumentSnapshot<Map<String, dynamic>> request,
+    bool accept,
+  ) async {
+    if (!widget.isHost) return;
+    try {
+      await FirebaseFirestore.instance.runTransaction((transaction) async {
+        final roomSnapshot = await transaction.get(_roomRef);
+        final requestSnapshot = await transaction.get(request.reference);
+        if (!roomSnapshot.exists || roomSnapshot.data()?['status'] != 'live') {
+          throw Exception('لائیو ختم ہو چکی ہے۔');
+        }
+        if (!requestSnapshot.exists || requestSnapshot.data()?['status'] != 'pending') {
+          throw Exception('یہ درخواست اب دستیاب نہیں۔');
+        }
+        final roomData = roomSnapshot.data()!;
+        final seats = Map<String, dynamic>.from(roomData['seats'] as Map? ?? {});
+        if (accept) {
+          String? freeSeat;
+          for (var i = 1; i <= 5; i++) {
+            final key = 'seat$i';
+            final value = seats[key];
+            if (value is! Map || value['uid'] == null || value['uid'] == '') {
+              freeSeat = key;
+              break;
+            }
+          }
+          if (freeSeat == null) throw Exception('تمام پانچ مہمان نشستیں بھر چکی ہیں۔');
+          final guestUid = requestSnapshot.data()!['uid']?.toString() ?? '';
+          if (guestUid.isEmpty || guestUid == roomData['hostUid'] ||
+              seats.values.any((seat) => seat is Map && seat['uid'] == guestUid)) {
+            throw Exception('مہمان کی نشست پہلے سے موجود ہے۔');
+          }
+          seats[freeSeat] = {
+            'uid': guestUid,
+            'name': requestSnapshot.data()!['name']?.toString() ?? 'Guest',
+          };
+          transaction.update(_roomRef, {'seats': seats});
+          transaction.update(request.reference, {
+            'status': 'accepted',
+            'seat': freeSeat,
+            'processedAt': FieldValue.serverTimestamp(),
+          });
+        } else {
+          transaction.update(request.reference, {
+            'status': 'rejected',
+            'processedAt': FieldValue.serverTimestamp(),
+          });
+        }
+      });
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
+      );
+    }
+  }
+
+  Future<void> _activateGuestSeat() async {
+    final engine = _engine;
+    if (engine == null || !_joined || _isGuest) return;
+    final permissions = await [Permission.camera, Permission.microphone].request();
+    if (!(permissions[Permission.camera]?.isGranted ?? false) ||
+        !(permissions[Permission.microphone]?.isGranted ?? false)) {
+      throw Exception('مہمان بننے کے لیے کیمرہ اور مائیک کی اجازت ضروری ہے۔');
+    }
+    final tokenData = await _requestRtcToken();
+    if (tokenData['role'] != 'guest' || tokenData['token'] == null) {
+      throw Exception('میزبان کی منظور شدہ نشست کی تصدیق نہیں ہو سکی۔');
+    }
+    await engine.renewToken(tokenData['token'].toString());
+    await engine.startPreview();
+    await engine.updateChannelMediaOptions(ChannelMediaOptions(
+      channelProfile: ChannelProfileType.channelProfileLiveBroadcasting,
+      clientRoleType: ClientRoleType.clientRoleBroadcaster,
+      publishCameraTrack: true,
+      publishMicrophoneTrack: true,
+      autoSubscribeAudio: true,
+      autoSubscribeVideo: true,
+    ));
+    if (mounted) setState(() {
+      _isGuest = true;
+      _muted = false;
+      _cameraOff = false;
+    });
+  }
+
+  Widget _hostGuestRequests() {
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: _guestRequests.where('status', isEqualTo: 'pending').snapshots(),
+      builder: (context, snapshot) {
+        final requests = snapshot.data?.docs ?? [];
+        return Card(
+          margin: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('مہمان درخواستیں', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                if (snapshot.hasError)
+                  const Text('درخواستیں لوڈ نہیں ہو سکیں۔')
+                else if (requests.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 8),
+                    child: Text('ابھی کوئی نئی درخواست نہیں۔'),
+                  )
+                else
+                  ...requests.map((request) => ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const CircleAvatar(child: Icon(Icons.person)),
+                    title: Text(request.data()['name']?.toString() ?? 'مہمان'),
+                    subtitle: const Text('لائیو میں شامل ہونے کی درخواست'),
+                    trailing: Wrap(
+                      spacing: 4,
+                      children: [
+                        IconButton(
+                          tooltip: 'قبول کریں',
+                          onPressed: () => _reviewGuestRequest(request, true),
+                          icon: const Icon(Icons.check_circle, color: Colors.green),
+                        ),
+                        IconButton(
+                          tooltip: 'مسترد کریں',
+                          onPressed: () => _reviewGuestRequest(request, false),
+                          icon: const Icon(Icons.cancel, color: Colors.red),
+                        ),
+                      ],
+                    ),
+                  )),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _viewerGuestSeatAction() {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return const SizedBox.shrink();
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: _guestRequests.doc(user.uid).snapshots(),
+      builder: (context, snapshot) {
+        final data = snapshot.data?.data();
+        final status = data?['status']?.toString();
+        if (status == 'accepted') {
+          return Padding(
+            padding: const EdgeInsets.all(12),
+            child: SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: _isGuest || _isRequestingSeat ? null : () async {
+                  setState(() => _isRequestingSeat = true);
+                  try { await _activateGuestSeat(); }
+                  catch (error) {
+                    if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
+                    );
+                  } finally { if (mounted) setState(() => _isRequestingSeat = false); }
+                },
+                icon: const Icon(Icons.groups),
+                label: Text(_isGuest ? 'آپ مہمان نشست پر ہیں' : 'منظور شدہ نشست پر شامل ہوں'),
+              ),
+            ),
+          );
+        }
+        if (status == 'pending') {
+          return const Padding(
+            padding: EdgeInsets.all(12),
+            child: Center(child: Text('آپ کی مہمان درخواست میزبان کی منظوری کے انتظار میں ہے۔')),
+          );
+        }
+        if (_isGuest) return const Padding(
+          padding: EdgeInsets.all(12),
+          child: Center(child: Text('آپ لائیو کے مہمان ہیں۔')),
+        );
+        return Padding(
+          padding: const EdgeInsets.all(12),
+          child: SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: !_joined || _isRequestingSeat ? null : _requestGuestSeat,
+              icon: const Icon(Icons.groups),
+              label: Text(_isRequestingSeat ? 'درخواست بھیجی جا رہی ہے…' : 'مہمان نشست کی درخواست دیں'),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+
   Future<void> _toggleMicrophone() async {
     final engine = _engine;
-    if (engine == null || !widget.isHost) return;
+    if (engine == null || !(widget.isHost || _isGuest)) return;
     final next = !_muted;
     await engine.muteLocalAudioStream(next);
     if (mounted) setState(() => _muted = next);
@@ -333,7 +578,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
 
     // The host's local camera preview must be visible as soon as the Agora
     // engine is initialized; it should not wait for onJoinChannelSuccess.
-    if (widget.isHost && engine != null) {
+    if ((widget.isHost || _isGuest) && engine != null) {
       return AgoraVideoView(
         controller: VideoViewController(
           rtcEngine: engine,
@@ -377,7 +622,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
       appBar: AppBar(
         backgroundColor: Colors.black,
         foregroundColor: Colors.white,
-        title: Text(widget.isHost ? 'Your Live Room' : 'Live Room'),
+        title: Text(widget.isHost ? 'Your Live Room' : (_isGuest ? 'Multi Guest Live' : 'Live Room')),
         actions: [
           if (widget.isHost)
             IconButton(
@@ -476,7 +721,8 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
                 ],
               ),
             ),
-            if (widget.isHost)
+            if (widget.isHost) _hostGuestRequests() else _viewerGuestSeatAction(),
+            if (widget.isHost || _isGuest)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 18),
                 child: Row(
