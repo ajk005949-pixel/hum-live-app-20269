@@ -32,9 +32,15 @@ class _AgencyDashboardPageState extends State<AgencyDashboardPage> {
       final user = FirebaseAuth.instance.currentUser;
       if (user == null) throw StateError('Please sign in again.');
       final token = await user.getIdTokenResult(true);
-      final role = token.claims?['role'];
-      final isSuperOwner = role == 'Super Owner';
-      final allowed = role == 'Agency Owner' || isSuperOwner;
+      final rawRole = token.claims?['role'];
+      final normalizedRole = rawRole
+          .toString()
+          .trim()
+          .toLowerCase()
+          .replaceAll(RegExp(r'[_-]+'), ' ')
+          .replaceAll(RegExp(r'\\s+'), ' ');
+      final isSuperOwner = normalizedRole == 'super owner';
+      final allowed = normalizedRole == 'agency owner' || isSuperOwner;
       if (!mounted) return;
       setState(() {
         _allowed = allowed;
