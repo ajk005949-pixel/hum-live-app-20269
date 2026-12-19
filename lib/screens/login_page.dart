@@ -250,6 +250,51 @@ class _LoginPageState extends State<LoginPage> {
     }
   }
 
+  Future<Map<String, String>?> _chooseCountryForGoogleSignup() async {
+    String selectedCountry = signupCountry;
+    return showDialog<Map<String, String>>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Select your country'),
+          content: DropdownButtonFormField<String>(
+            value: selectedCountry,
+            isExpanded: true,
+            decoration: const InputDecoration(
+              labelText: 'Country',
+              prefixIcon: Icon(Icons.flag_outlined),
+            ),
+            items: signupCountries.entries.map((entry) {
+              return DropdownMenuItem<String>(
+                value: entry.key,
+                child: Text('${entry.key} (${entry.value})'),
+              );
+            }).toList(),
+            onChanged: (value) {
+              if (value != null) {
+                setDialogState(() => selectedCountry = value);
+              }
+            },
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, {
+                'country': selectedCountry,
+                'callingCode': signupCountries[selectedCountry]!,
+              }),
+              child: const Text('Continue'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> googleAuthentication() async {
     if (loading) return;
 
@@ -273,7 +318,24 @@ class _LoginPageState extends State<LoginPage> {
           await auth.signInWithCredential(credential);
 
       if (result.user != null) {
-        await completeAuthentication(result.user!);
+        final user = result.user!;
+        final existingProfile =
+            await firestore.collection('users').doc(user.uid).get();
+        if (!existingProfile.exists) {
+          final selection = await _chooseCountryForGoogleSignup();
+          if (!mounted) return;
+          if (selection == null) {
+            await auth.signOut();
+            return;
+          }
+          await completeAuthentication(
+            user,
+            signupCountry: selection['country'],
+            signupCallingCode: selection['callingCode'],
+          );
+        } else {
+          await completeAuthentication(user);
+        }
       }
     } on FirebaseAuthException catch (e) {
       message(e.message ?? 'Google login failed');
