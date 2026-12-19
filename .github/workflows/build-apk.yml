@@ -30,7 +30,7 @@ on:
 
 concurrency:
   group: hum-live-apk-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -173,6 +173,13 @@ jobs:
               'minSdk = 23'
           )
 
+          if re.search(r'compileSdk\\s*=\\s*[^\\n]+', s):
+              s = re.sub(r'compileSdk\\s*=\\s*[^\\n]+', 'compileSdk = 36', s, count=1)
+          elif 'android {' in s:
+              s = s.replace('android {', 'android {\\n    compileSdk = 36', 1)
+          else:
+              raise Exception('Could not configure Android compileSdk 36')
+
           app.write_text(s)
 
           root_text = root.read_text()
@@ -248,7 +255,7 @@ jobs:
 
       - name: Verify Android configuration
         run: |
-          grep -E 'namespace|applicationId|ndkVersion' \
+          grep -E 'namespace|applicationId|ndkVersion|compileSdk' \\
             android/app/build.gradle.kts
 
       - name: Get SHA fingerprints
