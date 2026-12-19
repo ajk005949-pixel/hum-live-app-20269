@@ -9,6 +9,9 @@ void main() {
         'generatedAt': '2026-12-19T12:00:00.000Z',
         'totalAgencyCount': 2,
         'returnedAgencyCount': 2,
+        'page': 0,
+        'pageSize': 10,
+        'hasMore': false,
         'truncated': false,
         'agencies': [
           {
@@ -39,6 +42,9 @@ void main() {
       });
 
       expect(portfolio.totalAgencyCount, 2);
+      expect(portfolio.page, 0);
+      expect(portfolio.pageSize, 10);
+      expect(portfolio.hasMore, isFalse);
       expect(portfolio.agencies, hasLength(2));
       expect(portfolio.agencies.first.name, 'North Agency');
       expect(portfolio.totalMembers, 12);
@@ -53,6 +59,9 @@ void main() {
         () => HumLiveAgencyPortfolio.fromJson({
           'generatedAt': '2026-12-19T12:00:00.000Z',
           'totalAgencyCount': -1,
+          'page': 0,
+          'pageSize': 10,
+          'hasMore': false,
           'truncated': false,
           'agencies': [],
           'totals': {
