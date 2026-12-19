@@ -129,7 +129,7 @@ class _LivePageState extends State<LivePage> {
 
       final seats = <String, dynamic>{};
 
-      for (int i = 1; i <= 6; i++) {
+      for (int i = 1; i <= 5; i++) {
         seats['seat$i'] = {
           'uid': null,
           'name': null,
@@ -347,9 +347,9 @@ class _LivePageState extends State<LivePage> {
           const Card(
             child: ListTile(
               leading: Icon(Icons.groups, color: humPink, size: 32),
-              title: Text('Up to 6 Guests'),
+              title: Text('5 Guests + Host (6 total)'),
               subtitle: Text(
-                'Guest seats are stored with the live room in Firebase.',
+                'The host can approve up to five guest seats. Each seat is separate.',
               ),
             ),
           ),
