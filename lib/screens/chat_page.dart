@@ -33,6 +33,8 @@ class _ChatPageState extends State<ChatPage> {
 
   bool isSending = false;
   bool isOpeningChat = false;
+  bool _markReadInFlight = false;
+  int _lastObservedMessageCount = 0;
 
   String get currentUid => _auth.currentUser!.uid;
 
@@ -44,6 +46,26 @@ class _ChatPageState extends State<ChatPage> {
   String _chatId(String firstUid, String secondUid) {
     final ids = [firstUid, secondUid]..sort();
     return '${ids[0]}_${ids[1]}';
+  }
+
+  void _markIncomingMessagesRead(int messageCount, List<QueryDocumentSnapshot<Map<String, dynamic>>> messages) {
+    if (!_trustedChatEnabled || _markReadInFlight) return;
+    final hasIncoming = messages.any((doc) => doc.data()['senderId'] != currentUid);
+    if (!hasIncoming || messageCount <= _lastObservedMessageCount) return;
+    _lastObservedMessageCount = messageCount;
+    _markReadInFlight = true;
+    final chatId = selectedChatId;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      try {
+        if (mounted && chatId != null && selectedChatId == chatId) {
+          await _chatApi.markRead(chatId: chatId);
+        }
+      } catch (error) {
+        debugPrint('HUM LIVE incoming mark-read pending: $error');
+      } finally {
+        _markReadInFlight = false;
+      }
+    });
   }
 
   Future<void> openChat(
@@ -88,6 +110,7 @@ class _ChatPageState extends State<ChatPage> {
 
       if (!mounted) return;
 
+      _lastObservedMessageCount = 0;
       setState(() {
         selectedChatId = id;
         selectedUserId = otherUid;
@@ -231,6 +254,7 @@ class _ChatPageState extends State<ChatPage> {
     setState(() {
       selectedChatId = null;
       selectedUserId = null;
+      _lastObservedMessageCount = 0;
       selectedUserName = '';
       messageController.clear();
     });
@@ -685,6 +709,7 @@ class _ChatPageState extends State<ChatPage> {
               }
 
               final messages = snapshot.data?.docs ?? [];
+              _markIncomingMessagesRead(messages.length, messages);
 
               if (messages.isEmpty) {
                 return const Center(
