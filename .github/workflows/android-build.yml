@@ -94,7 +94,6 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          import re
 
           pub_cache = Path.home() / ".pub-cache" / "hosted" / "pub.dev"
           gradle_files = list(pub_cache.glob("agora_rtc_engine-*/android/build.gradle"))
@@ -103,13 +102,23 @@ jobs:
 
           updated = False
           for gradle in gradle_files:
-              source = gradle.read_text()
-              pattern = re.compile(r"(?m)^(\s*compileSdk(?:Version)?\s*(?:=\s*)?)(\\d+)(\s*(?:\s*//.*)?)$")
-              revised, count = pattern.subn(lambda match: match.group(1) + "35" + match.group(3), source)
-              if count:
-                  gradle.write_text(revised)
+              lines = gradle.read_text().splitlines()
+              revised = []
+              found = False
+              for line in lines:
+                  stripped = line.strip()
+                  if stripped.startswith(("compileSdkVersion ", "compileSdkVersion=", "compileSdk ", "compileSdk=")):
+                      indent = line[:len(line) - len(line.lstrip())]
+                      key = "compileSdk" if stripped.startswith("compileSdk") else "compileSdkVersion"
+                      separator = " = " if "=" in stripped else " "
+                      revised.append(indent + key + separator + "35")
+                      found = True
+                  else:
+                      revised.append(line)
+              if found:
+                  gradle.write_text("\\n".join(revised) + "\\n")
                   updated = True
-              if re.search(r"(?m)^\s*compileSdk(?:Version)?\s*(?:=\s*)?35\\b", revised):
+              if any(line.strip() in ("compileSdk 35", "compileSdk = 35", "compileSdkVersion 35", "compileSdkVersion = 35") for line in revised):
                   updated = True
 
           if not updated:
