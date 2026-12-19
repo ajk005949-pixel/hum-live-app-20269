@@ -9,6 +9,7 @@ import {
   purchasePremiumRoomEntry,
 } from "./premium-entry-transaction-service.js";
 import { ensureNumericUserId } from "./numeric-user-id-service.js";
+import { sendPrivateTextMessage, markPrivateChatRead } from "./private-chat-service.js";
 import {
   countFirestoreCollection,
   getFirestoreAccessToken,
@@ -148,6 +149,41 @@ export default {
       } catch (error) {
         const status = error.message?.includes("Firebase ID token") ? 401 : error.status || (error.message?.includes("not configured") ? 503 : 500);
         return json({ error: status === 401 ? "Authentication required." : status === 503 ? "User lookup service is not configured." : "Could not look up this User ID." }, status);
+      }
+    }
+
+    if (request.method === "POST" && (url.pathname === "/api/chat/send" || url.pathname === "/api/chat/mark-read")) {
+      try {
+        if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON) return json({ error: "Private chat service is not configured." }, 503);
+        const { uid } = await verifyFirebaseToken(request, env);
+        const rawBody = await request.text();
+        if (rawBody.length > 4096) return json({ error: "Request is too large." }, 413);
+        let body;
+        try { body = JSON.parse(rawBody); }
+        catch { return json({ error: "A valid JSON request is required." }, 400); }
+        const accessToken = await getFirestoreAccessToken(env);
+        if (url.pathname === "/api/chat/send") {
+          const result = await sendPrivateTextMessage({
+            uid, chatId: body.chatId, text: body.text, env, accessToken,
+          });
+          return json({ ok: true, ...result });
+        }
+        const result = await markPrivateChatRead({
+          uid, chatId: body.chatId, env, accessToken,
+        });
+        return json({ ok: true, ...result });
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 :
+          error.status || (error.message?.includes("not configured") ? 503 : 500);
+        return json({
+          error: status === 401 ? "Authentication required." :
+            status === 400 ? "Invalid private chat request." :
+            status === 403 ? "Private messaging is blocked or access is denied." :
+            status === 404 ? "Conversation not found." :
+            status === 409 ? "Message could not be safely processed. Please retry." :
+            status === 503 ? "Private chat service is not configured." :
+            "Private message could not be processed.",
+        }, status);
       }
     }
 
