@@ -35,3 +35,12 @@ This work is isolated on `feat/dashboard-wallet-foundation`. It is based on the 
 ## Safety boundary
 
 No Firestore rules or Cloudflare Worker deployment is authorized by this foundation task. No payment provider is connected. Do not show simulated balances or claim that money has been charged, transferred, or withdrawn.
+
+## Current branch progress
+
+- The Wallet screen no longer writes withdrawal requests directly from the mobile client. Withdrawals remain blocked until a trusted endpoint and approval flow exist.
+- Added an authenticated, read-only `GET /api/wallet/transactions` Worker endpoint. It returns only records where the signed-in UID is the sender or receiver, validates the record fields, merges duplicates, and caps each request at 50 records.
+- Added the Flutter API client and connected the Wallet Transaction History section to this endpoint, including loading, empty, error, and refresh states.
+- Added unit tests for participant scoping, sorting, duplicate removal, bounded limits, and malformed records. These tests have not yet been executed in CI.
+- Earnings balance still needs its own verified read endpoint and Flutter connection. Recharge and withdrawal remain intentionally disabled.
+- No APK build has been triggered for this branch. The existing PR #43 APK build is still running; this branch remains separate and has not been opened as a PR or merged.
