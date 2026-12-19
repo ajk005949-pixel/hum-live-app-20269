@@ -188,6 +188,15 @@ service cloud.firestore {
       allow update: if false;
     }
 
+    // Discover contains public creator photo and video posts only.
+    // Media files are uploaded through the trusted media backend; clients cannot
+    // forge post metadata or publish arbitrary external media URLs.
+    // Discover reads public media post metadata. Publishing is disabled until a trusted upload backend is configured.
+    match /posts/{postId} {
+      allow get, list: if signedIn() && resource.data.visibility == 'public';
+      allow create, update, delete: if false;
+    }
+
     match /live_rooms/{roomId} {
       allow read: if signedIn();
 
