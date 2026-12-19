@@ -116,7 +116,7 @@ jobs:
                   else:
                       revised.append(line)
               if found:
-                  gradle.write_text("\\n".join(revised) + "\\n")
+                  gradle.write_text("\n".join(revised) + "\n")
                   updated = True
               if any(line.strip() in ("compileSdk 35", "compileSdk = 35", "compileSdkVersion 35", "compileSdkVersion = 35") for line in revised):
                   updated = True
