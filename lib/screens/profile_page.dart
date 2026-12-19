@@ -142,8 +142,6 @@ class ProfilePage extends StatelessWidget {
     // Never trust the editable Firestore user profile for dashboard access.
     final displayRole = role.trim().isEmpty ? 'User' : role.trim();
     final displayCountry = (data['country'] ?? country).toString();
-    final displayCallingCode =
-        (data['callingCode'] ?? callingCode).toString();
 
     final photoUrl = (data['photoUrl'] ?? '').toString();
     final rawNumericId = (data['numericUserId'] ?? data['userId'] ?? '').toString();
