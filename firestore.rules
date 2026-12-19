@@ -191,6 +191,7 @@ service cloud.firestore {
     match /live_rooms/{roomId} {
       function validSeat(seat) {
         return seat is map
+          && seat.keys().hasAll(['uid', 'name'])
           && seat.keys().hasOnly(['uid', 'name'])
           && (
             (seat.uid == null && seat.name == null)
@@ -212,7 +213,17 @@ service cloud.firestore {
           && seats.seat2.uid != request.resource.data.hostUid
           && seats.seat3.uid != request.resource.data.hostUid
           && seats.seat4.uid != request.resource.data.hostUid
-          && seats.seat5.uid != request.resource.data.hostUid;
+          && seats.seat5.uid != request.resource.data.hostUid
+          && (seats.seat1.uid == null || seats.seat2.uid == null || seats.seat1.uid != seats.seat2.uid)
+          && (seats.seat1.uid == null || seats.seat3.uid == null || seats.seat1.uid != seats.seat3.uid)
+          && (seats.seat1.uid == null || seats.seat4.uid == null || seats.seat1.uid != seats.seat4.uid)
+          && (seats.seat1.uid == null || seats.seat5.uid == null || seats.seat1.uid != seats.seat5.uid)
+          && (seats.seat2.uid == null || seats.seat3.uid == null || seats.seat2.uid != seats.seat3.uid)
+          && (seats.seat2.uid == null || seats.seat4.uid == null || seats.seat2.uid != seats.seat4.uid)
+          && (seats.seat2.uid == null || seats.seat5.uid == null || seats.seat2.uid != seats.seat5.uid)
+          && (seats.seat3.uid == null || seats.seat4.uid == null || seats.seat3.uid != seats.seat4.uid)
+          && (seats.seat3.uid == null || seats.seat5.uid == null || seats.seat3.uid != seats.seat5.uid)
+          && (seats.seat4.uid == null || seats.seat5.uid == null || seats.seat4.uid != seats.seat5.uid);
       }
 
       allow read: if signedIn();
