@@ -30,8 +30,14 @@ service cloud.firestore {
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0
         && request.resource.data.name.size() <= 50
-        && request.resource.data.country == 'Not set'
-        && request.resource.data.callingCode == ''
+        && request.resource.data.country in [
+          'Pakistan', 'India', 'United Arab Emirates', 'Saudi Arabia',
+          'United Kingdom', 'United States', 'Bangladesh', 'Afghanistan',
+          'Turkey', 'Canada'
+        ]
+        && request.resource.data.callingCode in [
+          '+92', '+91', '+971', '+966', '+44', '+1', '+880', '+93', '+90'
+        ]
         && request.resource.data.photoUrl is string
         && request.resource.data.photoUrl.size() <= 2048
         && request.resource.data.followersCount == 0
