@@ -273,9 +273,15 @@ export default {
         if (uid !== env.SUPER_OWNER_UID || role !== "Super Owner") {
           return json({ error: "Super Owner access is required." }, 403);
         }
+        const pageSize = 10;
+        const rawPage = Number(url.searchParams.get("page") || "0");
+        if (!Number.isSafeInteger(rawPage) || rawPage < 0 || rawPage > 1000) {
+          return json({ error: "A valid agency page is required." }, 400);
+        }
+        const page = rawPage;
         const accessToken = await getFirestoreAccessToken(env);
         const [agencyDocuments, totalAgencyCount] = await Promise.all([
-          queryFirestoreCollection(env, accessToken, "agencies", [], 10),
+          queryFirestoreCollection(env, accessToken, "agencies", [], pageSize, fetch, page * pageSize),
           countFirestoreCollection(env, accessToken, "agencies"),
         ]);
         const agencies = await Promise.all(agencyDocuments.map(async (document) => {
@@ -318,7 +324,10 @@ export default {
           ok: true,
           generatedAt: new Date().toISOString(),
           totalAgencyCount,
+          page,
+          pageSize,
           returnedAgencyCount: agencies.length,
+          hasMore: (page + 1) * pageSize < totalAgencyCount,
           truncated: totalAgencyCount > agencies.length,
           agencies,
           totals,
