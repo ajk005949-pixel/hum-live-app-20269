@@ -25,6 +25,9 @@ class _WalletPageState extends State<WalletPage> {
   HumLiveWalletBalance? _walletBalance;
   bool _isLoadingBalance = false;
   String? _walletBalanceMessage;
+  HumLiveWalletHistory? _walletHistory;
+  bool _isLoadingHistory = false;
+  String? _walletHistoryMessage;
 
   @override
   void initState() {
@@ -32,6 +35,7 @@ class _WalletPageState extends State<WalletPage> {
     _walletApi = HumLiveWalletApi();
     if (_walletApi.isConfigured) {
       _loadWalletBalance();
+      _loadTransactionHistory();
     }
   }
 
@@ -83,6 +87,133 @@ class _WalletPageState extends State<WalletPage> {
     } finally {
       if (mounted) setState(() => _isLoadingBalance = false);
     }
+  }
+
+  Future<void> _loadTransactionHistory() async {
+    if (!_walletApi.isConfigured || _isLoadingHistory) return;
+    setState(() {
+      _isLoadingHistory = true;
+      _walletHistoryMessage = null;
+    });
+    try {
+      final history = await _walletApi.fetchTransactions();
+      if (!mounted) return;
+      setState(() => _walletHistory = history);
+    } on HumLiveApiException catch (error) {
+      if (!mounted) return;
+      setState(() => _walletHistoryMessage = error.message);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _walletHistoryMessage =
+          'Could not load wallet transaction history.');
+    } finally {
+      if (mounted) setState(() => _isLoadingHistory = false);
+    }
+  }
+
+  Widget _transactionHistorySection() {
+    final history = _walletHistory;
+    if (_isLoadingHistory && history == null) {
+      return const Card(
+        child: Padding(
+          padding: EdgeInsets.all(20),
+          child: Center(child: CircularProgressIndicator(color: humPink)),
+        ),
+      );
+    }
+    if (history == null || history.transactions.isEmpty) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: humPink.withOpacity(0.2)),
+        ),
+        child: Column(
+          children: [
+            const Icon(Icons.receipt_long_outlined,
+                size: 30, color: humPink),
+            const SizedBox(height: 8),
+            Text(
+              _walletHistoryMessage ??
+                  'No completed wallet transactions yet.',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                  fontWeight: FontWeight.w600, color: Colors.black54),
+            ),
+            const SizedBox(height: 8),
+            TextButton.icon(
+              onPressed: _isLoadingHistory ? null : _loadTransactionHistory,
+              icon: const Icon(Icons.refresh),
+              label: const Text('Refresh history'),
+            ),
+          ],
+        ),
+      );
+    }
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: humPink.withOpacity(0.2)),
+      ),
+      child: Column(
+        children: [
+          for (var index = 0;
+              index < history.transactions.length;
+              index++) ...[
+            if (index > 0) const Divider(height: 1),
+            Builder(builder: (context) {
+              final item = history.transactions[index];
+              final isCredit = item.direction == 'credit';
+              final label = item.type == 'gift'
+                  ? (isCredit ? 'Gift received' : 'Gift sent')
+                  : item.type.replaceAll('_', ' ');
+              final amount = 'Rs ${(item.amountMinor / 100).toStringAsFixed(2)}';
+              return ListTile(
+                leading: CircleAvatar(
+                  backgroundColor: isCredit
+                      ? const Color(0xFFE8F5E9)
+                      : const Color(0xFFFFE7F2),
+                  child: Icon(
+                    isCredit ? Icons.arrow_downward : Icons.arrow_upward,
+                    color: isCredit ? Colors.green : humPink,
+                  ),
+                ),
+                title: Text(label,
+                    style: const TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: Text(
+                  '${item.coinAmount} coins · ${item.status} · '
+                  '${item.createdAt.toLocal().toString().substring(0, 16)}',
+                  style: const TextStyle(fontSize: 11),
+                ),
+                trailing: Text(
+                  amount,
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: isCredit ? Colors.green : Colors.black87,
+                  ),
+                ),
+              );
+            }),
+          ],
+          if (history.hasMore)
+            const Padding(
+              padding: EdgeInsets.all(10),
+              child: Text(
+                'Showing the latest 50 transactions.',
+                style: TextStyle(color: Colors.black54, fontSize: 11),
+              ),
+            ),
+          TextButton.icon(
+            onPressed: _isLoadingHistory ? null : _loadTransactionHistory,
+            icon: const Icon(Icons.refresh),
+            label: const Text('Refresh history'),
+          ),
+        ],
+      ),
+    );
   }
 
   static const List<_PaymentMethod> _rechargeMethods = [
@@ -481,30 +612,7 @@ class _WalletPageState extends State<WalletPage> {
             ),
           ),
           _sectionTitle('Transaction History'),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: humPink.withOpacity(0.2)),
-            ),
-            child: const Column(
-              children: [
-                Icon(Icons.receipt_long_outlined, size: 30, color: humPink),
-                SizedBox(height: 8),
-                Text('Transaction history is not connected yet',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontWeight: FontWeight.w600)),
-                SizedBox(height: 4),
-                Text(
-                  'Completed recharge, gifts, earnings and withdrawals will be listed here once the trusted wallet ledger is enabled.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: Colors.black54, fontSize: 12),
-                ),
-              ],
-            ),
-          ),
+          _transactionHistorySection(),
           const SizedBox(height: 18),
           Container(
             padding: const EdgeInsets.all(15),
