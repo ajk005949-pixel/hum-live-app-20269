@@ -73,6 +73,15 @@ class _LoginPageState extends State<LoginPage> {
       };
 
       await userRef.set(newProfile);
+      await firestore.collection('public_profiles').doc(user.uid).set({
+        'uid': user.uid,
+        'name': newProfile['name'],
+        'country': newProfile['country'],
+        'photoUrl': newProfile['photoUrl'],
+        'aboutMe': newProfile['aboutMe'],
+        'isPrivate': false,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
       return newProfile;
     }
 
@@ -83,6 +92,17 @@ class _LoginPageState extends State<LoginPage> {
       'updatedAt': FieldValue.serverTimestamp(),
       if (user.displayName != null) 'name': user.displayName,
       if (user.photoURL != null) 'photoUrl': user.photoURL,
+    });
+
+    // Keep a separate, email-free public profile for Explore.
+    await firestore.collection('public_profiles').doc(user.uid).set({
+      'uid': user.uid,
+      'name': user.displayName ?? existingData['name'] ?? name,
+      'country': existingData['country'] ?? 'Not set',
+      'photoUrl': user.photoURL ?? existingData['photoUrl'] ?? '',
+      'aboutMe': existingData['aboutMe'] ?? '',
+      'isPrivate': existingData['isPrivate'] == true,
+      'updatedAt': FieldValue.serverTimestamp(),
     });
 
     return existingData;
