@@ -213,10 +213,36 @@ class _LoginPageState extends State<LoginPage> {
       }
 
       if (result.user != null) {
+        String? countryForProfile =
+            isCreatingAccount ? signupCountry : null;
+        String? callingCodeForProfile =
+            isCreatingAccount ? signupCallingCode : null;
+
+        // An older or partially-created Firebase Auth account may not yet
+        // have its Firestore profile. Ask for the required signup country
+        // before attempting the profile write so Firestore rules can validate it.
+        if (!isCreatingAccount) {
+          final existingProfile = await firestore
+              .collection('users')
+              .doc(result.user!.uid)
+              .get();
+
+          if (!existingProfile.exists) {
+            final selection = await _chooseCountryForGoogleSignup();
+            if (!mounted) return;
+            if (selection == null) {
+              await auth.signOut();
+              return;
+            }
+            countryForProfile = selection['country'];
+            callingCodeForProfile = selection['callingCode'];
+          }
+        }
+
         await completeAuthentication(
           result.user!,
-          signupCountry: isCreatingAccount ? signupCountry : null,
-          signupCallingCode: isCreatingAccount ? signupCallingCode : null,
+          signupCountry: countryForProfile,
+          signupCallingCode: callingCodeForProfile,
         );
       }
     } on FirebaseAuthException catch (e) {
