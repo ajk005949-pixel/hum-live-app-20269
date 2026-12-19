@@ -22,6 +22,7 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
         with:
+          ref: main
           fetch-depth: 0
 
       - name: Assign simple build number
@@ -38,7 +39,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add build-number.txt
           git commit -m "chore: advance HUM LIVE build number to $(printf '%02d' "$n")"
-          git push
+          git push origin main
           echo "## HUM LIVE Build $(printf '%02d' "$n")" >> "$GITHUB_STEP_SUMMARY"
           echo "Simple build number: **$(printf '%02d' "$n")**" >> "$GITHUB_STEP_SUMMARY"
 
