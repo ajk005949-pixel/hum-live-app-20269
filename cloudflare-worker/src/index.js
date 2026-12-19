@@ -1,5 +1,6 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { RtcTokenBuilder, RtcRole } from "agora-token";
+import { createRtcTokenFailureResponse } from "./rtc-token-errors.js";
 import {
   getWalletBalance,
   sendGiftTransaction,
@@ -538,8 +539,8 @@ export default {
         role: isHost ? "host" : (isGuest ? "guest" : "viewer"),
         expiresIn: tokenExpirySeconds
       });
-    } catch (error) {
-      return json({ error: "Token request failed.", detail: error.message }, 401);
+    } catch {
+      return createRtcTokenFailureResponse(json);
     }
   }
 };
