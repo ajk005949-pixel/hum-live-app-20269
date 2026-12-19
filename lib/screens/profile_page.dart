@@ -118,7 +118,7 @@ class ProfilePage extends StatelessWidget {
                   'country': country,
                   'photoUrl': newPhotoUrl,
                   'aboutMe': newAbout,
-                  'isPrivate': false,
+                  'isPrivate': data['isPrivate'] == true,
                   'updatedAt': FieldValue.serverTimestamp(),
                 });
                 if (dialogContext.mounted) Navigator.pop(dialogContext);
