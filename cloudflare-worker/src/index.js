@@ -41,6 +41,7 @@ const json = (data, status = 200) =>
     status,
     headers: {
       "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store, private",
       "access-control-allow-origin": "*",
       "access-control-allow-methods": "GET, POST, OPTIONS",
       "access-control-allow-headers": "Authorization, Content-Type"
