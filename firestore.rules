@@ -41,6 +41,9 @@ service cloud.firestore {
         && request.resource.data.uid == userId
         && request.resource.data.role == 'User'
         && request.resource.data.email == (request.auth.token.email == null ? '' : request.auth.token.email)
+        && (!('liveTitlePreference' in request.resource.data)
+          || (request.resource.data.liveTitlePreference is string
+            && request.resource.data.liveTitlePreference.size() <= 100))
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0
         && request.resource.data.name.size() <= 50
@@ -58,7 +61,7 @@ service cloud.firestore {
       allow update: if signedIn()
         && request.auth.uid == userId
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'name', 'email', 'aboutMe', 'photoUrl', 'updatedAt',
+          'name', 'email', 'aboutMe', 'photoUrl', 'updatedAt', 'liveTitlePreference',
           'notificationsEnabled', 'isPrivate', 'darkModeEnabled',
           'lowInternetMode', 'language'
         ])
