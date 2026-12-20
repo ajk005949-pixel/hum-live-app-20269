@@ -1,3 +1,4 @@
+import { ensureNumericUserId } from "./user-id-service.js";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { RtcTokenBuilder, RtcRole } from "agora-token";
 import {
@@ -145,6 +146,28 @@ export default {
           error: status === 401 ? "Authentication required." :
             status === 503 ? "Account deletion request service is not configured." :
             "Could not submit the account deletion request.",
+        }, status);
+      }
+    }
+
+
+    if (request.method === "POST" && url.pathname === "/api/account/ensure-user-id") {
+      try {
+        if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+          return json({ error: "Numeric User ID service is not configured." }, 503);
+        }
+        const { uid } = await verifyFirebaseToken(request, env);
+        const accessToken = await getFirestoreAccessToken(env);
+        const userId = await ensureNumericUserId({ uid, env, accessToken });
+        return json({ ok: true, userId });
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 :
+          error.status || (error.message?.includes("not configured") ? 503 : 500);
+        return json({
+          error: status === 401 ? "Authentication required." :
+            status === 404 ? "User profile not found." :
+            status === 503 ? "Numeric User ID service is not configured or unavailable." :
+            "Could not assign your numeric User ID.",
         }, status);
       }
     }

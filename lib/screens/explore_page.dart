@@ -91,7 +91,10 @@ class _ExplorePageState extends State<ExplorePage> {
     final country =
         (user['country'] ?? '').toString().toLowerCase();
 
-    return name.contains(query) || country.contains(query);
+    final numericUserId = (user['userId'] ?? '').toString();
+
+    // Numeric ID lookup is exact; names and countries remain text-searchable.
+    return numericUserId == query || name.contains(query) || country.contains(query);
   }
 
   Future<void> _toggleFollow({
@@ -319,10 +322,14 @@ class _ExplorePageState extends State<ExplorePage> {
     }
 
     // Only email-free public profiles are queried by Explore.
-    final usersStream = _firestore
+    final searchTerm = searchController.text.trim();
+    final isNumericIdSearch = RegExp(r'^\d{8}$').hasMatch(searchTerm);
+    final publicProfiles = _firestore
         .collection('public_profiles')
-        .where('isPrivate', isEqualTo: false)
-        .limit(100)
+        .where('isPrivate', isEqualTo: false);
+    final usersStream = (isNumericIdSearch
+            ? publicProfiles.where('userId', isEqualTo: searchTerm).limit(10)
+            : publicProfiles.limit(100))
         .snapshots();
 
     final followingStream = _firestore
@@ -560,7 +567,7 @@ class _ExplorePageState extends State<ExplorePage> {
             controller: searchController,
             onChanged: (_) => setState(() {}),
             decoration: InputDecoration(
-              hintText: 'Search users and countries...',
+              hintText: 'Search by User ID, name or country...',
               prefixIcon: const Icon(Icons.search, color: humPink),
               filled: true,
               fillColor: Colors.white,

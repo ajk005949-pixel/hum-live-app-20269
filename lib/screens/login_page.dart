@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import '../services/hum_live_account_api.dart';
 
 import 'home_page.dart';
 
@@ -121,6 +122,7 @@ class _LoginPageState extends State<LoginPage> {
       'photoUrl': user.photoURL ?? existingData['photoUrl'] ?? '',
       'aboutMe': existingData['aboutMe'] ?? '',
       'isPrivate': existingData['isPrivate'] == true,
+      if (existingData['userId'] != null) 'userId': existingData['userId'],
       'updatedAt': FieldValue.serverTimestamp(),
     });
 
@@ -138,6 +140,15 @@ class _LoginPageState extends State<LoginPage> {
         signupCountry: signupCountry,
         signupCallingCode: signupCallingCode,
       );
+      // Retry server-side ID allocation on later sign-ins if the Worker is unavailable.
+      final accountApi = HumLiveAccountApi();
+      try {
+        await accountApi.ensureNumericUserId();
+      } catch (error) {
+        debugPrint('HUM LIVE numeric User ID assignment pending: $error');
+      } finally {
+        accountApi.close();
+      }
 
       if (!mounted) return;
 
