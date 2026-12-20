@@ -472,10 +472,10 @@ class ProfilePage extends StatelessWidget {
               onTap: () => Navigator.push(context,
                   MaterialPageRoute(builder: (_) => const StreamerDashboardPage())),
             ),
-          ] else if (displayRole == 'Streamer')
+          ] else
             _profileTile(
               Icons.video_camera_front,
-              'Streamer Dashboard',
+              'My Streaming Dashboard',
               'View your own streaming activity',
               onTap: () => Navigator.push(context,
                   MaterialPageRoute(builder: (_) => const StreamerDashboardPage())),
