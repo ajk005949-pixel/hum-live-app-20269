@@ -229,7 +229,7 @@ service cloud.firestore {
         && resource.data.hostUid == request.auth.uid
         && resource.data.status == 'live'
         && (
-(
+          (
             request.resource.data.status == resource.data.status
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
               'chatEnabled'
