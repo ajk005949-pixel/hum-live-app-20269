@@ -76,6 +76,7 @@ class _PremiumEntryPageState extends State<PremiumEntryPage> {
       return;
     }
     if (isSaving) return;
+    final attemptingEarlyDisable = _persistedPremiumEnabled && !premiumEnabled;
     setState(() => isSaving = true);
     try {
       final updates = <String, dynamic>{
@@ -94,7 +95,9 @@ class _PremiumEntryPageState extends State<PremiumEntryPage> {
     } on FirebaseException catch (error) {
       debugPrint('Premium settings save error: ${error.code} ${error.message}');
       _showMessage(error.code == 'permission-denied'
-          ? 'Only the host can change these room settings.'
+          ? (attemptingEarlyDisable
+              ? 'Premium entry cannot be disabled before the 15-minute minimum is complete.'
+              : 'Only the host can change these room settings.')
           : 'Could not save settings. Please try again.');
     } catch (error) {
       debugPrint('Premium settings save error: $error');
