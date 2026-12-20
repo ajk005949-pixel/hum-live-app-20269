@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../services/hum_live_account_api.dart';
 import '../main.dart';
 import 'streamer_dashboard_page.dart';
 import 'agency_dashboard_page.dart';
@@ -10,6 +11,7 @@ import 'settings_page.dart';
 import 'privacy_security_page.dart';
 
 class ProfilePage extends StatelessWidget {
+  static final Set<String> _idAssignmentStarted = <String>{};
   final String name;
   final String role;
   final String country;
@@ -38,6 +40,19 @@ class ProfilePage extends StatelessWidget {
           .snapshots(),
       builder: (context, snapshot) {
         final data = snapshot.data?.data() ?? {};
+        if (data['userId'] == null && _idAssignmentStarted.add(user.uid)) {
+          Future.microtask(() async {
+            final accountApi = HumLiveAccountApi();
+            try {
+              await accountApi.ensureNumericUserId();
+            } catch (error) {
+              debugPrint('HUM LIVE numeric User ID assignment pending: $error');
+            } finally {
+              accountApi.close();
+              _idAssignmentStarted.remove(user.uid);
+            }
+          });
+        }
         return _buildProfile(context, data);
       },
     );
