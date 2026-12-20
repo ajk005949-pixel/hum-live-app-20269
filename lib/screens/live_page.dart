@@ -165,7 +165,7 @@ class _LivePageState extends State<LivePage> {
     }
   }
 
-  Future<void> stopLive() async {
+  Future<void> returnToLiveRoom() async {
     if (isEnding || activeRoomId == null) return;
     setState(() => isEnding = true);
     try {
@@ -252,7 +252,7 @@ class _LivePageState extends State<LivePage> {
                     ),
                     onPressed: isStarting || isEnding
                         ? null
-                        : (isLive ? stopLive : startLive),
+                        : (isLive ? returnToLiveRoom : startLive),
                     child: isStarting || isEnding
                         ? const SizedBox(
                             height: 20,
@@ -262,7 +262,7 @@ class _LivePageState extends State<LivePage> {
                             ),
                           )
                         : Text(
-                            isLive ? 'End Live Room' : 'Start Live',
+                            isLive ? 'Return to Live Room' : 'Start Live',
                             style: const TextStyle(
                               fontWeight: FontWeight.bold,
                             ),
