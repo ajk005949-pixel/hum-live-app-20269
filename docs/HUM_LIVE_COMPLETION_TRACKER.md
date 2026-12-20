@@ -100,9 +100,24 @@ Branch: `feature/premium-appeal-financial-reconciliation` (stacked on `integrate
 - [x] Add Super Owner-only reconciliation endpoint; require an already-approved financial review.
 - [x] Require a verified `platform_incidents` record with `source=platform_monitor` matching the exact room and host; host-submitted appeal text is never accepted as proof.
 - [x] Calculate refunds only from server-recorded penalty already deducted; never accept a client-supplied amount.
-- [x] Block reconciliation when unpaid penalty remains in the legacy aggregate account debt, because it cannot safely be attributed to one room after later gift-credit recovery. A per-session debt ledger migration is required before releasing unpaid amounts.
+- [x] Initially block reconciliation of unattributed legacy aggregate debt; new sessions now use the per-session obligation ledger described below.
 - [x] Atomically update revenue account, settlement, appeal, and create one adjustment record; duplicate adjustments are rejected.
 - [x] Add Worker tests for verified incident refund, unverified incident rejection, Super Owner restriction, and duplicate protection.
 - [ ] Connect a trusted platform monitor/operations process that writes verified incident records using a protected server identity. Do not create these records from the public app or host appeal endpoint.
 - [ ] Run Cloudflare tests and combined Android APK build; merge only after checks pass.
 - [ ] Deploy only after production bindings and trusted incident ingestion are configured; perform end-to-end financial audit before release.
+
+
+## Premium per-session penalty ledger batch
+
+Branch: `feature/premium-per-session-penalty-ledger` (stacked on the Premium appeal reconciliation batch).
+
+- [x] Record each newly-created uncovered early-end penalty against its exact room ID in the host revenue account.
+- [x] Preserve unattributed legacy aggregate debt separately during recovery; do not guess which historical room it belongs to.
+- [x] Apply later host gift credits deterministically to legacy debt first, then room-attributed obligations.
+- [x] Update each affected Premium settlement's outstanding and recovered amounts atomically with the gift and revenue-account writes.
+- [x] Allow a verified Super Owner technical appeal to release only the matching room's remaining attributed obligation; keep unattributed legacy debt untouched.
+- [x] Add tests for per-room obligation creation, credit recovery, matching appeal release, and legacy debt protection.
+- [ ] Run Cloudflare Worker tests and bundle validation on this branch; fix any failures before merge.
+- [ ] Run a combined Android APK build after the stacked changes are integrated.
+- [ ] Keep production deployment blocked until platform incident ingestion and financial audit controls are configured.

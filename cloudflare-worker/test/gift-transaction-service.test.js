@@ -60,6 +60,12 @@ function makeFirestoreHarness({
   });
   if (streamerRevenueAccount) {
     documents.set(name("revenue_accounts", hostUid), streamerRevenueAccount);
+    for (const [obligationRoomId, amount] of Object.entries(streamerRevenueAccount.penaltyObligations || {})) {
+      documents.set(name("premium_session_settlements", obligationRoomId), {
+        roomId: obligationRoomId, hostUid, penaltyOutstandingMinor: amount,
+        penaltyRecoveredMinor: 0,
+      });
+    }
   }
   documents.set(name("wallet_accounts", senderUid), {
     coinBalance: senderBalance,
@@ -357,6 +363,37 @@ test("Premium gifts accrue host session earnings and recover outstanding penalty
       write.update?.name.endsWith("/revenue_accounts/streamer-user"));
     assert.equal(hostAccountWrite.update.fields.balanceMinor.integerValue, "1150");
     assert.equal(hostAccountWrite.update.fields.penaltyOutstandingMinor.integerValue, "0");
+  } finally {
+    harness.restore();
+  }
+});
+
+test("later Premium gift credits recover the matching room-level obligation and update its settlement", async () => {
+  const harness = makeFirestoreHarness({
+    streamerRevenueAccount: {
+      balanceMinor: 1000,
+      penaltyOutstandingMinor: 50,
+      penaltyObligations: { "prior-room": 50 },
+    },
+  });
+  try {
+    await sendGiftTransaction({
+      uid: "sender-user",
+      roomId: "room-1",
+      giftId: "rose",
+      idempotencyKey: "gift-request-000008",
+      env,
+    });
+    const writes = harness.committedWrites;
+    const hostAccountWrite = writes.find((write) =>
+      write.update?.name.endsWith("/revenue_accounts/streamer-user"));
+    assert.equal(hostAccountWrite.update.fields.balanceMinor.integerValue, "1150");
+    assert.equal(hostAccountWrite.update.fields.penaltyOutstandingMinor.integerValue, "0");
+    assert.deepEqual(hostAccountWrite.update.fields.penaltyObligations.mapValue.fields, {});
+    const settlementWrite = writes.find((write) =>
+      write.update?.name.endsWith("/premium_session_settlements/prior-room"));
+    assert.equal(settlementWrite.update.fields.penaltyOutstandingMinor.integerValue, "0");
+    assert.equal(settlementWrite.update.fields.penaltyRecoveredMinor.integerValue, "50");
   } finally {
     harness.restore();
   }

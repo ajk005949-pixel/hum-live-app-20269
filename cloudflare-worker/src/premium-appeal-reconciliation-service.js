@@ -31,6 +31,11 @@ function encode(value) {
   if (typeof value === "string") return { stringValue: value };
   if (typeof value === "boolean") return { booleanValue: value };
   if (Number.isSafeInteger(value)) return { integerValue: String(value) };
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    return { mapValue: { fields: Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, encode(item)]),
+    ) } };
+  }
   throw new TypeError("Unsupported financial reconciliation value.");
 }
 function write(name, values, create = false) {
@@ -108,15 +113,33 @@ export async function reconcilePremiumAppeal({
     if (![refundMinor, outstandingMinor, balanceMinor, currentOutstanding].every(v => Number.isSafeInteger(v) && v >= 0)) {
       throw Object.assign(new Error("Financial records failed reconciliation checks."), { status: 409 });
     }
-    // The current penalty recovery design stores only an aggregate account debt.
-    // It cannot prove which room's unpaid debt remains after later gift credits.
-    // Never reduce that aggregate during an appeal: doing so could erase another
-    // session's debt. A future per-room obligation ledger is required first.
-    if (outstandingMinor > 0) {
-      throw Object.assign(new Error("Unpaid penalty requires per-session debt ledger migration before reconciliation."), { status: 409 });
+    const obligations = account.penaltyObligations ?? {};
+    if (!obligations || typeof obligations !== "object" || Array.isArray(obligations) ||
+        Object.entries(obligations).some(([id, amount]) =>
+          !/^[A-Za-z0-9_-]{1,128}$/.test(id) ||
+          !Number.isSafeInteger(amount) || amount < 0)) {
+      throw Object.assign(new Error("Per-session penalty ledger is invalid."), { status: 409 });
     }
+    const obligationTotal = Object.values(obligations).reduce((sum, amount) => sum + amount, 0);
+    const legacyOutstanding = account.legacyPenaltyOutstandingMinor ??
+      Math.max(0, currentOutstanding - obligationTotal);
+    if (!Number.isSafeInteger(legacyOutstanding) || legacyOutstanding < 0 ||
+        legacyOutstanding + obligationTotal !== currentOutstanding) {
+      throw Object.assign(new Error("Aggregate penalty balance does not reconcile to its ledgers."), { status: 409 });
+    }
+    const nextObligations = { ...obligations };
+    if (outstandingMinor > 0) {
+      if (nextObligations[appeal.roomId] !== outstandingMinor ||
+          currentOutstanding < outstandingMinor) {
+        throw Object.assign(new Error("This session's unpaid penalty is not safely attributable."), { status: 409 });
+      }
+      delete nextObligations[appeal.roomId];
+    }
+    const nextOutstanding = currentOutstanding - outstandingMinor;
     const nextBalance = balanceMinor + refundMinor;
-    if (!Number.isSafeInteger(nextBalance)) throw new Error("Refund exceeds safe balance limits.");
+    if (!Number.isSafeInteger(nextBalance) || !Number.isSafeInteger(nextOutstanding)) {
+      throw new Error("Refund exceeds safe balance limits.");
+    }
     const timestamp = now().toISOString();
     const refundResult = {
       appealId: caseId, incidentId: incidentKey, roomId: appeal.roomId,
@@ -126,7 +149,9 @@ export async function reconcilePremiumAppeal({
     const writes = [
       write(accountName, {
         balanceMinor: nextBalance,
-        penaltyOutstandingMinor: currentOutstanding,
+        penaltyOutstandingMinor: nextOutstanding,
+        penaltyObligations: nextObligations,
+        legacyPenaltyOutstandingMinor: legacyOutstanding,
         updatedAt: timestamp,
       }),
       write(settlementName, {
@@ -134,7 +159,8 @@ export async function reconcilePremiumAppeal({
         premiumReviewIncidentId: incidentKey,
         premiumReviewAdjustedAt: timestamp,
         premiumRefundMinor: refundMinor,
-        premiumOutstandingReleasedMinor: 0,
+        penaltyOutstandingMinor: 0,
+        premiumOutstandingReleasedMinor: outstandingMinor,
       }),
       write(appealName, {
         status: "financial_adjustment_completed",

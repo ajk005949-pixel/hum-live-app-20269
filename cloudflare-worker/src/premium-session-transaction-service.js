@@ -46,6 +46,11 @@ function encodeValue(value) {
   if (typeof value === "number" && Number.isSafeInteger(value)) {
     return { integerValue: String(value) };
   }
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    return { mapValue: { fields: Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, encodeValue(item)]),
+    ) } };
+  }
   throw new TypeError("Unsupported Firestore settlement value.");
 }
 
@@ -174,8 +179,14 @@ export async function endPremiumLiveRoom({ uid, roomId, env, now = () => Date.no
       const account = decodeDocument(accountDocument);
       const balanceMinor = account.balanceMinor ?? 0;
       const existingOutstanding = account.penaltyOutstandingMinor ?? 0;
+      const existingObligations = account.penaltyObligations ?? {};
       if (![balanceMinor, existingOutstanding].every((value) =>
-        Number.isSafeInteger(value) && value >= 0)) {
+        Number.isSafeInteger(value) && value >= 0) ||
+        !existingObligations || typeof existingObligations !== "object" ||
+        Array.isArray(existingObligations) ||
+        Object.entries(existingObligations).some(([id, amount]) =>
+          !/^[A-Za-z0-9_-]{1,128}$/.test(id) ||
+          !Number.isSafeInteger(amount) || amount < 0)) {
         throw Object.assign(new Error("Host revenue account is invalid; settlement requires review."), { status: 409 });
       }
       balanceDeductedMinor = Math.min(balanceMinor, policy.penaltyAmountMinor);
@@ -184,9 +195,17 @@ export async function endPremiumLiveRoom({ uid, roomId, env, now = () => Date.no
       if (!Number.isSafeInteger(nextOutstanding)) {
         throw new Error("Penalty outstanding amount exceeds the safe integer limit.");
       }
+      const nextObligations = { ...existingObligations };
+      if (penaltyOutstandingMinor > 0) {
+        if (Object.prototype.hasOwnProperty.call(nextObligations, roomKey)) {
+          throw Object.assign(new Error("A penalty obligation already exists for this room."), { status: 409 });
+        }
+        nextObligations[roomKey] = penaltyOutstandingMinor;
+      }
       writes.push(updateWrite(accountName, {
         balanceMinor: balanceMinor - balanceDeductedMinor,
         penaltyOutstandingMinor: nextOutstanding,
+        penaltyObligations: nextObligations,
         updatedAt: endedAt,
       }));
     }
