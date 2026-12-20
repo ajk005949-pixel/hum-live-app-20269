@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import '../services/hum_live_account_api.dart';
 
 import 'home_page.dart';
 
@@ -150,6 +151,7 @@ class _LoginPageState extends State<LoginPage> {
         'photoUrl': user.photoURL ?? existingData['photoUrl'] ?? '',
         'aboutMe': existingData['aboutMe'] ?? '',
         'isPrivate': existingData['isPrivate'] == true,
+        if (existingData['userId'] != null) 'userId': existingData['userId'],
         'updatedAt': FieldValue.serverTimestamp(),
       });
     } catch (error) {
@@ -170,6 +172,17 @@ class _LoginPageState extends State<LoginPage> {
         signupCountry: signupCountry,
         signupCallingCode: signupCallingCode,
       );
+
+      // Numeric ID assignment is retried on every successful login, but it
+      // must never block authentication or create a second Firebase account.
+      final accountApi = HumLiveAccountApi();
+      try {
+        await accountApi.ensureNumericUserId();
+      } catch (error) {
+        debugPrint('HUM LIVE numeric User ID assignment pending: $error');
+      } finally {
+        accountApi.close();
+      }
 
       if (!mounted) return;
 
