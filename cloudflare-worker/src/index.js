@@ -12,6 +12,7 @@ import { ensureNumericUserId } from "./numeric-user-id-service.js";
 import { sendPrivateTextMessage, markPrivateChatRead } from "./private-chat-service.js";
 import { registerPushToken, disablePushToken, sendPrivateChatPush } from "./push-notification-service.js";
 import { listWalletTransactions } from "./wallet-history-service.js";
+import { requestGuestSeat, decideGuestSeat, leaveGuestSeat } from "./guest-seat-service.js";
 import {
   countFirestoreCollection,
   getFirestoreAccessToken,
@@ -612,6 +613,42 @@ export default {
           status === 503 ? "Gift transaction backend is not configured." :
           "Gift transaction could not be completed.";
         return json({ error: safeMessage }, status);
+      }
+    }
+
+    if (request.method === "POST" && url.pathname.startsWith("/api/live/guest-seat/")) {
+      try {
+        if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+          return json({ error: "Guest seat service is not configured." }, 503);
+        }
+        const { uid } = await verifyFirebaseToken(request, env);
+        const rawBody = await request.text();
+        if (rawBody.length > 4096) return json({ error: "Request is too large." }, 413);
+        let body;
+        try { body = JSON.parse(rawBody); } catch { return json({ error: "A valid JSON request is required." }, 400); }
+        const accessToken = await getFirestoreAccessToken(env);
+        let result;
+        if (url.pathname === "/api/live/guest-seat/request") {
+          result = await requestGuestSeat({ uid, roomId: body.roomId, env, accessToken });
+        } else if (url.pathname === "/api/live/guest-seat/decide") {
+          result = await decideGuestSeat({ uid, roomId: body.roomId, guestUid: body.guestUid, decision: body.decision, env, accessToken });
+        } else if (url.pathname === "/api/live/guest-seat/leave") {
+          result = await leaveGuestSeat({ uid, roomId: body.roomId, env, accessToken });
+        } else {
+          return json({ error: "Not found." }, 404);
+        }
+        return json({ ok: true, ...result });
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 :
+          error.status || (error.message?.includes("not configured") ? 503 :
+            error instanceof TypeError ? 400 : 500);
+        return json({ error: status === 401 ? "Authentication required." :
+          status === 400 ? "Invalid guest seat request." :
+          status === 403 ? "Only the room host may manage guest seats." :
+          status === 404 ? "Room or guest request not found." :
+          status === 409 ? "Guest seat is unavailable or request already processed." :
+          status === 503 ? "Guest seat service is not configured." :
+          "Guest seat request could not be processed." }, status);
       }
     }
 
