@@ -47,6 +47,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
   String? _error;
   int? _localUid;
   int? _hostRemoteUid;
+  final Set<int> _remoteUids = <int>{};
   RtcEngineEventHandler? _eventHandler;
 
   DocumentReference<Map<String, dynamic>> get _roomRef =>
@@ -214,13 +215,11 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
           },
           onUserJoined: (connection, remoteUid, elapsed) {
             if (!mounted) return;
-            setState(() => _hostRemoteUid = remoteUid);
+            setState(() { _hostRemoteUid = remoteUid; _remoteUids.add(remoteUid); });
           },
           onUserOffline: (connection, remoteUid, reason) {
             if (!mounted) return;
-            if (_hostRemoteUid == remoteUid) {
-              setState(() => _hostRemoteUid = null);
-            }
+            setState(() { _remoteUids.remove(remoteUid); if (_hostRemoteUid == remoteUid) _hostRemoteUid = null; });
           },
           onError: (error, message) {
             debugPrint('Agora error: $error $message');
@@ -545,46 +544,30 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
 
   Widget _videoSurface() {
     final engine = _engine;
-
-    // The host's local camera preview must be visible as soon as the Agora
-    // engine is initialized; it should not wait for onJoinChannelSuccess.
-    if ((widget.isHost || _isGuestPublisher) && engine != null) {
-      return AgoraVideoView(
-        controller: VideoViewController(
-          rtcEngine: engine,
-          canvas: const VideoCanvas(uid: 0),
-        ),
-      );
+    if (!_joined && !(widget.isHost || _isGuestPublisher)) {
+      return const Center(child: Icon(Icons.videocam_off, color: Colors.white70, size: 64));
     }
-
-    if (!_joined || engine == null) {
-      return const Center(
-        child: Icon(Icons.videocam_off, color: Colors.white70, size: 64),
-      );
-    }
-
-    final remoteUid = _hostRemoteUid;
-    if (remoteUid == null) {
-      return const Center(
-        child: Text(
-          'Waiting for the host video…',
-          style: TextStyle(color: Colors.white70),
-        ),
-      );
-    }
-
-    return AgoraVideoView(
-      controller: VideoViewController.remote(
-        rtcEngine: engine,
-        canvas: VideoCanvas(uid: remoteUid),
-        connection: RtcConnection(
-          channelId: widget.roomId,
-          localUid: _localUid!,
-        ),
-      ),
+    if (engine == null) return const Center(child: CircularProgressIndicator(color: humPink));
+    Widget localTile() => AgoraVideoView(controller: VideoViewController(rtcEngine: engine, canvas: const VideoCanvas(uid: 0)));
+    Widget remoteTile(int uid) => AgoraVideoView(controller: VideoViewController.remote(rtcEngine: engine, canvas: VideoCanvas(uid: uid), connection: RtcConnection(channelId: widget.roomId, localUid: _localUid!)));
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: _roomRef.snapshots(),
+      builder: (context, snapshot) {
+        final room = snapshot.data?.data() ?? {};
+        if (room['isMultiGuest'] != true) {
+          if (widget.isHost || _isGuestPublisher) return localTile();
+          final remoteUid = _hostRemoteUid;
+          if (remoteUid == null) return const Center(child: Text('Waiting for the host video…', style: TextStyle(color: Colors.white70)));
+          return remoteTile(remoteUid);
+        }
+        final tiles = <Widget>[];
+        if (widget.isHost || _isGuestPublisher) tiles.add(localTile());
+        for (final uid in _remoteUids.toList()..sort()) { tiles.add(remoteTile(uid)); }
+        if (tiles.isEmpty) return const Center(child: Text('Waiting for live participants…', style: TextStyle(color: Colors.white70)));
+        return GridView.count(crossAxisCount: 2, mainAxisSpacing: 3, crossAxisSpacing: 3, childAspectRatio: 0.82, children: tiles.take(6).toList());
+      },
     );
   }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -594,7 +577,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
         foregroundColor: Colors.white,
         title: Text(widget.isHost ? 'Your Live Room' : 'Live Room'),
         actions: [
-          if (widget.isHost)
+          if (widget.isHost || _isGuestPublisher)
             IconButton(
               tooltip: 'Switch front/rear camera',
               onPressed: _joined && !_ending ? _switchCamera : null,
