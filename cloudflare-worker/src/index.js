@@ -30,7 +30,7 @@ import {
 } from "./withdrawal-service.js";
 import { requestGuestSeat, decideGuestSeat, leaveGuestSeat } from "./guest-seat-service.js";
 import { buildAgencyPortfolioEntry } from "./agency-portfolio.js";
-import { listPendingDiscoverUploads, decideDiscoverUpload } from "./discover-moderation-service.js";
+import { listPendingDiscoverUploads, decideDiscoverUpload, streamPendingDiscoverPreview } from "./discover-moderation-service.js";
 import {
   countFirestoreCollection,
   getFirestoreAccessToken,
@@ -970,6 +970,38 @@ export default {
           status === 400 ? "Invalid review queue request." :
           status === 503 ? "Discover moderation is not configured." :
           "Could not load Discover review queue." }, status);
+      }
+    }
+
+    const discoverPreviewMatch = url.pathname.match(/^\\/api\\/super-owner\\/discover-uploads\\/([A-Za-z0-9_-]{1,128})\\/preview$/);
+    if (request.method === "GET" && discoverPreviewMatch) {
+      try {
+        if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON || !env.SUPER_OWNER_UID) {
+          return json({ error: "Discover moderation is not configured." }, 503);
+        }
+        const { uid, role } = await verifyFirebaseToken(request, env);
+        if (uid !== env.SUPER_OWNER_UID || role !== "Super Owner") {
+          return json({ error: "Super Owner access is required." }, 403);
+        }
+        const preview = await streamPendingDiscoverPreview({ env, requestId: discoverPreviewMatch[1] });
+        return new Response(preview.body, {
+          status: 200,
+          headers: {
+            "content-type": preview.contentType,
+            "cache-control": "no-store, private",
+            "x-content-type-options": "nosniff",
+            "access-control-allow-origin": "*",
+            "access-control-allow-headers": "Authorization, Content-Type",
+          },
+        });
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 :
+          error.status || (error instanceof TypeError ? 400 : 500);
+        return json({ error: status === 401 ? "Authentication required." :
+          status === 403 ? "Super Owner access is required." :
+          status === 404 ? "Pending upload was not found." :
+          status === 503 ? "Discover moderation is not configured." :
+          "Could not load private Discover preview." }, status);
       }
     }
 
