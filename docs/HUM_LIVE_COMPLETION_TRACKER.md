@@ -166,7 +166,7 @@ Branch: `feature/super-owner-streamer-approval` (stacked on the dashboard role c
 - [x] Reject Agency Owner/Super Owner target profiles.
 - [x] Write immutable audit event with actor, target, old/new values, and timestamp in the same Firestore transaction.
 - [x] Make repeated approval/revocation idempotent; client cannot write the capability.
-- [ ] Add a Super Owner app screen to search/select a User by numeric User ID and call this endpoint.
+- [x] Add a Super Owner screen to search/select a User by numeric User ID and call this endpoint.
 - [ ] Run Worker tests, Cloudflare validation, and combined Android build.
 - [ ] Configure `SUPER_OWNER_UID` and Firebase service-account secrets securely in Cloudflare.
 - [ ] Test with separate Super Owner, Agency Owner, streamer, and ordinary User accounts.
