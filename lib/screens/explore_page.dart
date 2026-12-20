@@ -134,8 +134,12 @@ class _ExplorePageState extends State<ExplorePage> {
   Widget _postCard(QueryDocumentSnapshot<Map<String, dynamic>> post) {
     final data = post.data();
     final type = (data['mediaType'] ?? 'image').toString().toLowerCase();
-    final isGame = type == 'game' || type == 'gaming_game' || data['gameName'] != null;
-    final isVideo = type == 'video' || type == 'game_video';
+    final gameName = (data['gameName'] ?? '').toString().trim();
+    final gameId = (data['gameId'] ?? '').toString().trim();
+    final isGame = type == 'game' || type == 'gaming_game' ||
+        type == 'game_video' || type == 'game_clip' ||
+        gameName.isNotEmpty || gameId.isNotEmpty;
+    final isVideo = type == 'video' || type == 'game_video' || type == 'game_clip';
     final image = (data['gameCoverUrl'] ?? data['thumbnailUrl'] ?? data['mediaUrl'] ?? '').toString();
     final creator = (data['creatorName'] ?? data['gameName'] ?? 'HUM LIVE Creator').toString();
     final caption = (data['caption'] ?? '').toString();
@@ -274,11 +278,14 @@ class _ExplorePageState extends State<ExplorePage> {
           final posts = (postSnapshot.data?.docs ?? []).where((post) {
             final data = post.data();
             final type = (data['mediaType'] ?? '').toString().toLowerCase();
-            final hasGame = data['gameName'] != null ||
-                type == 'game' || type == 'gaming_game' ||
-                type == 'game_video' || type == 'game_clip';
+            final gameName = (data['gameName'] ?? '').toString().trim();
+            final gameId = (data['gameId'] ?? '').toString().trim();
+            final isGameContent = type == 'game' || type == 'gaming_game' ||
+                type == 'game_video' || type == 'game_clip' ||
+                gameName.isNotEmpty || gameId.isNotEmpty;
+            // Gaming must never fall back to unrelated creator photos/videos.
             final allowedType = _category == 'Gaming'
-                ? (hasGame || type == 'image' || type == 'video')
+                ? isGameContent
                 : (type == 'image' || type == 'video');
             if (!allowedType) return false;
             if (_search.isEmpty) return true;
