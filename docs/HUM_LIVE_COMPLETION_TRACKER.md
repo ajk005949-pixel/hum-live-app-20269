@@ -38,7 +38,7 @@ Pull request: https://github.com/ajk005949-pixel/hum-live-app-20269/pull/57
 - [x] Add authenticated, server-derived earnings balance; reserve pending, approved, and processing withdrawal requests before showing available earnings.
 - [ ] Connect a real payment provider checkout for each approved method only after merchant credentials, webhook verification, and provider limits are available.
 - [ ] Add server-verified recharge intents, signed/provider-verified payment callbacks, idempotency, and immutable ledger entries. Never credit coins from a client callback.
-- [ ] Implement withdrawal requests with server-side available-earnings checks, transaction-time payout details, audit history, and Super Owner approval.
+- [x] Connect Wallet withdrawal submission to the authenticated Worker API with transaction-time payout details, server-side available-earnings checks, idempotent retry protection, audit history, and Super Owner approval. (Request submission only; provider transfer remains disabled.)
 - [ ] Connect earnings balances and the approved 50/10/20/20 split to the trusted ledger.
 - [ ] Keep unsupported methods clearly unavailable; never imply that a displayed method is already processing payments.
 
