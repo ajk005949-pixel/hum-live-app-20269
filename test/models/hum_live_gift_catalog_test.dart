@@ -5,8 +5,8 @@ void main() {
   group('HUM LIVE gift catalogue', () {
     test('starts at ten coins and never contains a cheaper gift', () {
       expect(HumLiveGiftCatalog.gifts, isNotEmpty);
-      expect(HumLiveGiftCatalog.gifts.where((gift) => gift.available).map((gift) => gift.coinPrice).reduce((a, b) => a < b ? a : b), 10);
-      expect(HumLiveGiftCatalog.gifts.where((gift) => gift.available).every((gift) => gift.coinPrice >= 10), isTrue);
+      expect(HumLiveGiftCatalog.gifts.map((gift) => gift.coinPrice).reduce((a, b) => a < b ? a : b), 10);
+      expect(HumLiveGiftCatalog.gifts.every((gift) => gift.coinPrice >= 10), isTrue);
     });
 
     test('has two distinct gifts at ten and twenty coins', () {
@@ -31,9 +31,17 @@ void main() {
       ];
       expect(HumLiveGiftCatalog.hasOnlyApprovedPriceTiers, isTrue);
       for (final price in expected) {
-        expect(HumLiveGiftCatalog.gifts.any((gift) => gift.coinPrice == price), isTrue,
+        expect(HumLiveGiftCatalog.gifts.any((gift) => gift.available && gift.coinPrice == price), isTrue,
             reason: 'Missing approved tier: $price');
       }
+    });
+
+    test('proposed catalogue expansion stays disabled until prices are finalized', () {
+      final planned = HumLiveGiftCatalog.gifts.where((gift) => !gift.available).toList();
+      expect(planned, isNotEmpty);
+      expect(planned.every((gift) =>
+        const {'Popular', 'Lucky', 'Luxury', 'Royal'}.contains(gift.category)), isTrue);
+      expect(planned.every((gift) => gift.coinPrice >= 10), isTrue);
     });
 
     test('gift identifiers are unique', () {
