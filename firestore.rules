@@ -293,6 +293,18 @@ service cloud.firestore {
       }
     }
 
+    // Guest seat requests are created and decided only by the trusted Worker.
+    // A requester can read their own request; the room host can review requests for their room.
+    match /guest_requests/{requestId} {
+      allow get: if signedIn()
+        && (resource.data.guestUid == request.auth.uid
+          || get(/databases/$(database)/documents/live_rooms/$(resource.data.roomId)).data.hostUid == request.auth.uid);
+      allow list: if signedIn()
+        && resource.data.roomId is string
+        && get(/databases/$(database)/documents/live_rooms/$(resource.data.roomId)).data.hostUid == request.auth.uid;
+      allow create, update, delete: if false;
+    }
+
     // Private one-to-one text chat. Only the two participants can access it.
     // The deterministic document ID prevents duplicate conversations for the same pair.
     match /chats/{chatId} {

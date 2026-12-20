@@ -35,6 +35,8 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
   bool _muted = false;
   bool _cameraOff = false;
   bool _ending = false;
+  bool _isGuestPublisher = false;
+  bool _guestActionBusy = false;
   bool _sendingChat = false;
   bool _viewerChatVisible = true;
   bool _chatUpdating = false;
@@ -45,6 +47,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
   String? _error;
   int? _localUid;
   int? _hostRemoteUid;
+  final Set<int> _remoteUids = <int>{};
   RtcEngineEventHandler? _eventHandler;
 
   DocumentReference<Map<String, dynamic>> get _roomRef =>
@@ -171,6 +174,15 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
       }
 
       final tokenData = await _requestRtcToken();
+      final rtcRole = tokenData['role']?.toString() ?? 'viewer';
+      final canPublish = widget.isHost || rtcRole == 'guest';
+      _isGuestPublisher = !widget.isHost && rtcRole == 'guest';
+      if (canPublish && !widget.isHost) {
+        final permissions = await [Permission.camera, Permission.microphone].request();
+        if (!(permissions[Permission.camera]?.isGranted ?? false) || !(permissions[Permission.microphone]?.isGranted ?? false)) {
+          throw Exception('Camera and microphone permissions are required to join a guest seat.');
+        }
+      }
       final appId = tokenData['appId']?.toString() ?? '';
       final token = tokenData['token']?.toString() ?? '';
       final channelName = tokenData['channelName']?.toString() ?? '';
@@ -202,13 +214,11 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
           },
           onUserJoined: (connection, remoteUid, elapsed) {
             if (!mounted) return;
-            setState(() => _hostRemoteUid = remoteUid);
+            setState(() { _hostRemoteUid = remoteUid; _remoteUids.add(remoteUid); });
           },
           onUserOffline: (connection, remoteUid, reason) {
             if (!mounted) return;
-            if (_hostRemoteUid == remoteUid) {
-              setState(() => _hostRemoteUid = null);
-            }
+            setState(() { _remoteUids.remove(remoteUid); if (_hostRemoteUid == remoteUid) _hostRemoteUid = null; });
           },
           onError: (error, message) {
             debugPrint('Agora error: $error $message');
@@ -221,7 +231,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
         );
       engine.registerEventHandler(_eventHandler!);
 
-      if (widget.isHost) {
+      if (canPublish) {
         // Explicitly enable the local camera track before preview. This avoids
         // a black/empty host surface on devices where video capture remains
         // disabled after engine initialization.
@@ -241,11 +251,11 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
         options: ChannelMediaOptions(
           channelProfile:
               ChannelProfileType.channelProfileLiveBroadcasting,
-          clientRoleType: widget.isHost
+          clientRoleType: canPublish
               ? ClientRoleType.clientRoleBroadcaster
               : ClientRoleType.clientRoleAudience,
-          publishCameraTrack: widget.isHost,
-          publishMicrophoneTrack: widget.isHost,
+          publishCameraTrack: canPublish,
+          publishMicrophoneTrack: canPublish,
           autoSubscribeAudio: true,
           autoSubscribeVideo: true,
         ),
@@ -262,6 +272,112 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
     }
   }
 
+  Future<Map<String, dynamic>> _guestSeatAction(String action, Map<String, dynamic> body) async {
+    final base = _apiBaseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    if (base.isEmpty) throw Exception('Live service is not configured.');
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) throw Exception('Please sign in again.');
+    final token = await user.getIdToken(true);
+    if (token == null) throw Exception('Please sign in again.');
+    final response = await http.post(Uri.parse('$base/api/live/guest-seat/$action'),
+      headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'},
+      body: jsonEncode(body)).timeout(const Duration(seconds: 20));
+    final data = jsonDecode(response.body);
+    if (data is! Map<String, dynamic>) throw Exception('Invalid guest seat response.');
+    if (response.statusCode != 200 || data['ok'] != true) throw Exception((data['error'] ?? 'Guest seat action failed.').toString());
+    return data;
+  }
+
+  Future<void> _requestGuestSeat() async {
+    if (_guestActionBusy || widget.isHost) return;
+    setState(() => _guestActionBusy = true);
+    try {
+      final result = await _guestSeatAction('request', {'roomId': widget.roomId});
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result['alreadyRequested'] == true ? 'Your request is already waiting for the host.' : 'Guest request sent to the host.')));
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))));
+    } finally { if (mounted) setState(() => _guestActionBusy = false); }
+  }
+
+  Future<void> _decideGuestRequest(String guestUid, String decision) async {
+    if (!widget.isHost || _guestActionBusy) return;
+    setState(() => _guestActionBusy = true);
+    try {
+      await _guestSeatAction('decide', {'roomId': widget.roomId, 'guestUid': guestUid, 'decision': decision});
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(decision == 'accept' ? 'Guest assigned to an available seat.' : 'Guest request rejected.')));
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))));
+    } finally { if (mounted) setState(() => _guestActionBusy = false); }
+  }
+
+  Future<void> _joinApprovedGuestSeat() async {
+    if (_guestActionBusy || widget.isHost) return;
+    setState(() => _guestActionBusy = true);
+    try {
+      await _disposeEngine();
+      if (!mounted) return;
+      setState(() { _joined = false; _connecting = true; _error = null; });
+      await _connect();
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))));
+    } finally { if (mounted) setState(() => _guestActionBusy = false); }
+  }
+
+  Future<void> _leaveGuestSeat() async {
+    if (!_isGuestPublisher || _guestActionBusy) return;
+    setState(() => _guestActionBusy = true);
+    try {
+      await _guestSeatAction('leave', {'roomId': widget.roomId});
+      await _disposeEngine();
+      if (!mounted) return;
+      setState(() { _isGuestPublisher = false; _joined = false; _connecting = true; });
+      await _connect();
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))));
+    } finally { if (mounted) setState(() => _guestActionBusy = false); }
+  }
+
+  Widget _guestSeatControls() {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return const SizedBox.shrink();
+    if (_isGuestPublisher) return Padding(padding: const EdgeInsets.all(12), child: FilledButton.icon(onPressed: _guestActionBusy ? null : _leaveGuestSeat, icon: const Icon(Icons.exit_to_app), label: const Text('Leave guest seat')));
+    if (widget.isHost) {
+      return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: FirebaseFirestore.instance.collection('guest_requests').where('roomId', isEqualTo: widget.roomId).snapshots(),
+        builder: (context, snapshot) {
+          final requests = (snapshot.data?.docs ?? []).where((doc) => doc.data()['status'] == 'pending').toList();
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const Padding(padding: EdgeInsets.fromLTRB(16, 8, 16, 4), child: Text('Guest requests', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold))),
+            if (snapshot.hasError) const Padding(padding: EdgeInsets.all(12), child: Text('Guest requests are temporarily unavailable.', style: TextStyle(color: Colors.white70))),
+            if (requests.isEmpty && !snapshot.hasError) const Padding(padding: EdgeInsets.all(12), child: Text('No pending guest requests.', style: TextStyle(color: Colors.white70))),
+            ...requests.map((request) {
+              final guestUid = (request.data()['guestUid'] ?? '').toString();
+              final shortUid = guestUid.length > 10 ? guestUid.substring(0, 10) : guestUid;
+              return ListTile(dense: true, title: Text('Guest $shortUid', style: const TextStyle(color: Colors.white)), trailing: Wrap(spacing: 6, children: [
+                IconButton(onPressed: _guestActionBusy ? null : () => _decideGuestRequest(guestUid, 'accept'), icon: const Icon(Icons.check_circle, color: Colors.greenAccent)),
+                IconButton(onPressed: _guestActionBusy ? null : () => _decideGuestRequest(guestUid, 'reject'), icon: const Icon(Icons.cancel, color: Colors.redAccent)),
+              ]));
+            }),
+          ]);
+        },
+      );
+    }
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: _roomRef.snapshots(),
+      builder: (context, snapshot) {
+        final room = snapshot.data?.data() ?? {};
+        final seats = (room['seats'] as Map<String, dynamic>?) ?? {};
+        final seated = seats.values.any((seat) => seat is Map && seat['uid'] == uid);
+        if (room['isMultiGuest'] != true || room['status'] != 'live') return const SizedBox.shrink();
+        return Padding(padding: const EdgeInsets.all(12), child: FilledButton.icon(
+          onPressed: _guestActionBusy ? null : (seated ? _joinApprovedGuestSeat : _requestGuestSeat),
+          icon: Icon(seated ? Icons.video_call : Icons.group_add),
+          label: Text(_guestActionBusy ? 'Please wait…' : (seated ? 'Join your approved guest seat' : 'Request to join as guest')),
+          style: FilledButton.styleFrom(backgroundColor: humPink),
+        ));
+      },
+    );
+  }
   Future<void> _sendLiveChatMessage() async {
     final text = _liveChatController.text.trim();
     final user = FirebaseAuth.instance.currentUser;
@@ -442,7 +558,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
 
   Future<void> _toggleMicrophone() async {
     final engine = _engine;
-    if (engine == null || !widget.isHost) return;
+    if (engine == null || !(widget.isHost || _isGuestPublisher)) return;
     final next = !_muted;
     await engine.muteLocalAudioStream(next);
     if (mounted) setState(() => _muted = next);
@@ -450,7 +566,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
 
   Future<void> _toggleCamera() async {
     final engine = _engine;
-    if (engine == null || !widget.isHost) return;
+    if (engine == null || !(widget.isHost || _isGuestPublisher)) return;
     final next = !_cameraOff;
     await engine.muteLocalVideoStream(next);
     if (mounted) setState(() => _cameraOff = next);
@@ -518,7 +634,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
 
   Future<void> _switchCamera() async {
     final engine = _engine;
-    if (!widget.isHost || engine == null || !_joined || _ending) return;
+    if (!(widget.isHost || _isGuestPublisher) || engine == null || !_joined || _ending) return;
     try {
       await engine.switchCamera();
     } catch (error) {
@@ -532,46 +648,28 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
 
   Widget _videoSurface() {
     final engine = _engine;
-
-    // The host's local camera preview must be visible as soon as the Agora
-    // engine is initialized; it should not wait for onJoinChannelSuccess.
-    if (widget.isHost && engine != null) {
-      return AgoraVideoView(
-        controller: VideoViewController(
-          rtcEngine: engine,
-          canvas: const VideoCanvas(uid: 0),
-        ),
-      );
-    }
-
-    if (!_joined || engine == null) {
-      return const Center(
-        child: Icon(Icons.videocam_off, color: Colors.white70, size: 64),
-      );
-    }
-
-    final remoteUid = _hostRemoteUid;
-    if (remoteUid == null) {
-      return const Center(
-        child: Text(
-          'Waiting for the host video…',
-          style: TextStyle(color: Colors.white70),
-        ),
-      );
-    }
-
-    return AgoraVideoView(
-      controller: VideoViewController.remote(
-        rtcEngine: engine,
-        canvas: VideoCanvas(uid: remoteUid),
-        connection: RtcConnection(
-          channelId: widget.roomId,
-          localUid: _localUid!,
-        ),
-      ),
+    if (!_joined && !(widget.isHost || _isGuestPublisher)) return const Center(child: Icon(Icons.videocam_off, color: Colors.white70, size: 64));
+    if (engine == null) return const Center(child: CircularProgressIndicator(color: humPink));
+    Widget localTile() => AgoraVideoView(controller: VideoViewController(rtcEngine: engine, canvas: const VideoCanvas(uid: 0)));
+    Widget remoteTile(int uid) => AgoraVideoView(controller: VideoViewController.remote(rtcEngine: engine, canvas: VideoCanvas(uid: uid), connection: RtcConnection(channelId: widget.roomId, localUid: _localUid!)));
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: _roomRef.snapshots(),
+      builder: (context, snapshot) {
+        final room = snapshot.data?.data() ?? {};
+        if (room['isMultiGuest'] != true) {
+          if (widget.isHost || _isGuestPublisher) return localTile();
+          final remoteUid = _hostRemoteUid;
+          if (remoteUid == null) return const Center(child: Text('Waiting for the host video…', style: TextStyle(color: Colors.white70)));
+          return remoteTile(remoteUid);
+        }
+        final tiles = <Widget>[];
+        if (widget.isHost || _isGuestPublisher) tiles.add(localTile());
+        for (final uid in _remoteUids.toList()..sort()) { tiles.add(remoteTile(uid)); }
+        if (tiles.isEmpty) return const Center(child: Text('Waiting for live participants…', style: TextStyle(color: Colors.white70)));
+        return GridView.count(crossAxisCount: 2, mainAxisSpacing: 3, crossAxisSpacing: 3, childAspectRatio: 0.82, children: tiles.take(6).toList());
+      },
     );
   }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -581,7 +679,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
         foregroundColor: Colors.white,
         title: Text(widget.isHost ? 'Your Live Room' : 'Live Room'),
         actions: [
-          if (widget.isHost)
+          if (widget.isHost || _isGuestPublisher)
             IconButton(
               tooltip: 'Switch front/rear camera',
               onPressed: _joined && !_ending ? _switchCamera : null,
