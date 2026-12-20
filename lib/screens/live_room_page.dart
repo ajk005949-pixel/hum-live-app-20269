@@ -222,6 +222,10 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
       engine.registerEventHandler(_eventHandler!);
 
       if (widget.isHost) {
+        // Explicitly enable the local camera track before preview. This avoids
+        // a black/empty host surface on devices where video capture remains
+        // disabled after engine initialization.
+        await engine.enableLocalVideo(true);
         await engine.startPreview();
 
         // Rebuild immediately after the local preview is started. Without
@@ -511,6 +515,21 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
     super.dispose();
   }
 
+
+  Future<void> _switchCamera() async {
+    final engine = _engine;
+    if (!widget.isHost || engine == null || !_joined || _ending) return;
+    try {
+      await engine.switchCamera();
+    } catch (error) {
+      debugPrint('Agora camera switch error: $error');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not switch camera.')),
+      );
+    }
+  }
+
   Widget _videoSurface() {
     final engine = _engine;
 
@@ -562,6 +581,12 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
         foregroundColor: Colors.white,
         title: Text(widget.isHost ? 'Your Live Room' : 'Live Room'),
         actions: [
+          if (widget.isHost)
+            IconButton(
+              tooltip: 'Switch front/rear camera',
+              onPressed: _joined && !_ending ? _switchCamera : null,
+              icon: const Icon(Icons.flip_camera_android, color: Colors.white),
+            ),
           if (widget.isHost)
             IconButton(
               tooltip: 'End live',
