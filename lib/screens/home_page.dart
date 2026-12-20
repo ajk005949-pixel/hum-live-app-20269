@@ -43,6 +43,9 @@ class _HomePageState extends State<HomePage> {
   String country = 'Not set';
   bool isLoadingProfile = true;
   String selectedCountry = 'All Countries';
+  String selectedHomeCategory = 'Hot';
+  String homeSearchQuery = '';
+  final TextEditingController _homeSearchController = TextEditingController();
 
   static const Map<String, String> _countryIsoCodes = {
     'Afghanistan':'AF','Albania':'AL','Algeria':'DZ','Andorra':'AD','Angola':'AO',
@@ -281,164 +284,183 @@ class _HomePageState extends State<HomePage> {
       return const Center(child: Text('Please sign in to continue.'));
     }
 
-    return ListView(
-      padding: const EdgeInsets.all(16),
+    const categories = ['Hot', 'Popular', 'Premium', 'Multiple Guest', 'Following'];
+    return Column(
       children: [
-        Container(
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: humPink.withOpacity(0.18)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+          child: Row(
             children: [
-              const Text(
-                'Welcome to HUM LIVE',
-                style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.black),
+              const Text('HUM LIVE', style: TextStyle(
+                fontSize: 20, fontWeight: FontWeight.w900, color: humPink,
+                letterSpacing: .3,
+              )),
+              const SizedBox(width: 12),
+              Expanded(
+                child: SizedBox(
+                  height: 42,
+                  child: TextField(
+                    controller: _homeSearchController,
+                    onChanged: (value) => setState(() => homeSearchQuery = value.trim().toLowerCase()),
+                    decoration: InputDecoration(
+                      hintText: 'Search live rooms',
+                      prefixIcon: const Icon(Icons.search, size: 20),
+                      filled: true,
+                      fillColor: Colors.white,
+                      contentPadding: EdgeInsets.zero,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(22),
+                        borderSide: BorderSide.none,
+                      ),
+                    ),
+                  ),
+                ),
               ),
-              const SizedBox(height: 8),
-              Text(userName,
-                  style: const TextStyle(
-                      fontSize: 18,
-                      color: humPink,
-                      fontWeight: FontWeight.w600)),
-              const SizedBox(height: 5),
-              Row(
-                children: [
-                  const Text('Role: ',
-                      style: TextStyle(color: Colors.black87)),
-                  if (isLoadingProfile)
-                    const SizedBox(
-                      height: 14,
-                      width: 14,
-                      child: CircularProgressIndicator(
-                          strokeWidth: 2, color: humPink),
-                    )
-                  else
-                    Text(currentRole,
-                        style: const TextStyle(
-                            color: Colors.black87,
-                            fontWeight: FontWeight.w600)),
-                ],
+              const SizedBox(width: 8),
+              InkWell(
+                onTap: _chooseCountry,
+                borderRadius: BorderRadius.circular(22),
+                child: Container(
+                  width: 42, height: 42,
+                  alignment: Alignment.center,
+                  decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                  child: Text(_countryFlag(selectedCountry), style: const TextStyle(fontSize: 22)),
+                ),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 14),
-        const SizedBox(height: 20),
         SizedBox(
-          height: 52,
-          child: ElevatedButton.icon(
-            onPressed: () => setState(() => selectedIndex = 2),
-            icon: const Icon(Icons.video_call),
-            label: const Text('Start Live Streaming',
-                style: TextStyle(fontWeight: FontWeight.bold)),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: humPink,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14)),
-            ),
+          height: 48,
+          child: ListView.separated(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+            scrollDirection: Axis.horizontal,
+            itemCount: categories.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 9),
+            itemBuilder: (context, index) {
+              final category = categories[index];
+              final selected = selectedHomeCategory == category;
+              return ChoiceChip(
+                label: Text(category),
+                selected: selected,
+                onSelected: (_) => setState(() => selectedHomeCategory = category),
+                selectedColor: humPink,
+                backgroundColor: Colors.white,
+                labelStyle: TextStyle(
+                  color: selected ? Colors.white : Colors.black87,
+                  fontWeight: FontWeight.w600,
+                ),
+                side: BorderSide(color: selected ? humPink : Colors.black12),
+                showCheckmark: false,
+              );
+            },
           ),
         ),
-        const SizedBox(height: 24),
-        InkWell(onTap:_chooseCountry,child:Container(
-          margin:const EdgeInsets.only(bottom:18),padding:const EdgeInsets.all(16),
-          decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(18),border:Border.all(color:humPink.withOpacity(.2))),
-          child:Row(children:[const Icon(Icons.public,color:humPink,size:48),const SizedBox(width:14),
-            Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-              const Text('WORLD • Explore by Country',style:TextStyle(fontWeight:FontWeight.bold,fontSize:16)),
-              Text(selectedCountry,style:const TextStyle(color:humPink,fontWeight:FontWeight.w600)),
-              const Text('Tap to search countries and view live users',style:TextStyle(fontSize:12,color:Colors.black54)),
-            ])),const Icon(Icons.search,color:humPink)]))),
-        const Text('Live Rooms',
-            style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: Colors.black)),
-        const SizedBox(height: 12),
-        StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-          stream: _firestore
-              .collection('live_rooms')
-              .where('status', isEqualTo: 'live')
-              .snapshots(),
-          builder: (context, snapshot) {
-            if (snapshot.hasError) {
-              return const Padding(
-                padding: EdgeInsets.all(16),
-                child: Text('Unable to load live rooms.',
-                    style: TextStyle(color: Colors.grey)),
-              );
-            }
-            if (snapshot.connectionState == ConnectionState.waiting) {
-              return const Center(
-                  child: CircularProgressIndicator(color: humPink));
-            }
-            final allRooms = snapshot.data?.docs ?? [];
-            final rooms = selectedCountry == 'All Countries' ? allRooms : allRooms.where((room) => (room.data()['country'] ?? '').toString().trim().toLowerCase() == selectedCountry.toLowerCase()).toList();
-            if (rooms.isEmpty) {
-              return Container(
-                padding: const EdgeInsets.all(22),
-                decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(15)),
-                child: const Column(
+        Expanded(
+          child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+            stream: _firestore.collection('live_rooms')
+                .where('status', isEqualTo: 'live').snapshots(),
+            builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return Center(child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.live_tv, size: 42, color: humPink),
-                    SizedBox(height: 10),
-                    Text('No one is live right now.',
-                        style: TextStyle(color: Colors.black87)),
+                    const Text('Unable to load live rooms.'),
+                    TextButton(onPressed: () => setState(() {}), child: const Text('Retry')),
                   ],
-                ),
-              );
-            }
-            return Column(
-              children: rooms.map((room) {
+                ));
+              }
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Center(child: CircularProgressIndicator(color: humPink));
+              }
+              final allRooms = snapshot.data?.docs ?? [];
+              final rooms = allRooms.where((room) {
                 final data = room.data();
-                final title = (data['title'] ?? 'Live Room').toString();
-                final hostName =
-                    (data['hostName'] ?? 'HUM LIVE Host').toString();
-                return Card(
-                  color: Colors.white,
-                  margin: const EdgeInsets.only(bottom: 12),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14)),
-                  child: ListTile(
-                    leading: const CircleAvatar(
-                      backgroundColor: humLightPink,
-                      child: Icon(Icons.live_tv, color: humPink),
+                final roomCountry = (data['country'] ?? '').toString().trim();
+                final title = (data['title'] ?? '').toString().toLowerCase();
+                final host = (data['hostName'] ?? '').toString().toLowerCase();
+                final countryMatches = selectedCountry == 'All Countries' ||
+                    roomCountry.toLowerCase() == selectedCountry.toLowerCase();
+                final searchMatches = homeSearchQuery.isEmpty ||
+                    title.contains(homeSearchQuery) || host.contains(homeSearchQuery);
+                return countryMatches && searchMatches;
+              }).toList();
+
+              if (rooms.isEmpty) {
+                return Center(child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: const [
+                    Icon(Icons.live_tv_outlined, size: 44, color: humPink),
+                    SizedBox(height: 10),
+                    Text('No live rooms found.', style: TextStyle(color: Colors.black54)),
+                  ]),
+                ));
+              }
+
+              return GridView.builder(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
+                itemCount: rooms.length,
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2,
+                  crossAxisSpacing: 10,
+                  mainAxisSpacing: 10,
+                  childAspectRatio: .78,
+                ),
+                itemBuilder: (context, index) {
+                  final data = rooms[index].data();
+                  final title = (data['title'] ?? 'Live Room').toString();
+                  final host = (data['hostName'] ?? 'HUM LIVE Host').toString();
+                  final imageUrl = (data['coverUrl'] ?? data['thumbnailUrl'] ?? '').toString();
+                  return Container(
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: humPink.withOpacity(.12)),
                     ),
-                    title: Text(title,
-                        style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: Colors.black)),
-                    subtitle: Text('Host: $hostName'),
-                    trailing: const Icon(Icons.circle,
-                        color: Colors.red, size: 12),
-                  ),
-                );
-              }).toList(),
-            );
-          },
+                    clipBehavior: Clip.antiAlias,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Stack(fit: StackFit.expand, children: [
+                            if (imageUrl.startsWith('https://') || imageUrl.startsWith('http://'))
+                              Image.network(imageUrl, fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) => Container(
+                                  color: humLightPink,
+                                  child: const Icon(Icons.videocam, size: 42, color: humPink),
+                                ),
+                              )
+                            else
+                              Container(color: humLightPink,
+                                child: const Center(child: Icon(Icons.videocam, size: 42, color: humPink))),
+                            Positioned(
+                              top: 8, left: 8,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                decoration: BoxDecoration(color: Colors.red, borderRadius: BorderRadius.circular(12)),
+                                child: const Text('LIVE', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold)),
+                              ),
+                            ),
+                          ]),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(9, 8, 9, 9),
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                            const SizedBox(height: 3),
+                            Text(host, maxLines: 1, overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: Colors.black54, fontSize: 11)),
+                          ]),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              );
+            },
+          ),
         ),
-        const SizedBox(height: 20),
-        const Center(
-          child: Text('HUM LIVE',
-              style: TextStyle(
-                  fontSize: 23,
-                  fontWeight: FontWeight.bold,
-                  color: humPink)),
-        ),
-        const SizedBox(height: 5),
-        const Center(
-            child: Text('Your Live Streaming Community',
-                style: TextStyle(color: Colors.grey))),
-        const SizedBox(height: 20),
       ],
     );
   }
