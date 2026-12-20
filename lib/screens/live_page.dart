@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:country_picker/country_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../main.dart';
 import 'live_room_page.dart';
@@ -25,6 +26,8 @@ class _LivePageState extends State<LivePage> {
   bool isStarting = false;
   bool isEnding = false;
   String? activeRoomId;
+  String selectedStreamingCountry = 'All Countries';
+  String selectedStreamingFlag = '🌐';
   _LiveMode _liveMode = _LiveMode.normal;
   String _savedTitleKey(String uid) => 'hum_live_last_title_$uid';
 
@@ -56,6 +59,36 @@ class _LivePageState extends State<LivePage> {
   void _selectLiveMode(_LiveMode mode) {
     setState(() => _liveMode = mode);
   }
+
+  void _chooseStreamingCountry() {
+    showCountryPicker(
+      context: context,
+      showPhoneCode: false,
+      favorite: const ['PK'],
+      countryListTheme: const CountryListThemeData(
+        bottomSheetHeight: 520,
+        inputDecoration: InputDecoration(
+          labelText: 'Search country',
+          prefixIcon: Icon(Icons.search),
+        ),
+      ),
+      onSelect: (Country selected) {
+        if (!mounted) return;
+        setState(() {
+          selectedStreamingCountry = selected.name;
+          selectedStreamingFlag = selected.flagEmoji;
+        });
+      },
+    );
+  }
+
+  void _showAllStreamingCountries() {
+    setState(() {
+      selectedStreamingCountry = 'All Countries';
+      selectedStreamingFlag = '🌐';
+    });
+  }
+
 
   Future<void> _findMyActiveRoom() async {
     final user = _auth.currentUser;
@@ -489,6 +522,30 @@ class _LivePageState extends State<LivePage> {
           ),
           const SizedBox(height: 10),
 
+          Card(
+            color: Colors.white,
+            child: Column(
+              children: [
+                ListTile(
+                  leading: Text(selectedStreamingFlag, style: const TextStyle(fontSize: 28)),
+                  title: const Text('Watch by Country', style: TextStyle(fontWeight: FontWeight.bold)),
+                  subtitle: Text(selectedStreamingCountry),
+                  trailing: const Icon(Icons.keyboard_arrow_down),
+                  onTap: _chooseStreamingCountry,
+                ),
+                if (selectedStreamingCountry != 'All Countries')
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: _showAllStreamingCountries,
+                      child: const Text('Show All Countries'),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+
           StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
             stream: FirebaseFirestore.instance
                 .collection('live_rooms')
@@ -514,7 +571,12 @@ class _LivePageState extends State<LivePage> {
                 );
               }
 
-              final rooms = snapshot.data?.docs ?? [];
+              final allRooms = snapshot.data?.docs ?? [];
+              final rooms = selectedStreamingCountry == 'All Countries'
+                  ? allRooms
+                  : allRooms.where((doc) =>
+                      (doc.data()['country'] ?? '').toString().trim().toLowerCase() ==
+                      selectedStreamingCountry.toLowerCase()).toList();
 
               if (rooms.isEmpty) {
                 return const Card(
