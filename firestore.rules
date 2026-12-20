@@ -235,7 +235,7 @@ service cloud.firestore {
               'status', 'endedAt'
             ])
             // Premium rooms cannot be intentionally ended before their first 15 minutes.
-            && (resource.data.premiumEntryEnabled != true
+            && ((!('premiumEntryEnabled' in resource.data) || resource.data.premiumEntryEnabled != true)
               || request.time >= (
                 ('premiumStartedAt' in resource.data)
                   ? resource.data.premiumStartedAt
@@ -260,10 +260,10 @@ service cloud.firestore {
             ])
             && request.resource.data.premiumEntryEnabled is bool
             // Starting or refreshing Premium records a trusted server timestamp.
-            && (request.resource.data.premiumEntryEnabled != true
+            && (request.(!('premiumEntryEnabled' in resource.data) || resource.data.premiumEntryEnabled != true)
               || request.resource.data.premiumStartedAt == request.time)
             // Turning Premium off is also blocked until its minimum duration has elapsed.
-            && (resource.data.premiumEntryEnabled != true
+            && ((!('premiumEntryEnabled' in resource.data) || resource.data.premiumEntryEnabled != true)
               || request.resource.data.premiumEntryEnabled == true
               || request.time >= (
                 ('premiumStartedAt' in resource.data)
