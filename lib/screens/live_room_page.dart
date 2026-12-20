@@ -35,6 +35,8 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
   bool _muted = false;
   bool _cameraOff = false;
   bool _ending = false;
+  bool _isGuestPublisher = false;
+  bool _guestActionBusy = false;
   bool _sendingChat = false;
   bool _viewerChatVisible = true;
   bool _chatUpdating = false;
@@ -45,6 +47,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
   String? _error;
   int? _localUid;
   int? _hostRemoteUid;
+  final Set<int> _remoteUids = <int>{};
   RtcEngineEventHandler? _eventHandler;
 
   DocumentReference<Map<String, dynamic>> get _roomRef =>
@@ -171,6 +174,15 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
       }
 
       final tokenData = await _requestRtcToken();
+      final rtcRole = tokenData['role']?.toString() ?? 'viewer';
+      final canPublish = widget.isHost || rtcRole == 'guest';
+      _isGuestPublisher = !widget.isHost && rtcRole == 'guest';
+      if (canPublish && !widget.isHost) {
+        final permissions = await [Permission.camera, Permission.microphone].request();
+        if (!(permissions[Permission.camera]?.isGranted ?? false) || !(permissions[Permission.microphone]?.isGranted ?? false)) {
+          throw Exception('Camera and microphone permissions are required to join a guest seat.');
+        }
+      }
       final appId = tokenData['appId']?.toString() ?? '';
       final token = tokenData['token']?.toString() ?? '';
       final channelName = tokenData['channelName']?.toString() ?? '';
@@ -202,13 +214,11 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
           },
           onUserJoined: (connection, remoteUid, elapsed) {
             if (!mounted) return;
-            setState(() => _hostRemoteUid = remoteUid);
+            setState(() { _hostRemoteUid = remoteUid; _remoteUids.add(remoteUid); });
           },
           onUserOffline: (connection, remoteUid, reason) {
             if (!mounted) return;
-            if (_hostRemoteUid == remoteUid) {
-              setState(() => _hostRemoteUid = null);
-            }
+            setState(() { _remoteUids.remove(remoteUid); if (_hostRemoteUid == remoteUid) _hostRemoteUid = null; });
           },
           onError: (error, message) {
             debugPrint('Agora error: $error $message');
@@ -221,7 +231,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
         );
       engine.registerEventHandler(_eventHandler!);
 
-      if (widget.isHost) {
+      if (canPublish) {
         // Explicitly enable the local camera track before preview. This avoids
         // a black/empty host surface on devices where video capture remains
         // disabled after engine initialization.
@@ -241,11 +251,11 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
         options: ChannelMediaOptions(
           channelProfile:
               ChannelProfileType.channelProfileLiveBroadcasting,
-          clientRoleType: widget.isHost
+          clientRoleType: canPublish
               ? ClientRoleType.clientRoleBroadcaster
               : ClientRoleType.clientRoleAudience,
-          publishCameraTrack: widget.isHost,
-          publishMicrophoneTrack: widget.isHost,
+          publishCameraTrack: canPublish,
+          publishMicrophoneTrack: canPublish,
           autoSubscribeAudio: true,
           autoSubscribeVideo: true,
         ),
@@ -442,7 +452,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
 
   Future<void> _toggleMicrophone() async {
     final engine = _engine;
-    if (engine == null || !widget.isHost) return;
+    if (engine == null || !(widget.isHost || _isGuestPublisher)) return;
     final next = !_muted;
     await engine.muteLocalAudioStream(next);
     if (mounted) setState(() => _muted = next);
@@ -518,7 +528,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
 
   Future<void> _switchCamera() async {
     final engine = _engine;
-    if (!widget.isHost || engine == null || !_joined || _ending) return;
+    if (!(widget.isHost || _isGuestPublisher) || engine == null || !_joined || _ending) return;
     try {
       await engine.switchCamera();
     } catch (error) {
@@ -532,46 +542,28 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
 
   Widget _videoSurface() {
     final engine = _engine;
-
-    // The host's local camera preview must be visible as soon as the Agora
-    // engine is initialized; it should not wait for onJoinChannelSuccess.
-    if (widget.isHost && engine != null) {
-      return AgoraVideoView(
-        controller: VideoViewController(
-          rtcEngine: engine,
-          canvas: const VideoCanvas(uid: 0),
-        ),
-      );
-    }
-
-    if (!_joined || engine == null) {
-      return const Center(
-        child: Icon(Icons.videocam_off, color: Colors.white70, size: 64),
-      );
-    }
-
-    final remoteUid = _hostRemoteUid;
-    if (remoteUid == null) {
-      return const Center(
-        child: Text(
-          'Waiting for the host video…',
-          style: TextStyle(color: Colors.white70),
-        ),
-      );
-    }
-
-    return AgoraVideoView(
-      controller: VideoViewController.remote(
-        rtcEngine: engine,
-        canvas: VideoCanvas(uid: remoteUid),
-        connection: RtcConnection(
-          channelId: widget.roomId,
-          localUid: _localUid!,
-        ),
-      ),
+    if (!_joined && !(widget.isHost || _isGuestPublisher)) return const Center(child: Icon(Icons.videocam_off, color: Colors.white70, size: 64));
+    if (engine == null) return const Center(child: CircularProgressIndicator(color: humPink));
+    Widget localTile() => AgoraVideoView(controller: VideoViewController(rtcEngine: engine, canvas: const VideoCanvas(uid: 0)));
+    Widget remoteTile(int uid) => AgoraVideoView(controller: VideoViewController.remote(rtcEngine: engine, canvas: VideoCanvas(uid: uid), connection: RtcConnection(channelId: widget.roomId, localUid: _localUid!)));
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: _roomRef.snapshots(),
+      builder: (context, snapshot) {
+        final room = snapshot.data?.data() ?? {};
+        if (room['isMultiGuest'] != true) {
+          if (widget.isHost || _isGuestPublisher) return localTile();
+          final remoteUid = _hostRemoteUid;
+          if (remoteUid == null) return const Center(child: Text('Waiting for the host video…', style: TextStyle(color: Colors.white70)));
+          return remoteTile(remoteUid);
+        }
+        final tiles = <Widget>[];
+        if (widget.isHost || _isGuestPublisher) tiles.add(localTile());
+        for (final uid in _remoteUids.toList()..sort()) { tiles.add(remoteTile(uid)); }
+        if (tiles.isEmpty) return const Center(child: Text('Waiting for live participants…', style: TextStyle(color: Colors.white70)));
+        return GridView.count(crossAxisCount: 2, mainAxisSpacing: 3, crossAxisSpacing: 3, childAspectRatio: 0.82, children: tiles.take(6).toList());
+      },
     );
   }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -581,7 +573,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
         foregroundColor: Colors.white,
         title: Text(widget.isHost ? 'Your Live Room' : 'Live Room'),
         actions: [
-          if (widget.isHost)
+          if (widget.isHost || _isGuestPublisher)
             IconButton(
               tooltip: 'Switch front/rear camera',
               onPressed: _joined && !_ending ? _switchCamera : null,
