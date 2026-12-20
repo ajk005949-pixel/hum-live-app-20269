@@ -8,6 +8,9 @@ import {
   hasPremiumRoomAccess,
   purchasePremiumRoomEntry,
 } from "./premium-entry-transaction-service.js";
+import {
+  endPremiumLiveRoom,
+} from "./premium-session-transaction-service.js";
 import { ensureNumericUserId } from "./numeric-user-id-service.js";
 import { sendPrivateTextMessage, markPrivateChatRead } from "./private-chat-service.js";
 import { registerPushToken, disablePushToken, sendPrivateChatPush } from "./push-notification-service.js";
@@ -576,6 +579,37 @@ export default {
       }
     }
 
+
+    if (request.method === "POST" && url.pathname === "/api/live-room/end") {
+      try {
+        if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+          return json({ error: "Live room settlement service is not configured." }, 503);
+        }
+        const { uid } = await verifyFirebaseToken(request, env);
+        const rawBody = await request.text();
+        if (rawBody.length > 2048) return json({ error: "Request is too large." }, 413);
+        let body;
+        try { body = JSON.parse(rawBody); }
+        catch { return json({ error: "A valid JSON request is required." }, 400); }
+        const result = await endPremiumLiveRoom({
+          uid,
+          roomId: body.roomId,
+          env,
+        });
+        return json({ ok: true, ...result });
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 :
+          error.status || (error instanceof TypeError ? 400 : 500);
+        const safeMessage = status === 401 ? "Authentication required." :
+          status === 400 ? "Live room request is invalid." :
+          status === 403 ? "Only the room host can end this live room." :
+          status === 404 ? "Live room not found." :
+          status === 409 ? "Live room settlement requires review before it can finish." :
+          status === 503 ? "Live room settlement service is not configured." :
+          "Could not safely end the live room.";
+        return json({ error: safeMessage }, status);
+      }
+    }
 
     if (request.method === "POST" && url.pathname === "/api/gifts/send") {
       try {

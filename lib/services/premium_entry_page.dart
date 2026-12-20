@@ -76,6 +76,9 @@ class _PremiumEntryPageState extends State<PremiumEntryPage> {
     if (isSaving) return;
     setState(() => isSaving = true);
     try {
+      final currentRoom = await _roomRef.get();
+      if (!currentRoom.exists) throw Exception('Live room not found.');
+      final currentData = currentRoom.data() ?? <String, dynamic>{};
       final updates = <String, dynamic>{
         'premiumEntryEnabled': premiumEnabled,
         'premiumEntryPrice': selectedPrice,
@@ -83,8 +86,9 @@ class _PremiumEntryPageState extends State<PremiumEntryPage> {
         'premiumRoomDescription': description,
         'premiumEntryUpdatedAt': FieldValue.serverTimestamp(),
       };
-      if (premiumEnabled) {
-        // The server timestamp anchors the 15-minute minimum; clients cannot backdate it.
+      // Set the server timestamp only once; editing price or room details must
+      // never restart the Premium minimum-duration clock.
+      if (premiumEnabled && currentData['premiumStartedAt'] == null) {
         updates['premiumStartedAt'] = FieldValue.serverTimestamp();
       }
       await _roomRef.update(updates);

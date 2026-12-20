@@ -59,3 +59,21 @@ Pull request: https://github.com/ajk005949-pixel/hum-live-app-20269/pull/57
 - Do not put payment secrets, Agora certificates, or service-account credentials in source code or chat.
 - Do not claim payment processing, deployment, APK completion, or device QA until independently verified.
 - Prefer small, testable changes and preserve the user's approved UI and product decisions.
+
+
+## Premium settlement integration batch (current branch)
+
+Branch: `integrate/premium-settlement-latest` (based on the latest 15-minute guard branch).
+
+- [x] Add authenticated host-only Worker endpoint for ending a live room.
+- [x] Derive duration and host earnings from server-owned Firestore records; reject client-supplied financial/timing values.
+- [x] Create one settlement record per room and make repeated end requests idempotent.
+- [x] Accumulate the streamer's Premium-session gift share atomically with gift transactions.
+- [x] Carry uncovered early-end penalty forward and recover it from later streamer credits without negative balances.
+- [x] Route Flutter host end through the Worker and deny direct client status-ending writes in Firestore rules.
+- [x] Prevent edits to Premium settings from resetting the 15-minute clock.
+- [ ] Run Cloudflare Worker tests and Android APK build for this integration branch.
+- [ ] Review and integrate host-side technical appeal submission UI and Super Owner review only after financial settlement checks pass.
+- [ ] Add trusted platform incident evidence and reconciled financial adjustment workflow; host reports remain unverified.
+- [ ] Deploy Worker and verify end-to-end behavior only after environment secrets and production configuration are confirmed.
+- [ ] Test on a real Android device before calling this release-ready.
