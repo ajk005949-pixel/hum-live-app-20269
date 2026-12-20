@@ -14,7 +14,6 @@ import 'streamer_dashboard_page.dart';
 import 'live_room_page.dart';
 import '../services/hum_live_numeric_id_api.dart';
 import '../services/dashboard_access_policy.dart';
-import '../core/country_options.dart';
 
 const Color humPink = Color(0xFFD94391);
 const Color humLightPink = Color(0xFFFFF5FA);
@@ -51,7 +50,6 @@ class _HomePageState extends State<HomePage> {
   String selectedCountryFlag = '🌐';
   String selectedHomeCategory = 'HOT';
   final TextEditingController _hostIdSearchController = TextEditingController();
-  static final List<String> countryOptions = ['All Countries', ...humLiveCountries];
 
   Future<void> _searchNumericUser() async {
     final id = _hostIdSearchController.text.trim();
