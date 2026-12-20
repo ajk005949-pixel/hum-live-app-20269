@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import '../main.dart';
 import 'leaderboard_page.dart';
 
-/// Discover is a visual feed, not a people or agency directory.
+/// Discover is a visual content feed, not a live-room or people directory.
 class ExplorePage extends StatefulWidget {
   final String selectedCountry;
   const ExplorePage({super.key, this.selectedCountry = 'All Countries'});
@@ -14,14 +14,17 @@ class ExplorePage extends StatefulWidget {
 }
 
 class _ExplorePageState extends State<ExplorePage> {
-  static const _categories = ['Hot', 'Popular', 'Gaming'];
+  // "Game" is the approved user-facing label. Keep the existing "gaming"
+  // Firestore category value so already-published content remains compatible.
+  static const _categories = ['Hot', 'Popular', 'Game'];
   String _category = 'Hot';
 
   Query<Map<String, dynamic>> get _posts {
+    final storedCategory = _category == 'Game' ? 'gaming' : _category.toLowerCase();
     Query<Map<String, dynamic>> query = FirebaseFirestore.instance
         .collection('discover_posts')
         .where('isPublished', isEqualTo: true)
-        .where('category', isEqualTo: _category.toLowerCase());
+        .where('category', isEqualTo: storedCategory);
     if (widget.selectedCountry != 'All Countries') {
       query = query.where('country', isEqualTo: widget.selectedCountry);
     }
@@ -136,19 +139,19 @@ class _ExplorePageState extends State<ExplorePage> {
       }
       final posts = (snapshot.data?.docs ?? [])
           .where((post) {
-            final type = (post.data()['mediaType'] ?? '').toString();
+            final type = (post.data()['mediaType'] ?? '').toString().toLowerCase();
             return type == 'image' || type == 'video';
           }).toList();
 
       if (posts.isEmpty) {
         return _FeedState(
-          icon: _category == 'Gaming'
+          icon: _category == 'Game'
               ? Icons.sports_esports_outlined
               : Icons.photo_library_outlined,
-          title: _category == 'Gaming'
+          title: _category == 'Game'
               ? 'Gaming content will appear here'
               : 'No ' + _category.toLowerCase() + ' content yet',
-          subtitle: 'Creators’ photos and videos will appear here when published.',
+          subtitle: 'Published photos and videos will appear here when available.',
         );
       }
 
