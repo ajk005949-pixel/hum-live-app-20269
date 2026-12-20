@@ -28,6 +28,7 @@ class _ExplorePageState extends State<ExplorePage> {
   Query<Map<String, dynamic>> get _publishedPosts => FirebaseFirestore.instance
       .collection('discover_posts')
       .where('isPublished', isEqualTo: true)
+      .where('moderationStatus', isEqualTo: 'approved')
       .limit(100);
 
   int _number(Map<String, dynamic> data, String key) {
