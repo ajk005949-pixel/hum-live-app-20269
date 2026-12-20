@@ -8,6 +8,7 @@ import {
   hasPremiumRoomAccess,
   purchasePremiumRoomEntry,
 } from "./premium-entry-transaction-service.js";
+import { assignNumericUserId } from "./profile-id-service.js";
 import {
   countFirestoreCollection,
   getFirestoreAccessToken,
