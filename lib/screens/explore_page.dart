@@ -313,42 +313,51 @@ class _ExplorePageState extends State<ExplorePage> {
           color: const Color(0xFFF3E8EF),
           borderRadius: BorderRadius.circular(16),
         ),
-        child: Row(
-          children: _categories.map((category) {
-            final selected = category == _selectedCategory;
-            final icon = category == 'Hot'
-                ? Icons.local_fire_department_rounded
-                : category == 'Popular'
-                    ? Icons.trending_up_rounded
-                    : Icons.sports_esports_rounded;
-            return Expanded(
-              child: GestureDetector(
-                onTap: () => setState(() => _selectedCategory = category),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  decoration: BoxDecoration(
-                    color: selected ? Colors.white : Colors.transparent,
-                    borderRadius: BorderRadius.circular(12),
-                    boxShadow: selected
-                        ? [BoxShadow(color: Colors.black.withOpacity(.07), blurRadius: 8, offset: const Offset(0, 2))]
-                        : null,
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(icon, size: 17, color: selected ? humPink : Colors.black54),
-                      const SizedBox(width: 5),
-                      Text(category, style: TextStyle(
-                        color: selected ? humPink : Colors.black87,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 13,
-                      )),
-                    ],
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: _categories.map((category) {
+              final selected = category == _selectedCategory;
+              final icon = category == 'Hot'
+                  ? Icons.local_fire_department_rounded
+                  : category == 'Popular'
+                      ? Icons.trending_up_rounded
+                      : Icons.sports_esports_rounded;
+              return Padding(
+                padding: const EdgeInsets.only(right: 4),
+                child: SizedBox(
+                  width: 112,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => setState(() => _selectedCategory = category),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      decoration: BoxDecoration(
+                        color: selected ? Colors.white : Colors.transparent,
+                        borderRadius: BorderRadius.circular(12),
+                        boxShadow: selected
+                            ? [BoxShadow(color: Colors.black.withOpacity(.07), blurRadius: 8, offset: const Offset(0, 2))]
+                            : null,
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(icon, size: 17, color: selected ? humPink : Colors.black54),
+                          const SizedBox(width: 5),
+                          Text(category, style: TextStyle(
+                            color: selected ? humPink : Colors.black87,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 13,
+                          )),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
-              ),
-            );
-          }).toList(),
+              );
+            }).toList(),
+          ),
         ),
       );
 
@@ -356,17 +365,15 @@ class _ExplorePageState extends State<ExplorePage> {
         onTap: widget.onChooseCountry,
         borderRadius: BorderRadius.circular(30),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(30),
             border: Border.all(color: humPink.withOpacity(.16)),
           ),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Text(widget.selectedCountryFlag, style: const TextStyle(fontSize: 19)),
-            const SizedBox(width: 7),
-            Text(widget.selectedCountry, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-            const SizedBox(width: 4),
+            Text(widget.selectedCountryFlag, style: const TextStyle(fontSize: 21)),
+            const SizedBox(width: 2),
             const Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: humPink),
           ]),
         ),
