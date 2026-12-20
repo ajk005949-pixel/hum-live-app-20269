@@ -77,3 +77,17 @@ Branch: `integrate/premium-settlement-latest` (based on the latest 15-minute gua
 - [ ] Add trusted platform incident evidence and reconciled financial adjustment workflow; host reports remain unverified.
 - [ ] Deploy Worker and verify end-to-end behavior only after environment secrets and production configuration are confirmed.
 - [ ] Test on a real Android device before calling this release-ready.
+
+
+## Premium technical appeal integration batch
+
+Branch: `integrate/premium-appeals-latest` (stacked on the Premium settlement integration).
+
+- [x] Add authenticated host-only technical report endpoint and create-only report record.
+- [x] Add Super Owner-only pending appeal list and audited decision endpoint.
+- [x] Add host-facing technical report form after an early-end deduction.
+- [x] Add Super Owner review screen and dashboard navigation.
+- [x] Keep host reports unverified; no automatic penalty cancellation or refund.
+- [ ] Run full Worker tests and Android APK build for the combined branch.
+- [ ] Add trusted platform incident evidence and separate financial reconciliation before applying technical exemptions.
+- [ ] Deploy and end-to-end test only after server secrets and production configuration are verified.
