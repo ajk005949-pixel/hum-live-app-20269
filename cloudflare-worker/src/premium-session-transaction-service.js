@@ -132,7 +132,7 @@ export async function endPremiumLiveRoom({ uid, roomId, env, now = () => Date.no
     const isPremium = room.premiumEntryEnabled === true ||
       typeof room.premiumSessionStartedAt === "string" || hostEarningsMinor > 0;
     const premiumStartedAt = isPremium
-      ? (room.premiumSessionStartedAt || room.createdAt)
+      ? (room.premiumStartedAt || room.premiumSessionStartedAt || room.createdAt)
       : room.createdAt;
     const startedAtMs = typeof premiumStartedAt === "string" ? Date.parse(premiumStartedAt) : NaN;
     if (!Number.isFinite(startedAtMs) || startedAtMs > now()) {
