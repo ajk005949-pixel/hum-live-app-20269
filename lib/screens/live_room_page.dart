@@ -566,7 +566,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
 
   Future<void> _toggleCamera() async {
     final engine = _engine;
-    if (engine == null || !widget.isHost) return;
+    if (engine == null || !(widget.isHost || _isGuestPublisher)) return;
     final next = !_cameraOff;
     await engine.muteLocalVideoStream(next);
     if (mounted) setState(() => _cameraOff = next);
