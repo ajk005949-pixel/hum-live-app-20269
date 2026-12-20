@@ -41,6 +41,7 @@ class _HomePageState extends State<HomePage> {
   int selectedIndex = 0;
   String userName = '';
   String currentRole = 'User';
+  bool isStreamerAccount = false;
   String country = 'Not set';
   bool isLoadingProfile = true;
   String selectedCountry = 'All Countries';
@@ -142,6 +143,7 @@ class _HomePageState extends State<HomePage> {
       if (!mounted) return;
       setState(() {
         currentRole = 'User';
+        isStreamerAccount = false;
         isLoadingProfile = false;
       });
       return;
@@ -168,6 +170,9 @@ class _HomePageState extends State<HomePage> {
             (data['name'] ?? user.displayName ?? widget.name).toString();
         country = (data['country'] ?? widget.country).toString();
         currentRole = verifiedRole;
+        // isStreamer is a server-managed capability flag; Firestore rules do not
+        // allow users to set or edit it themselves.
+        isStreamerAccount = verifiedRole == 'User' && data['isStreamer'] == true;
         isLoadingProfile = false;
       });
 
@@ -183,20 +188,33 @@ class _HomePageState extends State<HomePage> {
       if (!mounted) return;
       setState(() {
         currentRole = 'User';
+        isStreamerAccount = false;
         isLoadingProfile = false;
       });
     }
   }
 
-  bool get _canOpenDashboard => _auth.currentUser != null;
+  bool get _canOpenDashboard =>
+      _auth.currentUser != null &&
+      !isLoadingProfile &&
+      (currentRole == 'Super Owner' ||
+          currentRole == 'Agency Owner' ||
+          (currentRole == 'User' && isStreamerAccount));
 
   Future<void> _openDashboard() async {
     if (!_canOpenDashboard) return;
-    final Widget page = switch (currentRole) {
+    final Widget? page = switch (currentRole) {
       'Super Owner' => const SuperOwnerDashboardPage(),
       'Agency Owner' => const AgencyDashboardPage(),
-      _ => const StreamerDashboardPage(),
+      'User' when isStreamerAccount => const StreamerDashboardPage(),
+      _ => null,
     };
+    if (page == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('A verified dashboard account is required.')),
+      );
+      return;
+    }
     await Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => page),
     );
