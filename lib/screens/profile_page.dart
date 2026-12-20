@@ -457,9 +457,11 @@ class ProfilePage extends StatelessWidget {
           _profileTile(
             Icons.history,
             'Live History',
-            'Completed live-session history is not connected yet',
-            onTap: () => _showFeatureInfo(context, 'Live History',
-                'Your completed live-session history will appear here when its secure history service is connected.'),
+            'View your completed live sessions',
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const LiveHistoryPage()),
+            ),
           ),
 
           _profileTile(
@@ -538,6 +540,136 @@ class ProfilePage extends StatelessWidget {
         ),
         trailing: const Icon(Icons.arrow_forward_ios, size: 14),
         onTap: onTap,
+      ),
+    );
+  }
+}
+
+
+class LiveHistoryPage extends StatefulWidget {
+  const LiveHistoryPage({super.key});
+
+  @override
+  State<LiveHistoryPage> createState() => _LiveHistoryPageState();
+}
+
+class _LiveHistoryPageState extends State<LiveHistoryPage> {
+  Stream<QuerySnapshot<Map<String, dynamic>>>? _historyStream;
+
+  Stream<QuerySnapshot<Map<String, dynamic>>> _createStream(String uid) {
+    return FirebaseFirestore.instance
+        .collection('live_rooms')
+        .where('hostUid', isEqualTo: uid)
+        .where('status', isEqualTo: 'ended')
+        .orderBy('endedAt', descending: true)
+        .limit(50)
+        .snapshots();
+  }
+
+  String _duration(dynamic createdAt, dynamic endedAt) {
+    if (createdAt is! Timestamp || endedAt is! Timestamp) {
+      return 'Duration unavailable';
+    }
+    final elapsed = endedAt.toDate().difference(createdAt.toDate());
+    if (elapsed.isNegative) return 'Duration unavailable';
+    final hours = elapsed.inHours;
+    final minutes = elapsed.inMinutes.remainder(60);
+    final seconds = elapsed.inSeconds.remainder(60);
+    if (hours > 0) return '${hours}h ${minutes}m';
+    if (minutes > 0) return '${minutes}m ${seconds}s';
+    return '${seconds}s';
+  }
+
+  String _date(dynamic value) {
+    if (value is! Timestamp) return 'Date unavailable';
+    final date = value.toDate().toLocal();
+    final day = date.day.toString().padLeft(2, '0');
+    final month = date.month.toString().padLeft(2, '0');
+    final hour = (date.hour % 12 == 0 ? 12 : date.hour % 12).toString();
+    final minute = date.minute.toString().padLeft(2, '0');
+    final period = date.hour >= 12 ? 'PM' : 'AM';
+    return '$day/$month/${date.year} · $hour:$minute $period';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Live History')),
+        body: const Center(child: Text('Please sign in to view your history.')),
+      );
+    }
+    _historyStream ??= _createStream(user.uid);
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Live History')),
+      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: _historyStream,
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.cloud_off_outlined, size: 42, color: Colors.grey),
+                    const SizedBox(height: 12),
+                    const Text('Could not load your live history.'),
+                    TextButton.icon(
+                      onPressed: () => setState(() => _historyStream = _createStream(user.uid)),
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Retry'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator(color: humPink));
+          }
+          final sessions = snapshot.data?.docs ?? [];
+          if (sessions.isEmpty) {
+            return const Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.history, size: 48, color: Colors.grey),
+                    SizedBox(height: 12),
+                    Text('No completed live sessions yet.'),
+                  ],
+                ),
+              ),
+            );
+          }
+          return ListView.separated(
+            padding: const EdgeInsets.all(16),
+            itemCount: sessions.length,
+            separatorBuilder: (_, __) => const SizedBox(height: 8),
+            itemBuilder: (context, index) {
+              final data = sessions[index].data();
+              final title = (data['title'] ?? 'HUM LIVE Session').toString();
+              return Card(
+                child: ListTile(
+                  leading: const CircleAvatar(
+                    backgroundColor: humLightPink,
+                    child: Icon(Icons.videocam_outlined, color: humPink),
+                  ),
+                  title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  subtitle: Text(_date(data['endedAt'])),
+                  trailing: Text(
+                    _duration(data['createdAt'], data['endedAt']),
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ),
+              );
+            },
+          );
+        },
       ),
     );
   }
