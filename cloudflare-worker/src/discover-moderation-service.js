@@ -83,6 +83,7 @@ async function publishMediaToken(env, objectPath, mediaType) {
     throw error;
   }
   const object = await response.json();
+  await verifyMediaSignature(bucket, objectPath, mediaType, token);
   const expectedPrefix = mediaType === "image" ? "image/" : "video/";
   const allowed = mediaType === "image"
     ? ["image/jpeg", "image/png", "image/webp", "image/gif"]
@@ -115,6 +116,43 @@ async function publishMediaToken(env, objectPath, mediaType) {
   }
   const encodedObject = encodeURIComponent(objectPath);
   return `https://firebasestorage.googleapis.com/v0/b/${encodeURIComponent(bucket)}/o/${encodedObject}?alt=media&token=${downloadToken}`;
+}
+
+async function verifyMediaSignature(bucket, objectPath, mediaType, accessToken) {
+  const url = `https://storage.googleapis.com/download/storage/v1/b/${encodeURIComponent(bucket)}/o/${encodeURIComponent(objectPath)}?alt=media`;
+  const response = await fetch(url, {
+    headers: {
+      authorization: `Bearer ${accessToken}`,
+      range: "bytes=0-15",
+    },
+  });
+  if (response.status !== 206) {
+    const error = new Error("Uploaded media signature could not be verified.");
+    error.status = 422;
+    throw error;
+  }
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  const starts = (...values) => values.every((value, index) => bytes[index] === value);
+  let valid = false;
+  if (mediaType === "image") {
+    const jpeg = starts(0xff, 0xd8, 0xff);
+    const png = starts(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a);
+    const gif = starts(0x47, 0x49, 0x46, 0x38, 0x37, 0x61) ||
+      starts(0x47, 0x49, 0x46, 0x38, 0x39, 0x61);
+    const webp = starts(0x52, 0x49, 0x46, 0x46) &&
+      bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50;
+    valid = jpeg || png || gif || webp;
+  } else {
+    const mp4 = bytes.length >= 12 && bytes[4] === 0x66 &&
+      bytes[5] === 0x74 && bytes[6] === 0x79 && bytes[7] === 0x70;
+    const webm = starts(0x1a, 0x45, 0xdf, 0xa3);
+    valid = mp4 || webm;
+  }
+  if (!valid) {
+    const error = new Error("Uploaded file contents do not match an allowed image or video format.");
+    error.status = 422;
+    throw error;
+  }
 }
 
 function documentName(env, collection, id) {
