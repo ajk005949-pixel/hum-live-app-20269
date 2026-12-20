@@ -65,6 +65,8 @@ export const APPROVED_GIFT_CATALOG = Object.freeze({
   helicopter: Object.freeze({ name: "Helicopter", coinPrice: 10000, active: false }),
   luxury_mansion: Object.freeze({ name: "Luxury Mansion", coinPrice: 30000, active: false }),
   golden_throne: Object.freeze({ name: "Golden Throne", coinPrice: 50000, active: false }),
+  royal_tiara: Object.freeze({ name: "Royal Tiara", coinPrice: 10, active: false }),
+  luxury_perfume: Object.freeze({ name: "Luxury Perfume", coinPrice: 10, active: false }),
   golden_dragon: Object.freeze({ name: "Golden Dragon", coinPrice: 100000, active: false }),
   royal_phoenix: Object.freeze({ name: "Royal Phoenix", coinPrice: 100000, active: false }),
   diamond_castle: Object.freeze({ name: "Diamond Castle", coinPrice: 200000, active: false }),
