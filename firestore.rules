@@ -201,8 +201,26 @@ service cloud.firestore {
         && request.resource.data.seats is map
         && request.resource.data.keys().hasOnly([
           'roomId', 'title', 'hostUid', 'hostName', 'country',
-          'status', 'createdAt', 'seats'
-        ]);
+          'status', 'createdAt', 'seats', 'isPkBattle', 'liveType',
+          'roomType', 'isMultiGuest', 'maxGuests'
+        ])
+        && (!('isPkBattle' in request.resource.data)
+          || request.resource.data.isPkBattle is bool)
+        && (!('liveType' in request.resource.data)
+          || request.resource.data.liveType in ['Normal', 'PK'])
+        && (!('roomType' in request.resource.data)
+          || request.resource.data.roomType in ['Normal', 'PK', 'Multiple Guest'])
+        && (!('isMultiGuest' in request.resource.data)
+          || request.resource.data.isMultiGuest is bool)
+        && (!('maxGuests' in request.resource.data)
+          || request.resource.data.maxGuests in [1, 6])
+        && (!('isMultiGuest' in request.resource.data)
+          || request.resource.data.isMultiGuest != true
+          || (request.resource.data.maxGuests == 6
+            && request.resource.data.seats.keys().hasOnly([
+              'seat1', 'seat2', 'seat3', 'seat4', 'seat5'
+            ])
+            && request.resource.data.seats.keys().size() == 5));
 
       allow update: if signedIn()
         && resource.data.hostUid == request.auth.uid
