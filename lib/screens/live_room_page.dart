@@ -10,6 +10,7 @@ import 'package:permission_handler/permission_handler.dart';
 
 import '../main.dart';
 import 'gift_page.dart';
+import 'premium_appeal_submission_page.dart';
 
 class LiveRoomPage extends StatefulWidget {
   final String roomId;
@@ -605,6 +606,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
   Future<void> _endRoom() async {
     if (_ending) return;
     setState(() => _ending = true);
+    Map<String, dynamic>? settlement;
     try {
       if (widget.isHost) {
         final user = FirebaseAuth.instance.currentUser;
@@ -627,9 +629,42 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
           final message = decoded is Map ? decoded['error'] : null;
           throw Exception((message ?? 'Could not end the live room.').toString());
         }
+        settlement = decoded;
       }
       await _disposeEngine();
-      if (mounted) Navigator.of(context).pop();
+      if (!mounted) return;
+      final penalty = settlement?['penaltyAmountMinor'];
+      if (settlement?['premium'] == true && penalty is num && penalty > 0) {
+        final submitReport = await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('Premium session ended early'),
+            content: const Text(
+              'A 30% early-end deduction was recorded. If a genuine technical issue caused this, you can submit a report for review. A report does not automatically cancel the deduction or issue a refund.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('Not now'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text('Report technical issue'),
+              ),
+            ],
+          ),
+        );
+        if (!mounted) return;
+        if (submitReport == true) {
+          await Navigator.of(context).pushReplacement(
+            MaterialPageRoute(
+              builder: (_) => PremiumAppealSubmissionPage(roomId: widget.roomId),
+            ),
+          );
+          return;
+        }
+      }
+      Navigator.of(context).pop();
     } catch (error) {
       if (mounted) {
         setState(() => _ending = false);
