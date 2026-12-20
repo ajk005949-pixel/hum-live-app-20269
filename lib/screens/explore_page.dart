@@ -92,7 +92,9 @@ class _ExplorePageState extends State<ExplorePage> {
         (user['country'] ?? '').toString().toLowerCase();
 
     final numericUserId = (user['userId'] ?? '').toString();
-    return numericUserId == query || name.contains(query) || country.contains(query);
+    return numericUserId == query ||
+        name.contains(query) ||
+        country.contains(query);
   }
 
   Future<void> _toggleFollow({
@@ -319,8 +321,8 @@ class _ExplorePageState extends State<ExplorePage> {
       );
     }
 
-    // Only email-free public profiles are queried by Explore. Numeric IDs
-    // are exact matches against the immutable integer stored by the Worker.
+    // Only email-free public profiles are queried by Explore.
+    // A nine-digit numeric search uses the immutable User ID index.
     final searchTerm = searchController.text.trim();
     final numericId = int.tryParse(searchTerm);
     final isNumericIdSearch =
@@ -561,7 +563,7 @@ class _ExplorePageState extends State<ExplorePage> {
             controller: searchController,
             onChanged: (_) => setState(() {}),
             decoration: InputDecoration(
-              hintText: 'Search by User ID, name or country...',
+              hintText: 'Search users and countries...',
               prefixIcon: const Icon(Icons.search, color: humPink),
               filled: true,
               fillColor: Colors.white,
