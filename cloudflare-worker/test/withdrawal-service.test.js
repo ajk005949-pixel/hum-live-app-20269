@@ -144,3 +144,20 @@ test("Super Owner pending list decrypts payout details without returning ciphert
   assert.equal(result[0].payoutDetails.mobileNumber, "03001234567");
   assert.equal("payoutDetailsCiphertext" in result[0], false);
 });
+
+test("a Super Owner role claim without the configured UID cannot view or decide withdrawals", async () => {
+  let accessTokenCalls = 0;
+  const getAccessToken = async () => { accessTokenCalls += 1; return "token"; };
+
+  await assert.rejects(listPendingWithdrawals({
+    uid: "different-admin", role: "Super Owner", env,
+    getAccessToken, queryCollection: async () => [],
+  }), (error) => error.status === 403);
+
+  await assert.rejects(decideWithdrawalRequest({
+    uid: "different-admin", role: "Super Owner", requestId: "request-123",
+    decision: "approved", env, getAccessToken,
+  }), (error) => error.status === 403);
+
+  assert.equal(accessTokenCalls, 0);
+});
