@@ -40,8 +40,12 @@ class _LivePageState extends State<LivePage> {
     final user = _auth.currentUser;
     if (user == null) return;
     try {
+      final userDoc = await _firestore.collection('users').doc(user.uid).get();
+      final cloudSaved = userDoc.data()?['liveTitlePreference']?.toString();
       final prefs = await SharedPreferences.getInstance();
-      final saved = prefs.getString(_savedTitleKey(user.uid));
+      final saved = (cloudSaved != null && cloudSaved.trim().isNotEmpty)
+          ? cloudSaved
+          : prefs.getString(_savedTitleKey(user.uid));
       if (!mounted || titleController.text.trim().isNotEmpty || saved == null) return;
       setState(() => titleController.text = saved);
     } catch (error) {
@@ -189,11 +193,21 @@ class _LivePageState extends State<LivePage> {
         'seats': seats,
       });
 
+      // Keep the title on this device and in the user's own Firestore profile
+      // so it follows the account when the user changes phones.
       try {
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString(_savedTitleKey(user.uid), title);
       } catch (error) {
-        debugPrint('HUM LIVE saved title update pending: $error');
+        debugPrint('HUM LIVE local title cache update pending: $error');
+      }
+      try {
+        await _firestore.collection('users').doc(user.uid).update({
+          'liveTitlePreference': title,
+        });
+      } catch (error) {
+        // Room creation remains successful even if cloud preference sync is unavailable.
+        debugPrint('HUM LIVE cloud title preference sync pending: $error');
       }
 
       if (!mounted) return;
