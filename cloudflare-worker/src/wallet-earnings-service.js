@@ -81,27 +81,28 @@ export async function getWalletEarnings({
   }
 
   let reservedWithdrawalMinor = 0;
-  for (const status of ["pending", "approved", "processing"]) {
-    const requests = await queryCollection(
-      env,
-      accessToken,
-      "withdrawal_requests",
-      [{ field: "userId", value: userId }, { field: "status", value: status }],
-      200,
-    );
-    if (requests.length >= 200) {
-      throw Object.assign(new Error("Withdrawal reservations exceed the safe review limit."), { status: 409 });
+  const requests = await queryCollection(
+    env,
+    accessToken,
+    "withdrawal_requests",
+    [{ field: "userId", value: userId }],
+    200,
+  );
+  if (requests.length >= 200) {
+    throw Object.assign(new Error("Withdrawal reservations exceed the safe review limit."), { status: 409 });
+  }
+  for (const document of requests) {
+    const fields = decodeDocument(document);
+    if (fields.userId !== userId) {
+      throw Object.assign(new Error("Withdrawal request ownership needs review."), { status: 409 });
     }
-    for (const document of requests) {
-      const fields = decodeDocument(document);
-      if (fields.userId !== userId || fields.status !== status ||
-          (fields.currency !== undefined && fields.currency !== "PKR")) {
-        throw Object.assign(new Error("Withdrawal request ownership or currency needs review."), { status: 409 });
-      }
-      reservedWithdrawalMinor += withdrawalAmountMinor(fields);
-      if (!Number.isSafeInteger(reservedWithdrawalMinor)) {
-        throw Object.assign(new Error("Reserved withdrawal amount exceeds safe limits."), { status: 409 });
-      }
+    if (!["pending", "approved", "processing"].includes(fields.status)) continue;
+    if (fields.currency !== undefined && fields.currency !== "PKR") {
+      throw Object.assign(new Error("Withdrawal request currency needs review."), { status: 409 });
+    }
+    reservedWithdrawalMinor += withdrawalAmountMinor(fields);
+    if (!Number.isSafeInteger(reservedWithdrawalMinor)) {
+      throw Object.assign(new Error("Reserved withdrawal amount exceeds safe limits."), { status: 409 });
     }
   }
 
