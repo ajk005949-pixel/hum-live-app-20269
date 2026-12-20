@@ -40,7 +40,9 @@ class ProfilePage extends StatelessWidget {
           .snapshots(),
       builder: (context, snapshot) {
         final data = snapshot.data?.data() ?? {};
-        if (data['userId'] == null && _idAssignmentStarted.add(user.uid)) {
+        final rawId = data['userId'];
+        final validId = rawId is int && rawId >= 100000001 && rawId <= 999999999;
+        if (!validId && _idAssignmentStarted.add(user.uid)) {
           Future.microtask(() async {
             final accountApi = HumLiveAccountApi();
             try {
@@ -116,9 +118,8 @@ class ProfilePage extends StatelessWidget {
                   'photoUrl': (data['photoUrl'] ?? '').toString(),
                   'aboutMe': newAbout,
                   'isPrivate': data['isPrivate'] == true,
-                  if (data['userId'] != null) 'userId': data['userId'],
                   'updatedAt': FieldValue.serverTimestamp(),
-                });
+                }, SetOptions(merge: true));
                 if (dialogContext.mounted) Navigator.pop(dialogContext);
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
