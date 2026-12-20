@@ -100,6 +100,8 @@ class _ExplorePageState extends State<ExplorePage> {
                           video: false,
                           category: category,
                           caption: captionController.text,
+                          sheetContext: context,
+                          setSheetState: setSheetState,
                         ),
                         icon: const Icon(Icons.photo_outlined),
                         label: const Text('Choose Photo'),
@@ -138,6 +140,8 @@ class _ExplorePageState extends State<ExplorePage> {
     required bool video,
     required String category,
     required String caption,
+    required BuildContext sheetContext,
+    required StateSetter setSheetState,
   }) async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) {
@@ -185,10 +189,22 @@ class _ExplorePageState extends State<ExplorePage> {
     final storagePath = 'discover_uploads/${user.uid}/${requestRef.id}';
     final storageRef = FirebaseStorage.instance.ref(storagePath);
 
-    setState(() {
-      _isUploading = true;
-      _uploadProgress = 0;
-    });
+    void updateUploadUi({required bool uploading, required double progress}) {
+      if (mounted) {
+        setState(() {
+          _isUploading = uploading;
+          _uploadProgress = progress;
+        });
+      }
+      if (sheetContext.mounted) {
+        setSheetState(() {
+          _isUploading = uploading;
+          _uploadProgress = progress;
+        });
+      }
+    }
+
+    updateUploadUi(uploading: true, progress: 0);
 
     try {
       final task = storageRef.putFile(
@@ -197,8 +213,10 @@ class _ExplorePageState extends State<ExplorePage> {
       );
       task.snapshotEvents.listen((snapshot) {
         if (mounted && snapshot.totalBytes > 0) {
-          setState(() => _uploadProgress =
-              snapshot.bytesTransferred / snapshot.totalBytes);
+          updateUploadUi(
+            uploading: true,
+            progress: snapshot.bytesTransferred / snapshot.totalBytes,
+          );
         }
       });
       await task;
@@ -238,10 +256,7 @@ class _ExplorePageState extends State<ExplorePage> {
       }
     } finally {
       if (mounted) {
-        setState(() {
-          _isUploading = false;
-          _uploadProgress = 0;
-        });
+        updateUploadUi(uploading: false, progress: 0);
       }
     }
   }
