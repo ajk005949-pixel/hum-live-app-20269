@@ -239,7 +239,9 @@ service cloud.firestore {
                 : request.resource.data.premiumStartedAt == request.time)
               : (resource.data.premiumEntryEnabled == true
                 ? request.resource.data.premiumStartedAt == resource.data.premiumStartedAt
-                : !('premiumStartedAt' in request.resource.data)))
+                : (('premiumStartedAt' in resource.data)
+                  ? request.resource.data.premiumStartedAt == resource.data.premiumStartedAt
+                  : !('premiumStartedAt' in request.resource.data))))
             && (resource.data.premiumEntryEnabled != true
               || request.resource.data.premiumEntryEnabled == true
               || request.time >= resource.data.premiumStartedAt + duration.value(15, 'm'))
