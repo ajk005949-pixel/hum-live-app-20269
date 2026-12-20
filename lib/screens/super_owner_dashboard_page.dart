@@ -6,6 +6,7 @@ import '../services/hum_live_super_owner_api.dart';
 import 'withdrawal_approval_page.dart';
 import 'premium_appeal_review_page.dart';
 import 'streamer_approval_page.dart';
+import 'discover_moderation_page.dart';
 
 class SuperOwnerDashboardPage extends StatefulWidget {
   const SuperOwnerDashboardPage({super.key});
@@ -230,6 +231,18 @@ class _SuperOwnerDashboardPageState extends State<SuperOwnerDashboardPage> {
             subtitle: const Text('Approve or revoke streamer access using numeric User ID'),
             trailing: const Icon(Icons.arrow_forward_ios, size: 16),
             onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const StreamerApprovalPage())),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.photo_library_outlined, color: humPink),
+            title: const Text('Discover Upload Review',
+                style: TextStyle(fontWeight: FontWeight.bold)),
+            subtitle: const Text('Privately review submitted photos and videos before publishing'),
+            trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+            onTap: () => Navigator.push(context,
+                MaterialPageRoute(builder: (_) => const DiscoverModerationPage())),
           ),
         ),
         const SizedBox(height: 10),
