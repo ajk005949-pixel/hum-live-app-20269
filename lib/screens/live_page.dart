@@ -228,7 +228,7 @@ class _LivePageState extends State<LivePage> {
     }
   }
 
-  Future<void> stopLive() async {
+  Future<void> _returnToLiveRoom() async {
     if (isEnding || activeRoomId == null) return;
     setState(() => isEnding = true);
     try {
@@ -345,7 +345,7 @@ class _LivePageState extends State<LivePage> {
                     ),
                     onPressed: isStarting || isEnding
                         ? null
-                        : (isLive ? stopLive : startLive),
+                        : (isLive ? _returnToLiveRoom : startLive),
                     child: isStarting || isEnding
                         ? const SizedBox(
                             height: 20,
@@ -355,7 +355,7 @@ class _LivePageState extends State<LivePage> {
                             ),
                           )
                         : Text(
-                            isLive ? 'End Live Room' : _liveMode == _LiveMode.pkBattle ? 'Start PK Battle' : _liveMode == _LiveMode.multiGuest ? 'Start Multiple Guest Live' : 'Start Live',
+                            isLive ? 'Return to Live Room' : _liveMode == _LiveMode.pkBattle ? 'Start PK Battle' : _liveMode == _LiveMode.multiGuest ? 'Start Multiple Guest Live' : 'Start Live',
                             style: const TextStyle(
                               fontWeight: FontWeight.bold,
                             ),
