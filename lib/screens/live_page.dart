@@ -1,5 +1,7 @@
 
 import 'package:flutter/material.dart';
+import 'package:camera/camera.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../main.dart';
@@ -19,6 +21,12 @@ class _LivePageState extends State<LivePage> {
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
+  CameraController? _previewController;
+  List<CameraDescription> _availableCameras = [];
+  int _previewCameraIndex = 0;
+  bool _previewReady = false;
+  bool _previewLoading = false;
+  bool _microphoneReady = false;
   bool isStarting = false;
   bool isEnding = false;
   String? activeRoomId;
@@ -27,6 +35,65 @@ class _LivePageState extends State<LivePage> {
   void initState() {
     super.initState();
     _findMyActiveRoom();
+  }
+
+  Future<void> _prepareCameraPreview() async {
+    if (_previewLoading || _previewReady) return;
+    setState(() => _previewLoading = true);
+    try {
+      final permissions = await [Permission.camera, Permission.microphone].request();
+      final cameraGranted = permissions[Permission.camera]?.isGranted ?? false;
+      _microphoneReady = permissions[Permission.microphone]?.isGranted ?? false;
+      if (!cameraGranted || !_microphoneReady) {
+        final blocked = permissions.values.any((p) => p.isPermanentlyDenied);
+        if (blocked) await openAppSettings();
+        throw Exception('Camera and microphone permissions are required. Allow both in Android App Settings, then try again.');
+      }
+      _availableCameras = await availableCameras();
+      if (_availableCameras.isEmpty) throw Exception('No camera was found on this device.');
+      _previewCameraIndex = _availableCameras.indexWhere((c) => c.lensDirection == CameraLensDirection.front);
+      if (_previewCameraIndex < 0) _previewCameraIndex = 0;
+      await _openPreviewCamera();
+    } catch (error) {
+      _showMessage(error.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _previewLoading = false);
+    }
+  }
+
+  Future<void> _openPreviewCamera() async {
+    final previous = _previewController;
+    _previewController = null;
+    if (previous != null) await previous.dispose();
+    final controller = CameraController(
+      _availableCameras[_previewCameraIndex],
+      ResolutionPreset.medium,
+      enableAudio: false,
+    );
+    _previewController = controller;
+    await controller.initialize();
+    if (!mounted) { await controller.dispose(); return; }
+    setState(() => _previewReady = true);
+  }
+
+  Future<void> _switchPreviewCamera() async {
+    if (_availableCameras.length < 2 || _previewLoading) return;
+    setState(() { _previewLoading = true; _previewReady = false; });
+    try {
+      _previewCameraIndex = (_previewCameraIndex + 1) % _availableCameras.length;
+      await _openPreviewCamera();
+    } catch (error) {
+      _showMessage('Could not switch camera. Please try again.');
+    } finally {
+      if (mounted) setState(() => _previewLoading = false);
+    }
+  }
+
+  Future<void> _releasePreviewCamera() async {
+    final controller = _previewController;
+    _previewController = null;
+    _previewReady = false;
+    if (controller != null) await controller.dispose();
   }
 
   Future<void> _findMyActiveRoom() async {
@@ -82,6 +149,10 @@ class _LivePageState extends State<LivePage> {
     final enteredTitle = titleController.text.trim();
 
     if (isStarting) return;
+    if (!_previewReady || _previewController == null || !_microphoneReady) {
+      await _prepareCameraPreview();
+      if (!_previewReady || !_microphoneReady) return;
+    }
 
     setState(() => isStarting = true);
 
@@ -132,6 +203,8 @@ class _LivePageState extends State<LivePage> {
         }, SetOptions(merge: true));
       }
 
+      // Release the pre-live camera before Agora opens its own camera session.
+      await _releasePreviewCamera();
       final roomRef = _firestore.collection('live_rooms').doc();
 
       final seats = <String, dynamic>{};
@@ -164,6 +237,7 @@ class _LivePageState extends State<LivePage> {
       _showMessage('Your live room has been created. Connecting camera and microphone…');
       await _openActiveRoom();
     } catch (e) {
+      await _releasePreviewCamera();
       _showMessage('Could not start live. Please try again.');
       debugPrint('Start live error: $e');
     } finally {
@@ -193,6 +267,7 @@ class _LivePageState extends State<LivePage> {
 
   @override
   void dispose() {
+    _previewController?.dispose();
     titleController.dispose();
     super.dispose();
   }
@@ -234,6 +309,22 @@ class _LivePageState extends State<LivePage> {
                     fontWeight: FontWeight.bold,
                   ),
                 ),
+                const SizedBox(height: 15),
+                Container(
+                  height: 230,
+                  width: double.infinity,
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(color: Colors.black, borderRadius: BorderRadius.circular(14)),
+                  child: _previewReady && _previewController != null
+                      ? Stack(fit: StackFit.expand, children: [
+                          CameraPreview(_previewController!),
+                          Positioned(left: 10, top: 10, child: Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(20)), child: const Text('CAMERA PREVIEW', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)))),
+                          Positioned(right: 8, top: 8, child: IconButton.filled(onPressed: _previewLoading ? null : _switchPreviewCamera, icon: const Icon(Icons.flip_camera_android), tooltip: 'Switch front/rear camera')),
+                        ])
+                      : Center(child: _previewLoading ? const CircularProgressIndicator(color: Colors.white) : Column(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.videocam_off, color: Colors.white70, size: 42), const SizedBox(height: 8), const Text('Camera preview is not enabled', style: TextStyle(color: Colors.white)), const SizedBox(height: 8), OutlinedButton.icon(onPressed: _previewLoading ? null : _prepareCameraPreview, icon: const Icon(Icons.camera_alt), label: const Text('Enable Camera Preview'))])),
+                ),
+                const SizedBox(height: 8),
+                Text(_microphoneReady ? 'Microphone permission: Ready' : 'Microphone permission: Not enabled', style: const TextStyle(color: Colors.white, fontSize: 12)),
                 const SizedBox(height: 15),
                 TextField(
                   controller: titleController,
