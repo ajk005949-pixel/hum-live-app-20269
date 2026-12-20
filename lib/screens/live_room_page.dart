@@ -62,7 +62,8 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
         final premiumStartedAt = data?['premiumStartedAt'];
         if (data?['premiumEntryEnabled'] == true && premiumStartedAt is Timestamp) {
           final startedAt = premiumStartedAt.toDate();
-          if (_premiumStartedAt == null) {
+          if (_premiumStartedAt == null ||
+              !_premiumStartedAt!.isAtSameMomentAs(startedAt)) {
             _premiumStartedAt = startedAt;
             _isPremiumRoom = true;
             _updatePremiumElapsed();
