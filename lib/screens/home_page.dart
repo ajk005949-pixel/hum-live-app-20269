@@ -481,7 +481,7 @@ class _HomePageState extends State<HomePage> {
         backgroundColor: humLightPink,
         elevation: 0,
         centerTitle: true,
-        title: Text(titles[selectedIndex],
+        title: selectedIndex == 0 ? const SizedBox.shrink() : Text(titles[selectedIndex],
             style: const TextStyle(
                 color: Colors.black, fontWeight: FontWeight.bold)),
         iconTheme: const IconThemeData(color: humPink),
