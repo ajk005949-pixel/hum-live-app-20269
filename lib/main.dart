@@ -1,11 +1,17 @@
 
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'screens/login_page.dart';
+import 'services/hum_live_push_notifications.dart';
 
 const Color humPink = Color(0xFFD94391);
 const Color humLightPink = Color(0xFFFFF5FA);
 const Color humGold = Color(0xFFD4AF37);
+
+final GlobalKey<NavigatorState> humLiveNavigatorKey =
+    GlobalKey<NavigatorState>();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -14,6 +20,12 @@ Future<void> main() async {
 
   try {
     await Firebase.initializeApp();
+    FirebaseMessaging.onBackgroundMessage(
+      humLiveFirebaseMessagingBackgroundHandler,
+    );
+    FirebaseAuth.instance.authStateChanges().listen(
+      HumLivePushNotifications.handleAuthChange,
+    );
   } catch (e) {
     firebaseError = e.toString();
   }
@@ -31,6 +43,7 @@ class HumLiveApp extends StatelessWidget {
     return MaterialApp(
       title: 'HUM LIVE',
       debugShowCheckedModeBanner: false,
+      navigatorKey: humLiveNavigatorKey,
       theme: ThemeData(
         useMaterial3: true,
         colorScheme: ColorScheme.fromSeed(
