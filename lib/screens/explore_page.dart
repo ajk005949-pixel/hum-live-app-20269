@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:video_player/video_player.dart';
 
 import '../main.dart';
 import 'leaderboard_page.dart';
@@ -365,11 +366,15 @@ class _ExplorePageState extends State<ExplorePage> {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                if (mediaUrl.startsWith('https://'))
-                  Image.network(mediaUrl, fit: BoxFit.cover,
+                GestureDetector(
+                  onTap: isVideo && mediaUrl.startsWith('https://')
+                      ? () => _openVideo(mediaUrl)
+                      : null,
+                  child: mediaUrl.startsWith('https://')
+                  ? Image.network(mediaUrl, fit: BoxFit.cover,
                       errorBuilder: (_, __, ___) => _mediaPlaceholder(isVideo))
-                else
-                  _mediaPlaceholder(isVideo),
+                  : _mediaPlaceholder(isVideo),
+                ),
                 if (isVideo)
                   const Center(
                     child: CircleAvatar(
@@ -428,6 +433,14 @@ class _ExplorePageState extends State<ExplorePage> {
           ),
         ],
       ),
+    );
+  }
+
+  Future<void> _openVideo(String url) async {
+    await showDialog<void>(
+      context: context,
+      barrierColor: Colors.black87,
+      builder: (_) => _DiscoverVideoDialog(url: url),
     );
   }
 
@@ -557,6 +570,95 @@ class _FeedState extends StatelessWidget {
                   label: Text(actionLabel ?? 'Try again')),
             ],
           ],
+        ),
+      );
+}
+
+
+class _DiscoverVideoDialog extends StatefulWidget {
+  final String url;
+  const _DiscoverVideoDialog({required this.url});
+
+  @override
+  State<_DiscoverVideoDialog> createState() => _DiscoverVideoDialogState();
+}
+
+class _DiscoverVideoDialogState extends State<_DiscoverVideoDialog> {
+  late final VideoPlayerController _controller;
+  late final Future<void> _initialization;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = VideoPlayerController.networkUrl(Uri.parse(widget.url));
+    _initialization = _controller.initialize().then((_) {
+      _controller.setLooping(true);
+      return _controller.play();
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Dialog(
+        backgroundColor: Colors.black,
+        insetPadding: const EdgeInsets.all(12),
+        child: FutureBuilder<void>(
+          future: _initialization,
+          builder: (context, snapshot) {
+            if (snapshot.hasError) {
+              return const Padding(
+                padding: EdgeInsets.all(24),
+                child: Text('This video could not be played.',
+                    style: TextStyle(color: Colors.white)),
+              );
+            }
+            if (snapshot.connectionState != ConnectionState.done) {
+              return const SizedBox(
+                height: 220,
+                child: Center(
+                  child: CircularProgressIndicator(color: humPink),
+                ),
+              );
+            }
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AspectRatio(
+                  aspectRatio: _controller.value.aspectRatio,
+                  child: VideoPlayer(_controller),
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    IconButton(
+                      color: Colors.white,
+                      onPressed: () {
+                        if (_controller.value.isPlaying) {
+                          _controller.pause();
+                        } else {
+                          _controller.play();
+                        }
+                        setState(() {});
+                      },
+                      icon: Icon(_controller.value.isPlaying
+                          ? Icons.pause
+                          : Icons.play_arrow),
+                    ),
+                    IconButton(
+                      color: Colors.white,
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(Icons.close),
+                    ),
+                  ],
+                ),
+              ],
+            );
+          },
         ),
       );
 }
