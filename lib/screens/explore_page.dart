@@ -17,18 +17,15 @@ class _ExplorePageState extends State<ExplorePage> {
   static const _categories = ['Hot', 'Popular', 'Gaming'];
   String _category = 'Hot';
 
-  Query<Map<String, dynamic>> get _posts => FirebaseFirestore.instance
-      .collection('discover_posts')
-      .where('isPublished', isEqualTo: true)
-      .where('category', isEqualTo: _category.toLowerCase())
-      .orderBy('createdAt', descending: true)
-      .limit(40);
-
-  bool _matchesCountry(Map<String, dynamic> data) {
-    final selected = widget.selectedCountry;
-    return selected == 'All Countries' ||
-        (data['country'] ?? '').toString().trim().toLowerCase() ==
-            selected.trim().toLowerCase();
+  Query<Map<String, dynamic>> get _posts {
+    Query<Map<String, dynamic>> query = FirebaseFirestore.instance
+        .collection('discover_posts')
+        .where('isPublished', isEqualTo: true)
+        .where('category', isEqualTo: _category.toLowerCase());
+    if (widget.selectedCountry != 'All Countries') {
+      query = query.where('country', isEqualTo: widget.selectedCountry);
+    }
+    return query.orderBy('createdAt', descending: true).limit(40);
   }
 
   Widget _categoryTabs() => SizedBox(
@@ -138,7 +135,6 @@ class _ExplorePageState extends State<ExplorePage> {
         );
       }
       final posts = (snapshot.data?.docs ?? [])
-          .where((post) => _matchesCountry(post.data()))
           .where((post) {
             final type = (post.data()['mediaType'] ?? '').toString();
             return type == 'image' || type == 'video';
