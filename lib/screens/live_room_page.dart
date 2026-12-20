@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -30,6 +31,10 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
       String.fromEnvironment('HUM_LIVE_API_BASE_URL');
 
   RtcEngine? _engine;
+  DateTime? _premiumStartedAt;
+  Duration _premiumElapsed = Duration.zero;
+  Timer? _premiumTimer;
+  bool _isPremiumRoom = false;
   bool _connecting = true;
   bool _joined = false;
   bool _muted = false;
@@ -136,6 +141,18 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
       final room = await _roomRef.get();
       if (!room.exists || room.data()?['status'] != 'live') {
         throw Exception('This live room has already ended.');
+      }
+      final roomData = room.data() ?? <String, dynamic>{};
+      final premiumEnabled = roomData['premiumEntryEnabled'] == true;
+      final createdAt = roomData['createdAt'];
+      if (premiumEnabled && createdAt is Timestamp) {
+        _premiumStartedAt = createdAt.toDate();
+        _isPremiumRoom = true;
+        _updatePremiumElapsed();
+        _premiumTimer ??= Timer.periodic(
+          const Duration(seconds: 1),
+          (_) => _updatePremiumElapsed(),
+        );
       }
 
       if (!widget.isHost) {
@@ -260,6 +277,64 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
     }
   }
 
+  void _updatePremiumElapsed() {
+    final startedAt = _premiumStartedAt;
+    if (startedAt == null || !mounted) return;
+    final elapsed = DateTime.now().difference(startedAt);
+    setState(() => _premiumElapsed = elapsed.isNegative ? Duration.zero : elapsed);
+  }
+
+  String _formatClock(Duration duration) {
+    final totalSeconds = duration.inSeconds;
+    final hours = totalSeconds ~/ 3600;
+    final minutes = (totalSeconds % 3600) ~/ 60;
+    final seconds = totalSeconds % 60;
+    final mm = minutes.toString().padLeft(2, '0');
+    final ss = seconds.toString().padLeft(2, '0');
+    return hours > 0 ? '${hours.toString().padLeft(2, '0')}:$mm:$ss' : '$mm:$ss';
+  }
+
+  Widget _premiumTimerBadge() {
+    final minimum = const Duration(minutes: 15);
+    final remaining = minimum - _premiumElapsed;
+    final minimumComplete = !_premiumElapsed.isNegative && remaining <= Duration.zero;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.78),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: humGold.withValues(alpha: 0.8)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.workspace_premium, color: humGold, size: 16),
+                SizedBox(width: 5),
+                Text('PREMIUM TIME', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              minimumComplete
+                  ? 'Total: ${_formatClock(_premiumElapsed)}'
+                  : '15-min minimum: ${_formatClock(remaining.isNegative ? Duration.zero : remaining)} left',
+              style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600),
+            ),
+            Text(
+              minimumComplete ? 'Minimum completed • End any time' : 'Early intentional end: 30% penalty',
+              style: TextStyle(color: minimumComplete ? Colors.greenAccent : humGold, fontSize: 10),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _toggleMicrophone() async {
     final engine = _engine;
     if (engine == null || !widget.isHost) return;
@@ -345,6 +420,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
 
   @override
   void dispose() {
+    _premiumTimer?.cancel();
     _disposeEngine();
     super.dispose();
   }
@@ -486,6 +562,12 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
                           ],
                         ),
                       ),
+                    ),
+                  if (_isPremiumRoom && _premiumStartedAt != null)
+                    Positioned(
+                      right: 16,
+                      top: 16,
+                      child: _premiumTimerBadge(),
                     ),
                   Positioned(
                     left: 16,
