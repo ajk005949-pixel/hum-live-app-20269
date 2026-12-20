@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hum_live_app/core/country_options.dart';
+import '../../lib/core/country_options.dart';
 
 void main() {
   group('HUM LIVE worldwide country options', () {
