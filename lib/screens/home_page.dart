@@ -8,6 +8,10 @@ import 'chat_page.dart';
 import 'wallet_page.dart';
 import 'profile_page.dart';
 import 'live_room_page.dart';
+import 'streamer_dashboard_page.dart';
+import 'agency_dashboard_page.dart';
+import 'super_owner_dashboard_page.dart';
+import '../services/hum_live_numeric_id_api.dart';
 
 const Color humPink = Color(0xFFD94391);
 const Color humLightPink = Color(0xFFFFF5FA);
@@ -43,6 +47,52 @@ class _HomePageState extends State<HomePage> {
   String selectedHomeCategory = 'HOT';
   final TextEditingController _hostIdSearchController = TextEditingController();
   static const List<String> countryOptions = ['All Countries','Pakistan','India','United Arab Emirates','Saudi Arabia','United Kingdom','United States','Bangladesh','Afghanistan','Turkey','Canada'];
+
+  Future<void> _searchNumericUser() async {
+    final id = _hostIdSearchController.text.trim();
+    if (id.isEmpty) return;
+    try {
+      final profile = await HumLiveNumericIdApi().lookupById(id);
+      if (!mounted) return;
+      final photo = (profile['photoUrl'] ?? '').toString();
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('User Profile'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              CircleAvatar(
+                radius: 36,
+                backgroundImage: photo.isNotEmpty ? NetworkImage(photo) : null,
+                child: photo.isEmpty ? const Icon(Icons.person, size: 38) : null,
+              ),
+              const SizedBox(height: 12),
+              Text((profile['name'] ?? 'HUM LIVE User').toString(),
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+              Text('User ID: ${profile['userId'] ?? id}'),
+              Text((profile['country'] ?? '').toString()),
+              if ((profile['aboutMe'] ?? '').toString().isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text((profile['aboutMe'] ?? '').toString(), textAlign: TextAlign.center),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Close'),
+            ),
+          ],
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.toString().replaceFirst('Bad state: ', ''))),
+      );
+    }
+  }
 
   Future<void> _chooseCountry() async {
     final controller = TextEditingController();
@@ -121,6 +171,14 @@ class _HomePageState extends State<HomePage> {
         currentRole = verifiedRole;
         isLoadingProfile = false;
       });
+
+      // Assign the immutable numeric ID through the trusted Worker.
+      // Login remains usable if the Worker has not yet been deployed/configured.
+      try {
+        await HumLiveNumericIdApi().ensureAssigned();
+      } catch (error) {
+        debugPrint('HUM LIVE numeric User ID assignment pending: $error');
+      }
     } catch (e) {
       debugPrint('HUM LIVE profile loading error: $e');
       if (!mounted) return;
@@ -138,10 +196,8 @@ class _HomePageState extends State<HomePage> {
       case 2:
         return const LivePage();
       case 3:
-        return const ChatPage();
-      case 4:
         return const WalletPage();
-      case 5:
+      case 4:
         return ProfilePage(
           name: userName,
           role: currentRole,
@@ -151,6 +207,38 @@ class _HomePageState extends State<HomePage> {
       default:
         return _buildHomeContent();
     }
+  }
+
+  void _openMessages() {
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(builder: (_) => const ChatPage()),
+    );
+  }
+
+  void _openDashboard() {
+    if (isLoadingProfile) return;
+    final Widget dashboard;
+    switch (currentRole) {
+      case 'Super Owner':
+        dashboard = const SuperOwnerDashboardPage();
+        break;
+      case 'Agency Owner':
+        dashboard = const AgencyDashboardPage();
+        break;
+      case 'Streamer':
+        dashboard = const StreamerDashboardPage();
+        break;
+      default:
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Dashboard access is not enabled for this account.')),
+        );
+        return;
+    }
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(builder: (_) => dashboard),
+    );
   }
 
   Future<Set<String>> _loadFollowingIds() async {
@@ -259,6 +347,9 @@ class _HomePageState extends State<HomePage> {
                   child: TextField(
                     controller: _hostIdSearchController,
                     keyboardType: TextInputType.number,
+                    maxLength: 9,
+                    textInputAction: TextInputAction.search,
+                    onSubmitted: (_) => _searchNumericUser(),
                     onChanged: (_) => setState(() {}),
                     decoration: const InputDecoration(
                       hintText: 'Search numeric User ID',
@@ -549,7 +640,6 @@ class _HomePageState extends State<HomePage> {
       'HUM LIVE',
       'Discover',
       'Go Live',
-      'Messages',
       'Wallet',
       'Profile',
     ];
@@ -564,7 +654,21 @@ class _HomePageState extends State<HomePage> {
             style: const TextStyle(
                 color: Colors.black, fontWeight: FontWeight.bold)),
         iconTheme: const IconThemeData(color: humPink),
-
+        actions: [
+          IconButton(
+            tooltip: 'Messages',
+            onPressed: _openMessages,
+            icon: const Icon(Icons.chat_bubble_outline, color: humPink),
+          ),
+          if (currentRole == 'Super Owner' ||
+              currentRole == 'Agency Owner' ||
+              currentRole == 'Streamer')
+            IconButton(
+              tooltip: 'Dashboard',
+              onPressed: isLoadingProfile ? null : _openDashboard,
+              icon: const Icon(Icons.dashboard_outlined, color: humPink),
+            ),
+        ],
       ),
       body: _selectedPage(),
       bottomNavigationBar: BottomNavigationBar(
@@ -589,10 +693,6 @@ class _HomePageState extends State<HomePage> {
               icon: Icon(Icons.video_call_outlined),
               activeIcon: Icon(Icons.video_call),
               label: 'Go Live'),
-          BottomNavigationBarItem(
-              icon: Icon(Icons.chat_bubble_outline),
-              activeIcon: Icon(Icons.chat),
-              label: 'Messages'),
           BottomNavigationBarItem(
               icon: Icon(Icons.account_balance_wallet_outlined),
               activeIcon: Icon(Icons.account_balance_wallet),

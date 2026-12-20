@@ -36,6 +36,8 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
   bool _cameraOff = false;
   bool _ending = false;
   bool _sendingChat = false;
+  bool _viewerChatVisible = true;
+  bool _chatUpdating = false;
   final TextEditingController _liveChatController = TextEditingController();
   bool _premiumEntryRequired = false;
   bool _purchasingEntry = false;
@@ -220,6 +222,10 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
       engine.registerEventHandler(_eventHandler!);
 
       if (widget.isHost) {
+        // Explicitly enable the local camera track before preview. This avoids
+        // a black/empty host surface on devices where video capture remains
+        // disabled after engine initialization.
+        await engine.enableLocalVideo(true);
         await engine.startPreview();
 
         // Rebuild immediately after the local preview is started. Without
@@ -293,114 +299,144 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
     }
   }
 
-  Widget _liveChatPanel() {
+  Future<void> _toggleRoomChat(bool currentlyEnabled) async {
+    if (!widget.isHost || _chatUpdating) return;
+    setState(() => _chatUpdating = true);
+    try {
+      await _roomRef.update({'chatEnabled': !currentlyEnabled});
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not update live chat settings.')),
+        );
+      }
+      debugPrint('Live chat setting update error: $error');
+    } finally {
+      if (mounted) setState(() => _chatUpdating = false);
+    }
+  }
+
+  Widget _liveChatOverlay() {
+    if (!_viewerChatVisible) return const SizedBox.shrink();
     final currentUid = FirebaseAuth.instance.currentUser?.uid;
-    return Container(
-      height: 225,
-      color: const Color(0xFF171717),
-      child: Column(
-        children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(14, 8, 14, 6),
-            child: Row(
-              children: [
-                Icon(Icons.chat_bubble, color: humPink, size: 17),
-                SizedBox(width: 7),
-                Text('Live Chat', style: TextStyle(
-                  color: Colors.white, fontWeight: FontWeight.bold)),
-              ],
-            ),
-          ),
-          Expanded(
-            child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-              stream: _roomRef.collection('messages')
-                  .orderBy('createdAt', descending: true)
-                  .limit(100)
-                  .snapshots(),
-              builder: (context, snapshot) {
-                if (snapshot.hasError) {
-                  return const Center(child: Text(
-                    'Chat is temporarily unavailable.',
-                    style: TextStyle(color: Colors.white70, fontSize: 12)));
-                }
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Center(child: SizedBox(
-                    width: 18, height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2, color: humPink)));
-                }
-                final messages = snapshot.data?.docs ?? [];
-                if (messages.isEmpty) {
-                  return const Center(child: Text(
-                    'Say hello in the live chat!',
-                    style: TextStyle(color: Colors.white60, fontSize: 12)));
-                }
-                return ListView.builder(
-                  reverse: true,
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
-                  itemCount: messages.length,
-                  itemBuilder: (context, index) {
-                    final data = messages[index].data();
-                    final mine = data['senderId'] == currentUid;
-                    final sender = (data['senderName'] ?? 'HUM LIVE User').toString();
-                    final message = (data['text'] ?? '').toString();
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 3),
-                      child: RichText(text: TextSpan(
-                        children: [
-                          TextSpan(text: mine ? 'You: ' : '$sender: ',
-                            style: const TextStyle(
-                              color: humPink, fontWeight: FontWeight.bold,
-                              fontSize: 12)),
-                          TextSpan(text: message,
-                            style: const TextStyle(
-                              color: Colors.white, fontSize: 12)),
-                        ],
-                      )),
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: _roomRef.snapshots(),
+      builder: (context, roomSnapshot) {
+        final roomData = roomSnapshot.data?.data();
+        final chatEnabled = roomData?['chatEnabled'] != false;
+        if (!chatEnabled) return const SizedBox.shrink();
+
+        return Positioned(
+          left: 10,
+          right: 10,
+          bottom: 10,
+          height: 166,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                  stream: _roomRef.collection('messages')
+                      .orderBy('createdAt', descending: true)
+                      .limit(40)
+                      .snapshots(),
+                  builder: (context, snapshot) {
+                    if (snapshot.hasError) {
+                      return const Align(
+                        alignment: Alignment.bottomLeft,
+                        child: Text('Chat is temporarily unavailable.',
+                          style: TextStyle(color: Colors.white70, fontSize: 12)),
+                      );
+                    }
+                    final messages = snapshot.data?.docs ?? [];
+                    if (messages.isEmpty) {
+                      return const Align(
+                        alignment: Alignment.bottomLeft,
+                        child: Text('Say hello!',
+                          style: TextStyle(color: Colors.white70, fontSize: 12)),
+                      );
+                    }
+                    return ListView.builder(
+                      reverse: true,
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      itemCount: messages.length,
+                      itemBuilder: (context, index) {
+                        final data = messages[index].data();
+                        final mine = data['senderId'] == currentUid;
+                        final sender = (data['senderName'] ?? 'HUM LIVE User').toString();
+                        final message = (data['text'] ?? '').toString();
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 2),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: const Color(0x99000000),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                                child: RichText(
+                                  text: TextSpan(children: [
+                                    TextSpan(text: mine ? 'You: ' : '$sender: ',
+                                      style: const TextStyle(color: humPink,
+                                        fontWeight: FontWeight.bold, fontSize: 12)),
+                                    TextSpan(text: message,
+                                      style: const TextStyle(color: Colors.white, fontSize: 12)),
+                                  ]),
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      },
                     );
                   },
-                );
-              },
-            ),
-          ),
-          SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(9, 5, 7, 7),
-              child: Row(
-                children: [
-                  Expanded(child: TextField(
-                    controller: _liveChatController,
-                    minLines: 1,
-                    maxLines: 2,
-                    maxLength: 500,
-                    style: const TextStyle(color: Colors.white, fontSize: 13),
-                    decoration: InputDecoration(
-                      counterText: '',
-                      hintText: 'Write a message...',
-                      hintStyle: const TextStyle(color: Colors.white54, fontSize: 12),
-                      filled: true,
-                      fillColor: const Color(0xFF303030),
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(22),
-                        borderSide: BorderSide.none),
-                    ),
-                    onSubmitted: (_) => _sendLiveChatMessage(),
-                  )),
-                  IconButton(
-                    onPressed: _sendingChat ? null : _sendLiveChatMessage,
-                    icon: _sendingChat
-                      ? const SizedBox(width: 18, height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: humPink))
-                      : const Icon(Icons.send, color: humPink),
-                  ),
-                ],
+                ),
               ),
-            ),
+              if (_joined && !_ending)
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _liveChatController,
+                        minLines: 1,
+                        maxLines: 1,
+                        maxLength: 500,
+                        style: const TextStyle(color: Colors.white, fontSize: 13),
+                        decoration: InputDecoration(
+                          counterText: '',
+                          hintText: 'Say something...',
+                          hintStyle: const TextStyle(color: Colors.white70, fontSize: 12),
+                          filled: true,
+                          fillColor: const Color(0xB8000000),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(24),
+                            borderSide: BorderSide.none,
+                          ),
+                        ),
+                        onSubmitted: (_) => _sendLiveChatMessage(),
+                      ),
+                    ),
+                    const SizedBox(width: 5),
+                    CircleAvatar(
+                      backgroundColor: humPink,
+                      child: IconButton(
+                        tooltip: 'Send message',
+                        onPressed: _sendingChat ? null : _sendLiveChatMessage,
+                        icon: _sendingChat
+                          ? const SizedBox(width: 17, height: 17,
+                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                          : const Icon(Icons.send, color: Colors.white, size: 19),
+                      ),
+                    ),
+                  ],
+                ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 
@@ -479,6 +515,21 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
     super.dispose();
   }
 
+
+  Future<void> _switchCamera() async {
+    final engine = _engine;
+    if (!widget.isHost || engine == null || !_joined || _ending) return;
+    try {
+      await engine.switchCamera();
+    } catch (error) {
+      debugPrint('Agora camera switch error: $error');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not switch camera.')),
+      );
+    }
+  }
+
   Widget _videoSurface() {
     final engine = _engine;
 
@@ -532,6 +583,12 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
         actions: [
           if (widget.isHost)
             IconButton(
+              tooltip: 'Switch front/rear camera',
+              onPressed: _joined && !_ending ? _switchCamera : null,
+              icon: const Icon(Icons.flip_camera_android, color: Colors.white),
+            ),
+          if (widget.isHost)
+            IconButton(
               tooltip: 'End live',
               onPressed: _ending ? null : _endRoom,
               icon: const Icon(Icons.call_end, color: Colors.redAccent),
@@ -547,6 +604,42 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
                 fit: StackFit.expand,
                 children: [
                   _videoSurface(),
+                  _liveChatOverlay(),
+                  Positioned(
+                    right: 10,
+                    top: 10,
+                    child: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+                      stream: _roomRef.snapshots(),
+                      builder: (context, snapshot) {
+                        final enabled = snapshot.data?.data()?['chatEnabled'] != false;
+                        return Material(
+                          color: const Color(0x99000000),
+                          shape: const CircleBorder(),
+                          child: IconButton(
+                            tooltip: widget.isHost
+                                ? (enabled ? 'Turn chat off for everyone' : 'Turn chat on for everyone')
+                                : (_viewerChatVisible ? 'Hide chat on my screen' : 'Show chat on my screen'),
+                            onPressed: _chatUpdating ? null : () {
+                              if (widget.isHost) {
+                                _toggleRoomChat(enabled);
+                              } else {
+                                setState(() => _viewerChatVisible = !_viewerChatVisible);
+                              }
+                            },
+                            icon: _chatUpdating
+                              ? const SizedBox(width: 18, height: 18,
+                                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                              : Icon(
+                                  widget.isHost
+                                    ? (enabled ? Icons.chat_bubble_outline : Icons.comments_disabled)
+                                    : (_viewerChatVisible ? Icons.visibility_off : Icons.visibility),
+                                  color: Colors.white,
+                                ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
                   if (_connecting)
                     const Center(
                       child: CircularProgressIndicator(color: humPink),
@@ -692,7 +785,6 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
                   ],
                 ),
               ),
-            _liveChatPanel(),
           ],
         ),
       ),

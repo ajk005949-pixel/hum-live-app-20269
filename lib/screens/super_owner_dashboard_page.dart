@@ -189,41 +189,29 @@ class _SuperOwnerDashboardPageState extends State<SuperOwnerDashboardPage> {
             final data = snapshot.data!;
             return Column(
               children: [
-                _OverviewCard(title: 'Registered Users', value: data.users.toString(),
-                    icon: Icons.people),
+                GridView.count(
+                  crossAxisCount: 2,
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  crossAxisSpacing: 10,
+                  mainAxisSpacing: 10,
+                  childAspectRatio: 1.42,
+                  children: [
+                    _OverviewCard(title: 'Registered Users', value: data.users.toString(), icon: Icons.people),
+                    _OverviewCard(title: 'Agencies', value: data.agencies.toString(), icon: Icons.business),
+                    _OverviewCard(title: 'Agency Memberships', value: data.agencyMembers.toString(), icon: Icons.groups),
+                    _OverviewCard(title: 'Wallet Accounts', value: data.wallets.toString(), icon: Icons.account_balance_wallet),
+                    _OverviewCard(title: 'Super Owner Revenue', value: 'PKR ${(data.superOwnerRevenueMinor / 100).toStringAsFixed(2)}', icon: Icons.workspace_premium),
+                    _OverviewCard(title: 'Application Fund', value: 'PKR ${(data.applicationFundBalanceMinor / 100).toStringAsFixed(2)}', icon: Icons.savings),
+                    _OverviewCard(title: 'Revenue Ledger', value: data.revenueLedgerEntries.toString(), icon: Icons.receipt_long),
+                    _OverviewCard(title: 'Live Room Records', value: data.liveRoomRecords.toString(), icon: Icons.live_tv),
+                    _OverviewCard(title: 'Withdrawal Requests', value: data.withdrawalRequests.toString(), icon: Icons.payments),
+                  ],
+                ),
                 const SizedBox(height: 10),
-                _OverviewCard(title: 'Agencies', value: data.agencies.toString(),
-                    icon: Icons.business),
-                const SizedBox(height: 10),
-                _OverviewCard(title: 'Agency Membership Records',
-                    value: data.agencyMembers.toString(), icon: Icons.groups),
-                const SizedBox(height: 10),
-                _OverviewCard(title: 'Wallet Accounts',
-                    value: data.wallets.toString(), icon: Icons.account_balance_wallet),
-                const SizedBox(height: 10),
-                _OverviewCard(title: 'Super Owner Revenue',
-                    value: 'PKR ${(data.superOwnerRevenueMinor / 100).toStringAsFixed(2)}',
-                    icon: Icons.workspace_premium),
-                const SizedBox(height: 10),
-                _OverviewCard(title: 'Application Fund Balance',
-                    value: 'PKR ${(data.applicationFundBalanceMinor / 100).toStringAsFixed(2)}',
-                    icon: Icons.savings),
-                const SizedBox(height: 10),
-                _OverviewCard(title: 'Revenue Ledger Entries',
-                    value: data.revenueLedgerEntries.toString(), icon: Icons.receipt_long),
-                const SizedBox(height: 10),
-                _OverviewCard(title: 'Live Room Records',
-                    value: data.liveRoomRecords.toString(), icon: Icons.live_tv),
-                const SizedBox(height: 10),
-                _OverviewCard(title: 'Withdrawal Requests',
-                    value: data.withdrawalRequests.toString(), icon: Icons.payments),
-                const SizedBox(height: 8),
                 Align(
                   alignment: Alignment.centerRight,
-                  child: Text(
-                    'Updated: ${data.generatedAt.toLocal()}',
-                    style: const TextStyle(color: Colors.black54, fontSize: 11),
-                  ),
+                  child: Text('Updated: ${data.generatedAt.toLocal()}', style: const TextStyle(color: Colors.black54, fontSize: 11)),
                 ),
               ],
             );
@@ -279,22 +267,27 @@ class _OverviewCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        boxShadow: [
-          BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 6),
-        ],
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: humPink.withOpacity(0.12)),
+        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.045), blurRadius: 9, offset: const Offset(0, 3))],
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Icon(icon, color: humPink, size: 28),
-          const SizedBox(width: 12),
-          Expanded(child: Text(title,
-              style: const TextStyle(fontWeight: FontWeight.w600))),
-          Text(value,
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+          Container(
+            padding: const EdgeInsets.all(9),
+            decoration: BoxDecoration(color: humLightPink, borderRadius: BorderRadius.circular(12)),
+            child: Icon(icon, color: humPink, size: 22),
+          ),
+          const SizedBox(height: 8),
+          Text(value, maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Colors.black87)),
+          Text(title, maxLines: 2, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 11, color: Colors.black54, fontWeight: FontWeight.w600)),
         ],
       ),
     );
