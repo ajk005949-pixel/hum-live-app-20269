@@ -11,6 +11,7 @@ import '../screens/chat_page.dart';
 
 @pragma('vm:entry-point')
 Future<void> humLiveFirebaseMessagingBackgroundHandler(RemoteMessage message) async {
+  await Firebase.initializeApp();
   // Android displays the FCM notification payload while the app is backgrounded.
 }
 
