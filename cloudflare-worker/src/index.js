@@ -445,7 +445,6 @@ export default {
           return {
             id,
             name: typeof fields.name === "string" ? fields.name : "HUM LIVE Agency",
-            ownerUid: fields.ownerUid,
             totalMembers: members,
             activeStreamers,
             pendingRequests,
