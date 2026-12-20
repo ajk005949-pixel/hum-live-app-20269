@@ -29,6 +29,9 @@ function value(v) {
   if (typeof v === "string") return { stringValue: v };
   if (typeof v === "boolean") return { booleanValue: v };
   if (Number.isSafeInteger(v)) return { integerValue: String(v) };
+  if (v && typeof v === "object") return { mapValue: { fields: Object.fromEntries(
+    Object.entries(v).map(([key, item]) => [key, value(item)]),
+  ) } };
   return { nullValue: null };
 }
 function doc(collection, id, fields) {
@@ -36,7 +39,7 @@ function doc(collection, id, fields) {
     Object.entries(fields).map(([k,v]) => [k,value(v)]),
   ) };
 }
-function installFetch(t, { incidentStatus = "verified", existingAdjustment = false, outstanding = 0 } = {}) {
+function installFetch(t, { incidentStatus = "verified", existingAdjustment = false, outstanding = 0, attributed = false } = {}) {
   const original = globalThis.fetch;
   const writes = [];
   globalThis.fetch = async (url, options = {}) => {
@@ -65,6 +68,7 @@ function installFetch(t, { incidentStatus = "verified", existingAdjustment = fal
         }) };
         if (key === name("revenue_accounts", hostUid)) return { found: doc("revenue_accounts", hostUid, {
           balanceMinor: 500, penaltyOutstandingMinor: outstanding,
+          ...(attributed ? { penaltyObligations: { [roomId]: outstanding } } : {}),
         }) };
         return { missing: key };
       }));
@@ -80,7 +84,7 @@ function installFetch(t, { incidentStatus = "verified", existingAdjustment = fal
   return { writes };
 }
 
-test("verified platform incident refunds only the server-recorded penalty and releases outstanding amount", async (t) => {
+test("verified platform incident refunds deducted penalty when no unpaid amount remains", async (t) => {
   const { writes } = installFetch(t);
   const result = await reconcilePremiumAppeal({
     adminUid: "super-owner", appealId, incidentId,
@@ -97,7 +101,7 @@ test("verified platform incident refunds only the server-recorded penalty and re
 });
 
 
-test("unpaid aggregate penalty is not released without a per-session debt ledger", async (t) => {
+test("unattributed legacy aggregate debt cannot be released by a session appeal", async (t) => {
   const { writes } = installFetch(t, { outstanding: 1000 });
   await assert.rejects(reconcilePremiumAppeal({
     adminUid: "super-owner", appealId, incidentId,
@@ -105,6 +109,21 @@ test("unpaid aggregate penalty is not released without a per-session debt ledger
     env,
   }), error => error.status === 409);
   assert.equal(writes.length, 0);
+});
+
+test("verified appeal releases only its matching room-level unpaid obligation", async (t) => {
+  const { writes } = installFetch(t, { outstanding: 1000, attributed: true });
+  const result = await reconcilePremiumAppeal({
+    adminUid: "super-owner", appealId, incidentId,
+    note: "Verified platform incident covers this room obligation.",
+    env,
+  });
+  assert.equal(result.releasedOutstandingMinor, 1000);
+  const accountWrite = writes.find(x => x.update?.name.endsWith("/revenue_accounts/host_test"));
+  assert.equal(accountWrite.update.fields.penaltyOutstandingMinor.integerValue, "0");
+  assert.equal(accountWrite.update.fields.penaltyObligations.mapValue.fields[roomId], undefined);
+  const settlementWrite = writes.find(x => x.update?.name.endsWith("/premium_session_settlements/room_test"));
+  assert.equal(settlementWrite.update.fields.penaltyOutstandingMinor.integerValue, "0");
 });
 
 test("host report without verified platform incident cannot trigger a refund", async (t) => {
