@@ -24,3 +24,20 @@ A trusted server moderation/publishing service is still required. It must:
 - `firebase.json` now references `storage.rules` and `firestore.indexes.json`. Review and deploy rules/indexes only after Firebase Emulator tests and explicit release approval.
 - No Firebase rules, indexes, or Cloudflare Worker have been deployed by this change.
 - Flutter analyze, automated tests, Android build, and physical-device QA are still required before merge/release.
+
+
+## Trusted Super Owner moderation API
+
+The Cloudflare Worker now contains server-side review endpoints:
+
+- `GET /api/super-owner/discover-uploads?limit=50` lists only pending requests.
+- `POST /api/super-owner/discover-uploads/decision` accepts `{ "requestId": "...", "decision": "approve" | "reject", "note": "..." }`.
+- Both endpoints require a verified Firebase ID token, the `role: "Super Owner"` custom claim, and a UID matching `SUPER_OWNER_UID`.
+- Approval verifies the object in Google Cloud Storage (exact object path, actual content type, and actual size), prepares a Firebase Storage download token, and uses a Firestore transaction to mark the request reviewed, create an immutable moderation audit record, and create the published post. Duplicate or stale review attempts are rejected.
+- Rejection records the reviewer, timestamp, note, and audit entry without publishing the object.
+
+### Required Cloudflare configuration before approval can work
+
+Add the non-secret Worker variable `FIREBASE_STORAGE_BUCKET` with the exact bucket name shown in Firebase Storage. The existing `FIREBASE_SERVICE_ACCOUNT_JSON` identity must have Firestore read/write access for the Discover collections and Google Cloud Storage object get/update permissions on this bucket (least privilege; it does not need bucket administration). The Worker obtains a separate Google Storage access token at runtime; no private key is stored in source.
+
+**Important limits:** this is a human Super Owner review gate, not automated image/video safety classification. The pending queue endpoint currently returns request metadata only; a Super Owner review screen/private preview endpoint still needs to be wired before real visual review can be performed in-app. Do not approve unknown content. The client upload remains blocked on Firebase Storage being enabled for the project (the project was previously reported on Spark). No billing change, secret change, rules deployment, or Worker deployment has been made.
