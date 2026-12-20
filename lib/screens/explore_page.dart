@@ -8,11 +8,13 @@ import 'live_room_page.dart';
 /// Discover is a mixed visual feed of live rooms, videos and photos.
 class ExplorePage extends StatefulWidget {
   final String selectedCountry;
+  final String selectedCountryFlag;
   final VoidCallback? onCountryTap;
 
   const ExplorePage({
     super.key,
     this.selectedCountry = 'All Countries',
+    this.selectedCountryFlag = '🌍',
     this.onCountryTap,
   });
 
@@ -80,24 +82,13 @@ class _ExplorePageState extends State<ExplorePage> {
           width: 39, height: 39,
           alignment: Alignment.center,
           decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-          child: Text(_flag(widget.selectedCountry),
+          child: Text(widget.selectedCountryFlag,
             style: const TextStyle(fontSize: 21)),
         ),
       ),
     ]),
   );
 
-  String _flag(String country) {
-    if (country == 'All Countries') return '🌍';
-    const codes = <String, String>{
-      'Pakistan':'PK','India':'IN','United Kingdom':'GB','United States':'US',
-      'United Arab Emirates':'AE','Saudi Arabia':'SA','Bangladesh':'BD',
-      'Turkey':'TR','Canada':'CA','Australia':'AU',
-    };
-    final code = codes[country];
-    if (code == null) return '🌐';
-    return String.fromCharCodes(code.codeUnits.map((unit) => 0x1F1E6 + unit - 65));
-  }
 
   Widget _categoryTabs() => SizedBox(
     height: 46,
@@ -267,10 +258,21 @@ class _ExplorePageState extends State<ExplorePage> {
             );
           }
 
-          final rooms = liveSnapshot.data?.docs ?? [];
+          final rooms = (liveSnapshot.data?.docs ?? []).where((room) {
+            if (_search.isEmpty) return true;
+            final data = room.data();
+            final title = (data['title'] ?? '').toString().toLowerCase();
+            final host = (data['hostName'] ?? '').toString().toLowerCase();
+            return title.contains(_search) || host.contains(_search);
+          }).toList();
           final posts = (postSnapshot.data?.docs ?? []).where((post) {
-            final type = (post.data()['mediaType'] ?? '').toString().toLowerCase();
-            return type == 'image' || type == 'video';
+            final data = post.data();
+            final type = (data['mediaType'] ?? '').toString().toLowerCase();
+            if (type != 'image' && type != 'video') return false;
+            if (_search.isEmpty) return true;
+            final creator = (data['creatorName'] ?? '').toString().toLowerCase();
+            final caption = (data['caption'] ?? '').toString().toLowerCase();
+            return creator.contains(_search) || caption.contains(_search);
           }).toList();
 
           if (rooms.isEmpty && posts.isEmpty) {
