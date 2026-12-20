@@ -446,5 +446,39 @@ service cloud.firestore {
     match /withdrawal_audit/{auditId} {
       allow read, write: if false;
     }
+
+    // Discover is read-only to app clients. Only trusted backend moderation may publish posts.
+    match /discover_posts/{postId} {
+      allow get, list: if signedIn()
+        && resource.data.isPublished == true
+        && resource.data.moderationStatus == 'approved'
+        && resource.data.mediaType in ['image', 'video']
+        && resource.data.category in ['hot', 'popular', 'gaming'];
+      allow create, update, delete: if false;
+    }
+
+    // Creator upload requests remain private and pending; clients cannot approve or publish.
+    match /discover_upload_requests/{requestId} {
+      allow get: if signedIn() && resource.data.creatorUid == request.auth.uid;
+      allow list: if signedIn() && resource.data.creatorUid == request.auth.uid;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly([
+          'creatorUid', 'storagePath', 'mediaType', 'category', 'caption',
+          'country', 'moderationStatus', 'createdAt'
+        ])
+        && request.resource.data.creatorUid == request.auth.uid
+        && request.resource.data.storagePath is string
+        && request.resource.data.storagePath.matches('^discover_uploads/' + request.auth.uid + '/[^/]{1,120})
+        && request.resource.data.mediaType in ['image', 'video']
+        && request.resource.data.category in ['hot', 'popular', 'gaming']
+        && request.resource.data.caption is string
+        && request.resource.data.caption.size() <= 500
+        && request.resource.data.country is string
+        && request.resource.data.country.size() <= 80
+        && request.resource.data.moderationStatus == 'pending'
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+
   }
 }
