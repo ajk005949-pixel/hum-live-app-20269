@@ -100,7 +100,7 @@ class _LivePageState extends State<LivePage> {
         setState(() {
           activeRoomId = existing.docs.first.id;
           titleController.text =
-              existing.docs.first.data()['title']?.toString() ?? title;
+              existing.docs.first.data()['title']?.toString() ?? '';
         });
 
         _showMessage('You already have an active live room.');
