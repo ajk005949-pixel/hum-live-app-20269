@@ -84,3 +84,12 @@ This source package is not a completed deployment. It must be installed, configu
 - `POST /api/account/deletion-request` — accepts a verified Firebase ID token only when the user's last sign-in is within five minutes. It creates a create-only `deletion_requests/{uid}` record with status `pending`; repeat requests are rejected rather than overwriting the first request.
 - The endpoint does **not** immediately delete the Firebase Auth account or user data. A trusted review/fulfillment process must first check wallet balances, withdrawals, disputes, agency obligations, and legally required financial records, then perform secure data cleanup and Auth deletion. Do not claim account deletion is complete when only a request has been submitted.
 - The Flutter Settings action uses the existing `HUM_LIVE_API_BASE_URL` build define. The service-account secret must be configured in Cloudflare for the endpoint to accept requests. The endpoint remains source code until the Worker is deployed.
+
+
+## Premium session settlement
+
+- `POST /api/live-room/end` — authenticated host-only endpoint. It derives the session duration and host earnings from Firestore, ends the room and creates one settlement record in a single transaction. Repeated requests return the existing settlement.
+- Premium gift transactions accumulate only the streamer's allocated share on the room. If a 30% early-end penalty exceeds the available revenue balance, the uncovered amount is tracked and recovered from later streamer credits without making the balance negative.
+- The Flutter host end action calls the Worker; Firestore rules deny clients direct room-ending writes so the financial settlement cannot be bypassed.
+- The Premium start timestamp is written only on first activation and is not reset when room settings are edited.
+- This is source-code integration only until CI passes, the Worker is deployed with the required service-account secret, and end-to-end tests are completed. Verified technical incident exemptions and appeal review remain separate safeguards; a host report alone never cancels a penalty.
