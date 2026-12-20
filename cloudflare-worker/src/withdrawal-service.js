@@ -291,6 +291,9 @@ export async function listPendingWithdrawals({
   const docs = await queryCollection(
     env, accessToken, "withdrawal_requests", [{ field: "status", value: "pending" }], 100,
   );
+  if (docs.length >= 100) {
+    throw Object.assign(new Error("Pending withdrawal queue exceeds the review limit."), { status: 409 });
+  }
   const results = [];
   for (const document of docs) {
     const data = decodeDocument(document);
