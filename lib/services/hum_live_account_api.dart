@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:http/http.dart' as http;
 
@@ -22,6 +23,43 @@ class HumLiveAccountApi {
   final http.Client _client;
   final FirebaseAuth _auth;
   final String _baseUrl;
+
+  Future<String> ensureNumericUserId() async {
+    final uri = Uri.tryParse(_baseUrl);
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
+      throw const HumLiveApiException('Secure account service is not configured.');
+    }
+    final user = _auth.currentUser;
+    if (user == null) {
+      throw const HumLiveApiException('Please sign in again.', statusCode: 401);
+    }
+    final token = await user.getIdToken(true);
+    if (token == null || token.isEmpty) {
+      throw const HumLiveApiException('Please sign in again.', statusCode: 401);
+    }
+    final response = await _client.post(
+      Uri.parse('$_baseUrl/api/account/ensure-user-id'),
+      headers: {
+        'authorization': 'Bearer $token',
+        'accept': 'application/json',
+      },
+    );
+    if (response.statusCode == 200) {
+      final body = jsonDecode(response.body) as Map<String, dynamic>;
+      final userId = body['userId']?.toString() ?? '';
+      if (!RegExp(r'^\\d{8}$').hasMatch(userId)) {
+        throw const HumLiveApiException('The account service returned an invalid User ID.');
+      }
+      return userId;
+    }
+    final message = switch (response.statusCode) {
+      401 => 'Please sign in again.',
+      404 => 'Your profile is not ready. Please try again.',
+      503 => 'Numeric User ID service is not configured yet.',
+      _ => 'Could not assign your permanent User ID.',
+    };
+    throw HumLiveApiException(message, statusCode: response.statusCode);
+  }
 
   Future<void> submitDeletionRequest() async {
     final uri = Uri.tryParse(_baseUrl);
