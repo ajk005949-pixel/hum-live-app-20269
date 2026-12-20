@@ -39,7 +39,7 @@ class HumLiveStreamerAdminApi {
   }
 
   Future<HumLiveStreamerAdminUser> lookupById(String numericId) async {
-    if (!RegExp(r'^\d{9}.hasMatch(numericId)) throw const FormatException('Enter a valid 9-digit User ID.');
+    if (!RegExp(r'^\d{9}$').hasMatch(numericId)) throw const FormatException('Enter a valid 9-digit User ID.');
     final response = await _client.get(Uri.parse('$_baseUrl/api/super-owner/users/by-id/$numericId'), headers: await _headers());
     if (response.statusCode == 403) throw StateError('Super Owner access is required.');
     if (response.statusCode == 404) throw StateError('No user found with this ID.');
@@ -65,7 +65,7 @@ class HumLiveStreamerAdminApi {
   }
 
   void close() => _client.close();
-}).hasMatch(numericId)) throw const FormatException('Enter a valid 9-digit User ID.');
+    if (!RegExp(r'^\d{9}$').hasMatch(numericId)) throw const FormatException('Enter a valid 9-digit User ID.');
     final response = await _client.get(Uri.parse('$_baseUrl/api/super-owner/users/by-id/$numericId'), headers: await _headers());
     if (response.statusCode == 403) throw StateError('Super Owner access is required.');
     if (response.statusCode == 404) throw StateError('No user found with this ID.');
