@@ -49,6 +49,8 @@ class _HomePageState extends State<HomePage> {
   final TextEditingController _homeSearchController = TextEditingController();
   Set<String> _followingHostUids = <String>{};
   bool _followingLoaded = false;
+  String? _numericSearchHostUid;
+  bool _numericSearchLoading = false;
 
   static const Map<String, String> _countryIsoCodes = {
     'Afghanistan':'AF','Albania':'AL','Algeria':'DZ','Andorra':'AD','Angola':'AO',
@@ -331,7 +333,33 @@ class _HomePageState extends State<HomePage> {
                   height: 42,
                   child: TextField(
                     controller: _homeSearchController,
-                    onChanged: (value) => setState(() => homeSearchQuery = value.trim().toLowerCase()),
+                    onChanged: (value) async {
+                      final query = value.trim().toLowerCase();
+                      final numericId = int.tryParse(query);
+                      setState(() {
+                        homeSearchQuery = query;
+                        _numericSearchHostUid = null;
+                        _numericSearchLoading = numericId != null;
+                      });
+                      if (numericId != null) {
+                        try {
+                          final matches = await _firestore.collection('users')
+                              .where('numericUserId', isEqualTo: numericId)
+                              .limit(1).get();
+                          if (!mounted || homeSearchQuery != query) return;
+                          setState(() {
+                            _numericSearchHostUid =
+                                matches.docs.isEmpty ? null : matches.docs.first.id;
+                            _numericSearchLoading = false;
+                          });
+                        } catch (error) {
+                          debugPrint('Numeric User ID search error: $error');
+                          if (mounted && homeSearchQuery == query) {
+                            setState(() => _numericSearchLoading = false);
+                          }
+                        }
+                      }
+                    },
                     decoration: InputDecoration(
                       hintText: 'Search live rooms',
                       prefixIcon: const Icon(Icons.search, size: 20),
@@ -411,8 +439,12 @@ class _HomePageState extends State<HomePage> {
                 final host = (data['hostName'] ?? '').toString().toLowerCase();
                 final countryMatches = selectedCountry == 'All Countries' ||
                     roomCountry.toLowerCase() == selectedCountry.toLowerCase();
+                final hostUid = (data['hostUid'] ?? '').toString();
+                final isNumericSearch = int.tryParse(homeSearchQuery) != null;
                 final searchMatches = homeSearchQuery.isEmpty ||
-                    title.contains(homeSearchQuery) || host.contains(homeSearchQuery);
+                    title.contains(homeSearchQuery) || host.contains(homeSearchQuery) ||
+                    (isNumericSearch && _numericSearchHostUid != null &&
+                        hostUid == _numericSearchHostUid);
                 final premiumMatches = selectedHomeCategory != 'Premium' ||
                     data['premiumEntryEnabled'] == true;
                 // Multi-Guest rooms are selected only by an explicit room-mode flag.
@@ -444,7 +476,8 @@ class _HomePageState extends State<HomePage> {
                 });
               }
 
-              if (selectedHomeCategory == 'Following' && !_followingLoaded) {
+              if (_numericSearchLoading ||
+                  (selectedHomeCategory == 'Following' && !_followingLoaded)) {
                 return const Center(child: CircularProgressIndicator(color: humPink));
               }
               if (rooms.isEmpty) {
