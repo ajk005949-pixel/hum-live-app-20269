@@ -318,7 +318,7 @@ export async function sendGiftTransaction({
 
     const writes = [];
     // Accumulate the host's Premium-session share atomically with each gift.
-    if (room.premiumEntryEnabled === true) {
+    if (room.premiumEntryEnabled === true || typeof room.premiumStartedAt === "string") {
       const sessionEarnings = room.sessionHostEarningsMinor ?? 0;
       if (!Number.isSafeInteger(sessionEarnings) || sessionEarnings < 0 ||
           !Number.isSafeInteger(sessionEarnings + allocation.streamerAmountMinor)) {
