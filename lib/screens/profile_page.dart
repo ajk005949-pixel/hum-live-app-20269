@@ -130,6 +130,7 @@ class ProfilePage extends StatelessWidget {
                   'photoUrl': newPhotoUrl,
                   'aboutMe': newAbout,
                   'isPrivate': data['isPrivate'] == true,
+                  if (data['userId'] != null) 'userId': data['userId'],
                   'updatedAt': FieldValue.serverTimestamp(),
                 });
                 if (dialogContext.mounted) Navigator.pop(dialogContext);
