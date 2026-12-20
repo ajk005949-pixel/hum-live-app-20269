@@ -2,9 +2,11 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import '../main.dart';
 import '../models/coin_pricing_model.dart';
 import '../services/hum_live_wallet_api.dart';
+import '../services/dashboard_access_policy.dart';
 import 'super_owner_dashboard_page.dart';
 import 'agency_dashboard_page.dart';
 import 'streamer_dashboard_page.dart';
@@ -55,14 +57,30 @@ class _WalletPageState extends State<WalletPage> {
     }
     try {
       final token = await user.getIdTokenResult(true);
-      final role = token.claims?['role'];
+      final role = token.claims?['role']?.toString() ?? 'User';
+      var isStreamerAccount = false;
+      if (role == 'User') {
+        // Streamer is a server-managed capability on a User account, not a
+        // fourth application role. Read only the signed-in user's own record.
+        final profile = await FirebaseFirestore.instance
+            .collection('users')
+            .doc(user.uid)
+            .get();
+        isStreamerAccount = profile.data()?['isStreamer'] == true;
+      }
       if (!mounted) return;
-      final Widget? page = switch (role) {
-        'Super Owner' => const SuperOwnerDashboardPage(),
-        'Agency Owner' => const AgencyDashboardPage(),
-        'Streamer' => const StreamerDashboardPage(),
-        _ => null,
-      };
+      final canOpen = canOpenHumLiveDashboard(
+        role: role,
+        isStreamerAccount: isStreamerAccount,
+      );
+      final Widget? page = !canOpen
+          ? null
+          : switch (role) {
+              'Super Owner' => const SuperOwnerDashboardPage(),
+              'Agency Owner' => const AgencyDashboardPage(),
+              'User' when isStreamerAccount => const StreamerDashboardPage(),
+              _ => null,
+            };
       if (page == null) {
         _showMessage('Dashboard access is available to verified platform roles only.');
         return;
