@@ -102,7 +102,7 @@ export async function assignNumericUserId({ uid, env }) {
       return { numericUserId, alreadyAssigned: false };
     } catch (error) {
       await abortFirestoreTransaction(env, accessToken, token).catch(() => {});
-      if (attempt < 3 && (error.status === 409 || error.status === 412 || error.status === ABORTED)) continue;
+      if (attempt < 3 && (error.status === 409 || error.status === 412 || /ABORTED|transaction.*conflict/i.test(error.detail || error.message || ""))) continue;
       throw error;
     }
   }
