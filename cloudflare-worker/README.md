@@ -101,3 +101,12 @@ This source package is not a completed deployment. It must be installed, configu
 - `GET /api/super-owner/premium-session-appeals` and `POST /api/super-owner/premium-session-appeals/decision` — Super Owner-only pending queue and audited decisions.
 - The host is offered the report form after an early-end deduction. A report does not automatically cancel a penalty or move money.
 - Super Owner may uphold the penalty or flag the case for separate financial review. A verified platform incident signal and reconciled refund/adjustment workflow are still required before any technical exemption changes money.
+
+
+## Discover moderation API (source only)
+
+- `GET /api/super-owner/discover-uploads?limit=50` lists pending creator uploads for the verified Super Owner.
+- `POST /api/super-owner/discover-uploads/decision` accepts a request ID, approve/reject decision, and optional review note. Decisions are authenticated against both the Firebase custom role claim and the configured Super Owner UID.
+- Approval checks the actual Cloud Storage object path, content type, and size, then writes the approved feed post and moderation audit in a Firestore transaction. Rejections are audited and remain unpublished.
+- Configure the exact Firebase Storage bucket name as Worker variable `FIREBASE_STORAGE_BUCKET`. The service-account identity also needs narrowly scoped object get/update permissions on that bucket in addition to the Firestore permissions described above.
+- The Flutter Super Owner Review Center now requests the preview through the authenticated Worker endpoint and supports private image/video preview plus approve/reject actions. These UI and API paths are source-code integrations only: verify them end-to-end with a real Super Owner account after configuring the bucket and narrowly scoped Storage permissions. The Worker and Firebase rules/indexes have not been deployed.
