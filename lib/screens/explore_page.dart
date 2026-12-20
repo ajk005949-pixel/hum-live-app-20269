@@ -268,11 +268,19 @@ class _ExplorePageState extends State<ExplorePage> {
           final posts = (postSnapshot.data?.docs ?? []).where((post) {
             final data = post.data();
             final type = (data['mediaType'] ?? '').toString().toLowerCase();
-            if (type != 'image' && type != 'video') return false;
+            final hasGame = data['gameName'] != null ||
+                type == 'game' || type == 'gaming_game' ||
+                type == 'game_video' || type == 'game_clip';
+            final allowedType = _category == 'Gaming'
+                ? (hasGame || type == 'image' || type == 'video')
+                : (type == 'image' || type == 'video');
+            if (!allowedType) return false;
             if (_search.isEmpty) return true;
             final creator = (data['creatorName'] ?? '').toString().toLowerCase();
+            final gameName = (data['gameName'] ?? '').toString().toLowerCase();
             final caption = (data['caption'] ?? '').toString().toLowerCase();
-            return creator.contains(_search) || caption.contains(_search);
+            return creator.contains(_search) ||
+                gameName.contains(_search) || caption.contains(_search);
           }).toList();
 
           // Hot/Popular use trusted server ranking fields when present; otherwise
