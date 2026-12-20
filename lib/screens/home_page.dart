@@ -124,7 +124,6 @@ class _HomePageState extends State<HomePage> {
   static const Set<String> allowedRoles = {
     'Super Owner',
     'Agency Owner',
-    'Streamer',
     'User',
   };
 
@@ -189,18 +188,14 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  bool get _canOpenDashboard =>
-      currentRole == 'Super Owner' ||
-      currentRole == 'Agency Owner' ||
-      currentRole == 'Streamer';
+  bool get _canOpenDashboard => _auth.currentUser != null;
 
   Future<void> _openDashboard() async {
     if (!_canOpenDashboard) return;
     final Widget page = switch (currentRole) {
       'Super Owner' => const SuperOwnerDashboardPage(),
       'Agency Owner' => const AgencyDashboardPage(),
-      'Streamer' => const StreamerDashboardPage(),
-      _ => const SizedBox.shrink(),
+      _ => const StreamerDashboardPage(),
     };
     await Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => page),
