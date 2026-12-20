@@ -64,7 +64,8 @@ export async function setStreamerCapability({
     if (user.role !== undefined && user.role !== "User") {
       throw Object.assign(new Error("Only ordinary User accounts can receive streamer capability."), { status: 409 });
     }
-    if (user.isStreamer === approved) {
+    const wasStreamer = user.isStreamer === true;
+    if (wasStreamer === approved) {
       await abortTransaction(env, accessToken, transactionToken).catch(() => {});
       return { targetUid, isStreamer: approved, alreadyApplied: true };
     }
@@ -76,7 +77,7 @@ export async function setStreamerCapability({
       { update: { name: auditName, fields: {
           actorUid: { stringValue: actorUid }, targetUid: { stringValue: targetUid },
           action: { stringValue: approved ? "streamer_approved" : "streamer_revoked" },
-          previousValue: { booleanValue: user.isStreamer === true },
+          previousValue: { booleanValue: wasStreamer },
           newValue: { booleanValue: approved }, createdAt: { timestampValue: timestamp },
         } }, currentDocument: { exists: false } },
     ]);
