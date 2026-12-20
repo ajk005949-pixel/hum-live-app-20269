@@ -483,9 +483,9 @@ class _HomePageState extends State<HomePage> {
               if (rooms.isEmpty) {
                 return Center(child: Padding(
                   padding: const EdgeInsets.all(24),
-                  child: Column(mainAxisSize: MainAxisSize.min, children: const [
-                    Icon(Icons.live_tv_outlined, size: 44, color: humPink),
-                    SizedBox(height: 10),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    const Icon(Icons.live_tv_outlined, size: 44, color: humPink),
+                    const SizedBox(height: 10),
                     Text(
                       selectedHomeCategory == 'Multiple Guest'
                           ? 'No Multiple Guest rooms are live right now.'
@@ -494,7 +494,7 @@ class _HomePageState extends State<HomePage> {
                               : selectedHomeCategory == 'Following'
                                   ? 'No followed creators are live right now.'
                                   : 'No live rooms found.',
-                      style: TextStyle(color: Colors.black54),
+                      style: const TextStyle(color: Colors.black54),
                       textAlign: TextAlign.center,
                     ),
                   ]),
