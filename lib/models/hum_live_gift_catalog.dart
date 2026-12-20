@@ -83,6 +83,8 @@ class HumLiveGiftCatalog {
     HumLiveGift(id: 'helicopter', name: 'Helicopter', emoji: '🚁', coinPrice: 10000, tier: 'Luxury', category: 'Luxury', available: false),
     HumLiveGift(id: 'luxury_mansion', name: 'Luxury Mansion', emoji: '🏡', coinPrice: 30000, tier: 'Luxury', category: 'Luxury', available: false),
     HumLiveGift(id: 'golden_throne', name: 'Golden Throne', emoji: '🪑', coinPrice: 50000, tier: 'Royal', category: 'Royal', available: false),
+    HumLiveGift(id: 'royal_tiara', name: 'Royal Tiara', emoji: '👸', coinPrice: 10, tier: 'Luxury', category: 'Luxury', available: false),
+    HumLiveGift(id: 'luxury_perfume', name: 'Luxury Perfume', emoji: '🧴', coinPrice: 10, tier: 'Luxury', category: 'Luxury', available: false),
     HumLiveGift(id: 'golden_dragon', name: 'Golden Dragon', emoji: '🐉', coinPrice: 100000, tier: 'Royal', category: 'Royal', available: false),
     HumLiveGift(id: 'royal_phoenix', name: 'Royal Phoenix', emoji: '🦅', coinPrice: 100000, tier: 'Royal', category: 'Royal', available: false),
     HumLiveGift(id: 'diamond_castle', name: 'Diamond Castle', emoji: '🏰', coinPrice: 200000, tier: 'Royal', category: 'Royal', available: false),
@@ -97,6 +99,6 @@ class HumLiveGiftCatalog {
       1500, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000,
       15000, 20000,
     };
-    return gifts.every((gift) => allowed.contains(gift.coinPrice));
+    return gifts.where((gift) => gift.available).every((gift) => allowed.contains(gift.coinPrice));
   }
 }
