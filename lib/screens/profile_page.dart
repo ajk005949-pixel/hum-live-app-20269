@@ -1,5 +1,6 @@
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../services/hum_live_account_api.dart';
@@ -60,6 +61,57 @@ class ProfilePage extends StatelessWidget {
     );
   }
 
+  Future<void> _handleUserIdTap(
+    BuildContext context,
+    Map<String, dynamic> data,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final rawId = data['userId'];
+    final currentId = rawId is int && rawId >= 100000001 && rawId <= 999999999
+        ? rawId
+        : null;
+    if (currentId != null) {
+      await Clipboard.setData(ClipboardData(text: currentId.toString()));
+      if (context.mounted) {
+        messenger.showSnackBar(
+          const SnackBar(content: Text('User ID copied to clipboard.')),
+        );
+      }
+      return;
+    }
+
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Please sign in to assign your User ID.')),
+      );
+      return;
+    }
+
+    final accountApi = HumLiveAccountApi();
+    try {
+      final assignedId = await accountApi.ensureNumericUserId();
+      await Clipboard.setData(ClipboardData(text: assignedId.toString()));
+      if (context.mounted) {
+        messenger.showSnackBar(
+          SnackBar(content: Text('Your User ID is $assignedId. It has been copied.')),
+        );
+      }
+    } on HumLiveApiException catch (error) {
+      if (context.mounted) {
+        messenger.showSnackBar(SnackBar(content: Text(error.message)));
+      }
+    } catch (_) {
+      if (context.mounted) {
+        messenger.showSnackBar(
+          const SnackBar(content: Text('Could not assign your User ID. Please try again.')),
+        );
+      }
+    } finally {
+      accountApi.close();
+    }
+  }
+
   Future<void> _showEditProfileDialog(
     BuildContext context,
     Map<String, dynamic> data,
@@ -113,7 +165,6 @@ class ProfilePage extends StatelessWidget {
                 });
                 await firestore.collection('public_profiles').doc(user.uid).set({
                   'uid': user.uid,
-                  'userId': data['userId'],
                   'name': newName,
                   'country': country,
                   'photoUrl': (data['photoUrl'] ?? '').toString(),
@@ -307,7 +358,8 @@ class ProfilePage extends StatelessWidget {
           _profileTile(
             Icons.badge,
             'User ID',
-            userId,
+            userId == 'Being assigned' ? 'Tap to retry assignment' : '$userId · Tap to copy',
+            onTap: () => _handleUserIdTap(context, data),
           ),
 
           _profileTile(
