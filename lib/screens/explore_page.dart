@@ -114,6 +114,8 @@ class _ExplorePageState extends State<ExplorePage> {
                           video: true,
                           category: category,
                           caption: captionController.text,
+                          sheetContext: context,
+                          setSheetState: setSheetState,
                         ),
                         icon: const Icon(Icons.video_library_outlined),
                         label: const Text('Choose Video'),
