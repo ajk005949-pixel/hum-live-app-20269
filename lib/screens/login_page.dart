@@ -122,6 +122,7 @@ class _LoginPageState extends State<LoginPage> {
       'photoUrl': user.photoURL ?? existingData['photoUrl'] ?? '',
       'aboutMe': existingData['aboutMe'] ?? '',
       'isPrivate': existingData['isPrivate'] == true,
+      if (existingData['userId'] != null) 'userId': existingData['userId'],
       'updatedAt': FieldValue.serverTimestamp(),
     });
 
