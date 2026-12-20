@@ -398,8 +398,32 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
 
   Future<void> _endRoom() async {
     if (_ending) return;
-    setState(() => _ending = true);
     try {
+      if (widget.isHost) {
+        final roomSnapshot = await _roomRef.get();
+        final roomData = roomSnapshot.data() ?? <String, dynamic>{};
+        final isPremium = roomData['premiumEntryEnabled'] == true;
+        final createdAt = roomData['createdAt'];
+        if (isPremium && createdAt is Timestamp) {
+          final elapsed = DateTime.now().difference(createdAt.toDate());
+          final remaining = const Duration(minutes: 15) - elapsed;
+          if (remaining > Duration.zero) {
+            if (mounted) {
+              final minutes = remaining.inMinutes;
+              final seconds = remaining.inSeconds.remainder(60);
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    'Premium live must run for at least 15 minutes. Please wait ${minutes}m ${seconds}s.',
+                  ),
+                ),
+              );
+            }
+            return;
+          }
+        }
+      }
+      if (mounted) setState(() => _ending = true);
       if (widget.isHost) {
         await _roomRef.update({
           'status': 'ended',
