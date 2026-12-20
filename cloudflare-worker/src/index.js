@@ -22,6 +22,11 @@ import { sendPrivateTextMessage, markPrivateChatRead } from "./private-chat-serv
 import { registerPushToken, disablePushToken, sendPrivateChatPush } from "./push-notification-service.js";
 import { listWalletTransactions } from "./wallet-history-service.js";
 import { getWalletEarnings } from "./wallet-earnings-service.js";
+import {
+  createWithdrawalRequest,
+  listPendingWithdrawals,
+  decideWithdrawalRequest,
+} from "./withdrawal-service.js";
 import { requestGuestSeat, decideGuestSeat, leaveGuestSeat } from "./guest-seat-service.js";
 import {
   countFirestoreCollection,
@@ -750,6 +755,77 @@ export default {
           status === 409 ? "Verified incident or eligible financial records are required." :
           status === 503 ? "Premium financial reconciliation is not configured." :
           "Could not safely reconcile Premium finances." }, status);
+      }
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/wallet/withdrawals") {
+      try {
+        if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+          return json({ error: "Withdrawal service is not configured." }, 503);
+        }
+        const { uid } = await verifyFirebaseToken(request, env);
+        const rawBody = await request.text();
+        if (rawBody.length > 8192) return json({ error: "Request is too large." }, 413);
+        let body;
+        try { body = JSON.parse(rawBody); }
+        catch { return json({ error: "A valid JSON request is required." }, 400); }
+        const result = await createWithdrawalRequest({
+          uid,
+          amountMinor: body.amountMinor,
+          paymentMethod: body.paymentMethod,
+          payoutDetails: body.payoutDetails,
+          idempotencyKey: body.idempotencyKey,
+          env,
+        });
+        return json({ ok: true, ...result }, 201);
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 :
+          error.status || (error instanceof TypeError ? 400 : 500);
+        return json({ error: status === 401 ? "Authentication required." :
+          status === 400 ? "Withdrawal details are invalid." :
+          status === 409 ? "Available earnings or withdrawal records require review." :
+          status === 503 ? "Secure withdrawal service is not configured." :
+          "Could not submit withdrawal request." }, status);
+      }
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/super-owner/withdrawals") {
+      try {
+        const { uid, role } = await verifyFirebaseToken(request, env);
+        const requests = await listPendingWithdrawals({ uid, role, env });
+        return json({ ok: true, requests });
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 :
+          error.status || (error instanceof TypeError ? 400 : 500);
+        return json({ error: status === 401 ? "Authentication required." :
+          status === 403 ? "Super Owner access is required." :
+          status === 503 ? "Withdrawal service is not configured." :
+          "Could not load withdrawal requests." }, status);
+      }
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/super-owner/withdrawals/decision") {
+      try {
+        const { uid, role } = await verifyFirebaseToken(request, env);
+        const rawBody = await request.text();
+        if (rawBody.length > 4096) return json({ error: "Request is too large." }, 413);
+        let body;
+        try { body = JSON.parse(rawBody); }
+        catch { return json({ error: "A valid JSON request is required." }, 400); }
+        const result = await decideWithdrawalRequest({
+          uid, role, requestId: body.requestId,
+          decision: body.decision, reason: body.reason, env,
+        });
+        return json({ ok: true, ...result });
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 :
+          error.status || (error instanceof TypeError ? 400 : 500);
+        return json({ error: status === 401 ? "Authentication required." :
+          status === 400 ? "Withdrawal decision is invalid." :
+          status === 403 ? "Super Owner access is required." :
+          status === 404 ? "Withdrawal request not found." :
+          status === 409 ? "Withdrawal request or reservation requires manual review." :
+          "Could not process withdrawal decision." }, status);
       }
     }
 
