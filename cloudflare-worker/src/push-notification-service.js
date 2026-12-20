@@ -109,7 +109,7 @@ export async function sendPrivateChatPush({
             },
             android: {
               priority: "HIGH",
-              notification: { channel_id: "hum_live_messages" },
+              
             },
           },
         }),
