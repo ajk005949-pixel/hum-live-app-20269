@@ -10,8 +10,8 @@ void main() {
     });
 
     test('has two distinct gifts at ten and twenty coins', () {
-      final ten = HumLiveGiftCatalog.gifts.where((gift) => gift.coinPrice == 10).toList();
-      final twenty = HumLiveGiftCatalog.gifts.where((gift) => gift.coinPrice == 20).toList();
+      final ten = HumLiveGiftCatalog.gifts.where((gift) => gift.available && gift.coinPrice == 10).toList();
+      final twenty = HumLiveGiftCatalog.gifts.where((gift) => gift.available && gift.coinPrice == 20).toList();
       expect(ten, hasLength(2));
       expect(twenty, hasLength(2));
       expect(ten.map((gift) => gift.id).toSet(), hasLength(2));
@@ -19,7 +19,7 @@ void main() {
     });
 
     test('includes one or two gifts at thirty coins', () {
-      final thirty = HumLiveGiftCatalog.gifts.where((gift) => gift.coinPrice == 30);
+      final thirty = HumLiveGiftCatalog.gifts.where((gift) => gift.available && gift.coinPrice == 30);
       expect(thirty.length, inInclusiveRange(1, 2));
     });
 
@@ -31,9 +31,17 @@ void main() {
       ];
       expect(HumLiveGiftCatalog.hasOnlyApprovedPriceTiers, isTrue);
       for (final price in expected) {
-        expect(HumLiveGiftCatalog.gifts.any((gift) => gift.coinPrice == price), isTrue,
+        expect(HumLiveGiftCatalog.gifts.any((gift) => gift.available && gift.coinPrice == price), isTrue,
             reason: 'Missing approved tier: $price');
       }
+    });
+
+    test('proposed catalogue expansion stays disabled until prices are finalized', () {
+      final planned = HumLiveGiftCatalog.gifts.where((gift) => !gift.available).toList();
+      expect(planned, isNotEmpty);
+      expect(planned.every((gift) =>
+        const {'Popular', 'Lucky', 'Luxury', 'Royal'}.contains(gift.category)), isTrue);
+      expect(planned.every((gift) => gift.coinPrice >= 10), isTrue);
     });
 
     test('gift identifiers are unique', () {
