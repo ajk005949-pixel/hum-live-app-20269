@@ -290,10 +290,10 @@ class _ExplorePageState extends State<ExplorePage> {
             if (!allowedType) return false;
             if (_search.isEmpty) return true;
             final creator = (data['creatorName'] ?? '').toString().toLowerCase();
-            final gameName = (data['gameName'] ?? '').toString().toLowerCase();
+            final searchGameName = (data['gameName'] ?? '').toString().toLowerCase();
             final caption = (data['caption'] ?? '').toString().toLowerCase();
             return creator.contains(_search) ||
-                gameName.contains(_search) || caption.contains(_search);
+                searchGameName.contains(_search) || caption.contains(_search);
           }).toList();
 
 
