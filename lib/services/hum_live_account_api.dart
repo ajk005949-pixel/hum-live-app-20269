@@ -47,7 +47,7 @@ class HumLiveAccountApi {
     if (response.statusCode == 200) {
       final body = jsonDecode(response.body) as Map<String, dynamic>;
       final userId = body['userId']?.toString() ?? '';
-      if (!RegExp(r'^\\d{8}$').hasMatch(userId)) {
+      if (!RegExp(r'^\d{8}$').hasMatch(userId)) {
         throw const HumLiveApiException('The account service returned an invalid User ID.');
       }
       return userId;
