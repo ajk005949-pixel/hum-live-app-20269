@@ -221,6 +221,7 @@ class _HomePageState extends State<HomePage> {
       case 1:
         return ExplorePage(
           selectedCountry: selectedCountry,
+          selectedCountryFlag: _countryFlag(selectedCountry),
           onCountryTap: _chooseCountry,
         );
       case 2:
