@@ -34,6 +34,7 @@ class _WalletPageState extends State<WalletPage> {
   bool _isLoadingHistory = false;
   String? _walletHistoryMessage;
   bool _isSubmittingWithdrawal = false;
+  String? _pendingWithdrawalIdempotencyKey;
 
   @override
   void initState() {
@@ -430,10 +431,11 @@ class _WalletPageState extends State<WalletPage> {
         amountMinor: (amount * 100).round(),
         paymentMethod: _selectedMethod!,
         payoutDetails: payoutDetails,
-        idempotencyKey: _newWithdrawalIdempotencyKey(),
+        idempotencyKey: _pendingWithdrawalIdempotencyKey ??= _newWithdrawalIdempotencyKey(),
       );
       if (!mounted) return;
       _amountController.clear();
+      _pendingWithdrawalIdempotencyKey = null;
       await _loadEarningsBalance();
       await _loadTransactionHistory();
       _showMessage(
