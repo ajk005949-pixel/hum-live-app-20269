@@ -218,15 +218,13 @@ class _LoginPageState extends State<LoginPage> {
       UserCredential result;
 
       if (isCreatingAccount) {
-        result = await auth.createUserWithEmailAndPassword(
-          email: email,
-          password: password,
-        );
+        result = await auth
+            .createUserWithEmailAndPassword(email: email, password: password)
+            .timeout(const Duration(seconds: 30));
       } else {
-        result = await auth.signInWithEmailAndPassword(
-          email: email,
-          password: password,
-        );
+        result = await auth
+            .signInWithEmailAndPassword(email: email, password: password)
+            .timeout(const Duration(seconds: 30));
       }
 
       if (result.user != null) {
@@ -236,6 +234,8 @@ class _LoginPageState extends State<LoginPage> {
           signupCallingCode: isCreatingAccount ? signupCallingCode : null,
         );
       }
+    } on TimeoutException {
+      message('Email sign-in timed out. Please check your connection and try again.');
     } on FirebaseAuthException catch (e) {
       switch (e.code) {
         case 'user-not-found':
@@ -349,14 +349,22 @@ class _LoginPageState extends State<LoginPage> {
       }
 
       final user = result.user!;
+      // Profile lookup is helpful for first-time country setup, but it must
+      // never prevent an already-authenticated Google user from entering.
       stage = 'Private profile lookup';
-      final existingProfile = await firestore
-          .collection('users')
-          .doc(user.uid)
-          .get()
-          .timeout(const Duration(seconds: 20));
+      DocumentSnapshot<Map<String, dynamic>>? existingProfile;
+      try {
+        existingProfile = await firestore
+            .collection('users')
+            .doc(user.uid)
+            .get()
+            .timeout(const Duration(seconds: 12));
+      } on Object catch (e, stack) {
+        debugPrint('HUM LIVE optional Google profile lookup failed: $e');
+        debugPrintStack(stackTrace: stack);
+      }
 
-      if (!existingProfile.exists) {
+      if (existingProfile != null && !existingProfile.exists) {
         stage = 'New account country selection';
         final selection = await _chooseCountryForGoogleSignup();
         if (!mounted) return;
@@ -370,6 +378,8 @@ class _LoginPageState extends State<LoginPage> {
           signupCallingCode: selection['callingCode'],
         );
       } else {
+        // Existing profile OR unavailable profile lookup: completeAuthentication
+        // handles private-profile recovery and always navigates after Auth success.
         await completeAuthentication(user);
       }
     } on FirebaseAuthException catch (e) {
