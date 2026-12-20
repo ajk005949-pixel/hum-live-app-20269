@@ -272,6 +272,112 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
     }
   }
 
+  Future<Map<String, dynamic>> _guestSeatAction(String action, Map<String, dynamic> body) async {
+    final base = _apiBaseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    if (base.isEmpty) throw Exception('Live service is not configured.');
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) throw Exception('Please sign in again.');
+    final token = await user.getIdToken(true);
+    if (token == null) throw Exception('Please sign in again.');
+    final response = await http.post(Uri.parse('$base/api/live/guest-seat/$action'),
+      headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'},
+      body: jsonEncode(body)).timeout(const Duration(seconds: 20));
+    final data = jsonDecode(response.body);
+    if (data is! Map<String, dynamic>) throw Exception('Invalid guest seat response.');
+    if (response.statusCode != 200 || data['ok'] != true) throw Exception((data['error'] ?? 'Guest seat action failed.').toString());
+    return data;
+  }
+
+  Future<void> _requestGuestSeat() async {
+    if (_guestActionBusy || widget.isHost) return;
+    setState(() => _guestActionBusy = true);
+    try {
+      final result = await _guestSeatAction('request', {'roomId': widget.roomId});
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result['alreadyRequested'] == true ? 'Your request is already waiting for the host.' : 'Guest request sent to the host.')));
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))));
+    } finally { if (mounted) setState(() => _guestActionBusy = false); }
+  }
+
+  Future<void> _decideGuestRequest(String guestUid, String decision) async {
+    if (!widget.isHost || _guestActionBusy) return;
+    setState(() => _guestActionBusy = true);
+    try {
+      await _guestSeatAction('decide', {'roomId': widget.roomId, 'guestUid': guestUid, 'decision': decision});
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(decision == 'accept' ? 'Guest assigned to an available seat.' : 'Guest request rejected.')));
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))));
+    } finally { if (mounted) setState(() => _guestActionBusy = false); }
+  }
+
+  Future<void> _joinApprovedGuestSeat() async {
+    if (_guestActionBusy || widget.isHost) return;
+    setState(() => _guestActionBusy = true);
+    try {
+      await _disposeEngine();
+      if (!mounted) return;
+      setState(() { _joined = false; _connecting = true; _error = null; });
+      await _connect();
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))));
+    } finally { if (mounted) setState(() => _guestActionBusy = false); }
+  }
+
+  Future<void> _leaveGuestSeat() async {
+    if (!_isGuestPublisher || _guestActionBusy) return;
+    setState(() => _guestActionBusy = true);
+    try {
+      await _guestSeatAction('leave', {'roomId': widget.roomId});
+      await _disposeEngine();
+      if (!mounted) return;
+      setState(() { _isGuestPublisher = false; _joined = false; _connecting = true; });
+      await _connect();
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))));
+    } finally { if (mounted) setState(() => _guestActionBusy = false); }
+  }
+
+  Widget _guestSeatControls() {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return const SizedBox.shrink();
+    if (_isGuestPublisher) return Padding(padding: const EdgeInsets.all(12), child: FilledButton.icon(onPressed: _guestActionBusy ? null : _leaveGuestSeat, icon: const Icon(Icons.exit_to_app), label: const Text('Leave guest seat')));
+    if (widget.isHost) {
+      return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: FirebaseFirestore.instance.collection('guest_requests').where('roomId', isEqualTo: widget.roomId).where('status', isEqualTo: 'pending').snapshots(),
+        builder: (context, snapshot) {
+          final requests = snapshot.data?.docs ?? [];
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const Padding(padding: EdgeInsets.fromLTRB(16, 8, 16, 4), child: Text('Guest requests', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold))),
+            if (snapshot.hasError) const Padding(padding: EdgeInsets.all(12), child: Text('Guest requests are temporarily unavailable.', style: TextStyle(color: Colors.white70))),
+            if (requests.isEmpty && !snapshot.hasError) const Padding(padding: EdgeInsets.all(12), child: Text('No pending guest requests.', style: TextStyle(color: Colors.white70))),
+            ...requests.map((request) {
+              final guestUid = (request.data()['guestUid'] ?? '').toString();
+              final shortUid = guestUid.length > 10 ? guestUid.substring(0, 10) : guestUid;
+              return ListTile(dense: true, title: Text('Guest $shortUid', style: const TextStyle(color: Colors.white)), trailing: Wrap(spacing: 6, children: [
+                IconButton(onPressed: _guestActionBusy ? null : () => _decideGuestRequest(guestUid, 'accept'), icon: const Icon(Icons.check_circle, color: Colors.greenAccent)),
+                IconButton(onPressed: _guestActionBusy ? null : () => _decideGuestRequest(guestUid, 'reject'), icon: const Icon(Icons.cancel, color: Colors.redAccent)),
+              ]));
+            }),
+          ]);
+        },
+      );
+    }
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: _roomRef.snapshots(),
+      builder: (context, snapshot) {
+        final room = snapshot.data?.data() ?? {};
+        final seats = (room['seats'] as Map<String, dynamic>?) ?? {};
+        final seated = seats.values.any((seat) => seat is Map && seat['uid'] == uid);
+        if (room['isMultiGuest'] != true || room['status'] != 'live') return const SizedBox.shrink();
+        return Padding(padding: const EdgeInsets.all(12), child: FilledButton.icon(
+          onPressed: _guestActionBusy ? null : (seated ? _joinApprovedGuestSeat : _requestGuestSeat),
+          icon: Icon(seated ? Icons.video_call : Icons.group_add),
+          label: Text(_guestActionBusy ? 'Please wait…' : (seated ? 'Join your approved guest seat' : 'Request to join as guest')),
+          style: FilledButton.styleFrom(backgroundColor: humPink),
+        ));
+      },
+    );
+  }
   Future<void> _sendLiveChatMessage() async {
     final text = _liveChatController.text.trim();
     final user = FirebaseAuth.instance.currentUser;
