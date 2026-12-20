@@ -36,7 +36,7 @@ function doc(collection, id, fields) {
     Object.entries(fields).map(([k,v]) => [k,value(v)]),
   ) };
 }
-function installFetch(t, { incidentStatus = "verified", existingAdjustment = false } = {}) {
+function installFetch(t, { incidentStatus = "verified", existingAdjustment = false, outstanding = 0 } = {}) {
   const original = globalThis.fetch;
   const writes = [];
   globalThis.fetch = async (url, options = {}) => {
@@ -61,10 +61,10 @@ function installFetch(t, { incidentStatus = "verified", existingAdjustment = fal
         }
         if (key === name("premium_session_settlements", roomId)) return { found: doc("premium_session_settlements", roomId, {
           roomId, hostUid, premiumReviewStatus: "financial_adjustment_required",
-          balanceDeductedMinor: 2000, penaltyOutstandingMinor: 1000,
+          balanceDeductedMinor: 2000, penaltyOutstandingMinor: outstanding,
         }) };
         if (key === name("revenue_accounts", hostUid)) return { found: doc("revenue_accounts", hostUid, {
-          balanceMinor: 500, penaltyOutstandingMinor: 1000,
+          balanceMinor: 500, penaltyOutstandingMinor: outstanding,
         }) };
         return { missing: key };
       }));
@@ -88,7 +88,7 @@ test("verified platform incident refunds only the server-recorded penalty and re
     env, now: () => new Date("2026-12-20T12:00:00.000Z"),
   });
   assert.equal(result.refundMinor, 2000);
-  assert.equal(result.releasedOutstandingMinor, 1000);
+  assert.equal(result.releasedOutstandingMinor, 0);
   assert.equal(result.status, "completed");
   const accountWrite = writes.find(x => x.update?.name.endsWith("/revenue_accounts/host_test"));
   assert.equal(accountWrite.update.fields.balanceMinor.integerValue, "2500");
@@ -96,7 +96,17 @@ test("verified platform incident refunds only the server-recorded penalty and re
   assert.equal(writes.length, 4);
 });
 
-test("host report without verified platform incident cannot trigger a refund", async (t) => {
+
+test("unpaid aggregate penalty is not released without a per-session debt ledger", async (t) => {
+  const { writes } = installFetch(t, { outstanding: 1000 });
+  await assert.rejects(reconcilePremiumAppeal({
+    adminUid: "super-owner", appealId, incidentId,
+    note: "Verified incident but legacy debt cannot be attributed safely.",
+    env,
+  }), error => error.status === 409);
+  assert.equal(writes.length, 0);
+});
+\ntest("host report without verified platform incident cannot trigger a refund", async (t) => {
   const { writes } = installFetch(t, { incidentStatus: "reported" });
   await assert.rejects(reconcilePremiumAppeal({
     adminUid: "super-owner", appealId, incidentId,
