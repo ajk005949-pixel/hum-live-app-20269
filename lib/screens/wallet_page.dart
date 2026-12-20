@@ -388,7 +388,7 @@ class _WalletPageState extends State<WalletPage> {
               if (name.length < 2) return;
               if (isMobileWallet) {
                 final number = mobile.text.replaceAll(RegExp(r'\s+'), '');
-                if (!RegExp(r'^03\\d{9}
+                if (!RegExp(r'^03\d{9}
     final amountText = _amountController.text.trim();
     final amount = _action == _WalletAction.recharge
         ? int.tryParse(amountText)?.toDouble()
@@ -858,7 +858,7 @@ class _PaymentMethod {
                 final bankName = bank.text.trim();
                 final bankIban = iban.text.replaceAll(RegExp(r'\s+'), '').toUpperCase();
                 if (bankName.length < 2 ||
-                    !RegExp(r'^PK\\d{2}[A-Z0-9]{20,22}
+                    !RegExp(r'^PK\d{2}[A-Z0-9]{20,22}
     final amountText = _amountController.text.trim();
     final amount = _action == _WalletAction.recharge
         ? int.tryParse(amountText)?.toDouble()
