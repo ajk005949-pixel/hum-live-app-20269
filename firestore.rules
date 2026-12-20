@@ -260,6 +260,11 @@ service cloud.firestore {
           && request.auth.uid in resource.data.participants;
       }
 
+      function notBlocked(otherUid) {
+        return !exists(/databases/$(database)/documents/users/$(request.auth.uid)/blocked_users/$(otherUid))
+          && !exists(/databases/$(database)/documents/users/$(otherUid)/blocked_users/$(request.auth.uid));
+      }
+
       function validParticipants(data) {
         return data.participants is list
           && data.participants.size() == 2
@@ -267,6 +272,8 @@ service cloud.firestore {
           && data.participants[1] is string
           && data.participants[0] < data.participants[1]
           && request.auth.uid in data.participants
+          && notBlocked(data.participants[0] == request.auth.uid
+            ? data.participants[1] : data.participants[0])
           && chatId == data.participants[0] + '_' + data.participants[1];
       }
 
@@ -281,6 +288,11 @@ service cloud.firestore {
         && request.resource.data.participantNames.keys().hasOnly(
           request.resource.data.participants
         )
+        && request.resource.data.participantNames.keys().hasAll(
+          request.resource.data.participants
+        )
+        && request.resource.data.participantNames[request.auth.uid]
+          == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.name
         && request.resource.data.updatedAt == request.time;
 
       allow update: if isParticipant()
@@ -297,6 +309,12 @@ service cloud.firestore {
           && request.resource.data.lastMessage.size() > 0
           && request.resource.data.lastMessage.size() <= 2000
           && request.resource.data.lastSenderId == request.auth.uid)
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastSenderId'])
+          || request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastMessage'])
+          && request.resource.data.lastSenderId == request.auth.uid)
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['participantNames'])
+          || request.resource.data.participantNames[request.auth.uid]
+            == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.name)
         && request.resource.data.updatedAt == request.time;
 
       allow delete: if false;
@@ -310,6 +328,7 @@ service cloud.firestore {
 
         allow create: if signedIn()
           && request.auth.uid in parentParticipants()
+          && notBlocked(request.resource.data.receiverId)
           && request.resource.data.keys().hasOnly([
             'messageId', 'senderId', 'receiverId', 'text', 'createdAt', 'type'
           ])
