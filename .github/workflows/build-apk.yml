@@ -257,17 +257,11 @@ jobs:
           grep -E 'namespace|applicationId|ndkVersion|compileSdk' android/app/build.gradle.kts
           grep -q 'compileSdk = 36' android/app/build.gradle.kts
 
-      - name: Get SHA fingerprints
+      - name: Verify release build inputs
         run: |
-          cd android
-          chmod +x gradlew
-
-          echo "===== HUM LIVE SHA FINGERPRINTS ====="
-
-          ./gradlew :app:signingReport \
-            --console=plain --no-daemon
-
-          echo "===== SIGNING REPORT COMPLETED ====="
+          test -f android/app/google-services.json
+          test -f android/app/build.gradle.kts
+          echo "Firebase package configuration is present."
 
       - name: Build HUM LIVE APK
         run: flutter build apk --release --dart-define=HUM_LIVE_API_BASE_URL="https://hum-live-agora-token.ajk005949.workers.dev"
