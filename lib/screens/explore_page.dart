@@ -28,6 +28,9 @@ class _ExplorePageState extends State<ExplorePage> {
 
   Query<Map<String, dynamic>> get _posts {
     final storedCategory = _category.toLowerCase();
+    final rankingField = _category == 'Hot'
+        ? 'hotScore'
+        : (_category == 'Popular' ? 'popularityScore' : 'gameTrendingScore');
     Query<Map<String, dynamic>> query = FirebaseFirestore.instance
         .collection('discover_posts')
         .where('isPublished', isEqualTo: true)
@@ -35,7 +38,10 @@ class _ExplorePageState extends State<ExplorePage> {
     if (widget.selectedCountry != 'All Countries') {
       query = query.where('country', isEqualTo: widget.selectedCountry);
     }
-    return query.orderBy('createdAt', descending: true).limit(40);
+    // Ranking scores are server-owned; clients cannot publish or change posts.
+    return query.orderBy(rankingField, descending: true)
+        .orderBy('createdAt', descending: true)
+        .limit(40);
   }
 
   Query<Map<String, dynamic>> get _liveRooms {
@@ -283,20 +289,7 @@ class _ExplorePageState extends State<ExplorePage> {
                 gameName.contains(_search) || caption.contains(_search);
           }).toList();
 
-          // Hot/Popular use trusted server ranking fields when present; otherwise
-          // retain the Firestore newest-first order without inventing engagement.
-          final rankingField = _category == 'Hot' ? 'hotScore' : 'popularityScore';
-          posts.sort((a, b) {
-            final av = a.data()[rankingField];
-            final bv = b.data()[rankingField];
-            if (av is num && bv is num) return bv.compareTo(av);
-            if (av is num) return -1;
-            if (bv is num) return 1;
-            final at = a.data()['createdAt'];
-            final bt = b.data()['createdAt'];
-            if (at is Timestamp && bt is Timestamp) return bt.compareTo(at);
-            return 0;
-          });
+
 
           if (rooms.isEmpty && posts.isEmpty) {
             return _FeedState(
