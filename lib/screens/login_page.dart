@@ -30,6 +30,7 @@ class _LoginPageState extends State<LoginPage> {
   bool registering = false;
   bool hidePassword = true;
   bool hideConfirm = true;
+  bool _restoringSession = false;
   String signupCountry = 'Pakistan';
   String signupCallingCode = '+92';
 
@@ -45,6 +46,25 @@ class _LoginPageState extends State<LoginPage> {
     'Turkey': '+90',
     'Canada': '+1',
   };
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _restoreExistingSession());
+  }
+
+  Future<void> _restoreExistingSession() async {
+    final user = auth.currentUser;
+    if (user == null || _restoringSession || loading || !mounted) return;
+    _restoringSession = true;
+    setState(() => loading = true);
+    try {
+      await completeAuthentication(user);
+    } finally {
+      _restoringSession = false;
+      if (mounted) setState(() => loading = false);
+    }
+  }
 
   @override
   void dispose() {
