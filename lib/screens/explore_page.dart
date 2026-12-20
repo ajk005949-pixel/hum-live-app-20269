@@ -2,7 +2,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import '../main.dart';
-import 'leaderboard_page.dart';
 import 'live_room_page.dart';
 
 /// Discover is a mixed visual feed of live rooms, videos and photos.
@@ -129,9 +128,10 @@ class _ExplorePageState extends State<ExplorePage> {
   Widget _postCard(QueryDocumentSnapshot<Map<String, dynamic>> post) {
     final data = post.data();
     final type = (data['mediaType'] ?? 'image').toString().toLowerCase();
-    final isVideo = type == 'video';
-    final image = (data['thumbnailUrl'] ?? data['mediaUrl'] ?? '').toString();
-    final creator = (data['creatorName'] ?? 'HUM LIVE Creator').toString();
+    final isGame = type == 'game' || type == 'gaming_game' || data['gameName'] != null;
+    final isVideo = type == 'video' || type == 'game_video';
+    final image = (data['gameCoverUrl'] ?? data['thumbnailUrl'] ?? data['mediaUrl'] ?? '').toString();
+    final creator = (data['creatorName'] ?? data['gameName'] ?? 'HUM LIVE Creator').toString();
     final caption = (data['caption'] ?? '').toString();
     if (_search.isNotEmpty &&
         !creator.toLowerCase().contains(_search) &&
@@ -155,7 +155,7 @@ class _ExplorePageState extends State<ExplorePage> {
             backgroundColor: Color(0x99000000),
             child: Icon(Icons.play_arrow, color: Colors.white, size: 29),
           )),
-          Positioned(left: 7, top: 7, child: _tag(isVideo ? 'VIDEO' : 'PHOTO')),
+          Positioned(left: 7, top: 7, child: _tag(isGame ? 'GAME' : (isVideo ? 'VIDEO' : 'PHOTO'))),
         ])),
         Padding(
           padding: const EdgeInsets.all(9),
@@ -258,7 +258,7 @@ class _ExplorePageState extends State<ExplorePage> {
             );
           }
 
-          final rooms = (liveSnapshot.data?.docs ?? []).where((room) {
+          final rooms = (_category == 'Gaming' ? <QueryDocumentSnapshot<Map<String, dynamic>>>[] : (liveSnapshot.data?.docs ?? [])).where((room) {
             if (_search.isEmpty) return true;
             final data = room.data();
             final title = (data['title'] ?? '').toString().toLowerCase();
@@ -275,13 +275,30 @@ class _ExplorePageState extends State<ExplorePage> {
             return creator.contains(_search) || caption.contains(_search);
           }).toList();
 
+          // Hot/Popular use trusted server ranking fields when present; otherwise
+          // retain the Firestore newest-first order without inventing engagement.
+          final rankingField = _category == 'Hot' ? 'hotScore' : 'popularityScore';
+          posts.sort((a, b) {
+            final av = a.data()[rankingField];
+            final bv = b.data()[rankingField];
+            if (av is num && bv is num) return bv.compareTo(av);
+            if (av is num) return -1;
+            if (bv is num) return 1;
+            final at = a.data()['createdAt'];
+            final bt = b.data()['createdAt'];
+            if (at is Timestamp && bt is Timestamp) return bt.compareTo(at);
+            return 0;
+          });
+
           if (rooms.isEmpty && posts.isEmpty) {
             return _FeedState(
               icon: _category == 'Gaming'
                   ? Icons.sports_esports_outlined
                   : Icons.photo_library_outlined,
               title: 'Nothing to show yet',
-              subtitle: 'Live streams, published photos and videos will appear here when available.',
+              subtitle: _category == 'Gaming'
+                  ? 'Trending games and approved gaming photos or videos will appear here.'
+                  : 'Trending or popular creators’ photos and videos will appear here.' ,
             );
           }
 
@@ -320,16 +337,10 @@ class _ExplorePageState extends State<ExplorePage> {
         const SizedBox(height: 13),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 15),
-          child: Row(children: [
-            const Expanded(child: Text('Trending now', style: TextStyle(
-              fontSize: 19, fontWeight: FontWeight.bold))),
-            IconButton(
-              tooltip: 'Top Rankings',
-              onPressed: () => Navigator.push(context,
-                MaterialPageRoute(builder: (_) => const LeaderboardPage())),
-              icon: const Icon(Icons.emoji_events_outlined, color: humPink),
-            ),
-          ]),
+          child: Text(
+            _category == 'Gaming' ? 'Trending Games' : (_category == 'Hot' ? 'Trending now' : 'Popular creators'),
+            style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
+          ),
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 15),
