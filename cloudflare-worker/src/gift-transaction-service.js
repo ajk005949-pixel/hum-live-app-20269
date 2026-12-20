@@ -317,6 +317,20 @@ export async function sendGiftTransaction({
     );
 
     const writes = [];
+    // Accumulate the host's Premium-session share atomically with each gift.
+    if (room.premiumEntryEnabled === true) {
+      const sessionEarnings = room.sessionHostEarningsMinor ?? 0;
+      if (!Number.isSafeInteger(sessionEarnings) || sessionEarnings < 0 ||
+          !Number.isSafeInteger(sessionEarnings + allocation.streamerAmountMinor)) {
+        throw new Error("Premium session earnings contain invalid data.");
+      }
+      writes.push(updateWrite(
+        roomName,
+        { sessionHostEarningsMinor: sessionEarnings + allocation.streamerAmountMinor },
+        true,
+        ["sessionHostEarningsMinor"],
+      ));
+    }
     writes.push(updateWrite(
       senderWalletName,
       {
@@ -333,12 +347,24 @@ export async function sendGiftTransaction({
       const existing = revenueDocuments.get(accountName);
       const existingFields = decodeDocument(existing);
       const balanceMinor = existingFields?.balanceMinor ?? 0;
-      if (!Number.isSafeInteger(balanceMinor) || balanceMinor < 0 ||
-          !Number.isSafeInteger(balanceMinor + creditMinor)) {
+      const penaltyOutstandingMinor = existingFields?.penaltyOutstandingMinor ?? 0;
+      if (![balanceMinor, penaltyOutstandingMinor].every(
+        (value) => Number.isSafeInteger(value) && value >= 0,
+      )) {
         throw new Error("Revenue account contains invalid balance data.");
       }
+      // Recover an uncovered Premium early-end penalty from the host's later credits.
+      const recoverable = accountId === intent.receiverUid
+        ? Math.min(creditMinor, penaltyOutstandingMinor)
+        : 0;
+      const nextBalance = balanceMinor + creditMinor - recoverable;
+      const nextOutstanding = penaltyOutstandingMinor - recoverable;
+      if (!Number.isSafeInteger(nextBalance) || !Number.isSafeInteger(nextOutstanding)) {
+        throw new Error("Revenue account totals exceed the safe integer limit.");
+      }
       const fields = {
-        balanceMinor: balanceMinor + creditMinor,
+        balanceMinor: nextBalance,
+        penaltyOutstandingMinor: nextOutstanding,
         currency: "PKR",
         updatedAt: new Date().toISOString(),
       };
