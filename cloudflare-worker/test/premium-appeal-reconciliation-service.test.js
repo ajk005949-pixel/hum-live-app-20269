@@ -106,7 +106,8 @@ test("unpaid aggregate penalty is not released without a per-session debt ledger
   }), error => error.status === 409);
   assert.equal(writes.length, 0);
 });
-\ntest("host report without verified platform incident cannot trigger a refund", async (t) => {
+
+test("host report without verified platform incident cannot trigger a refund", async (t) => {
   const { writes } = installFetch(t, { incidentStatus: "reported" });
   await assert.rejects(reconcilePremiumAppeal({
     adminUid: "super-owner", appealId, incidentId,
