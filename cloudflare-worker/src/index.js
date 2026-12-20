@@ -18,6 +18,7 @@ import {
   decidePremiumSessionAppeal,
 } from "./premium-technical-review-service.js";
 import { ensureNumericUserId } from "./numeric-user-id-service.js";
+import { setStreamerCapability } from "./streamer-approval-service.js";
 import { sendPrivateTextMessage, markPrivateChatRead } from "./private-chat-service.js";
 import { registerPushToken, disablePushToken, sendPrivateChatPush } from "./push-notification-service.js";
 import { listWalletTransactions } from "./wallet-history-service.js";
@@ -245,6 +246,49 @@ export default {
       }
     }
 
+    if (request.method === "GET" && url.pathname.startsWith("/api/super-owner/users/by-id/")) {
+      try {
+        if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON || !env.SUPER_OWNER_UID) return json({ error: "Super Owner user lookup is not configured." }, 503);
+        const { uid, role } = await verifyFirebaseToken(request, env);
+        if (uid !== env.SUPER_OWNER_UID || role !== "Super Owner") return json({ error: "Super Owner access is required." }, 403);
+        const numericId = url.pathname.split("/").pop();
+        if (!/^\d{9}$/.test(numericId)) return json({ error: "A valid 9-digit User ID is required." }, 400);
+        const accessToken = await getFirestoreAccessToken(env);
+        let reverse;
+        try { reverse = await getFirestoreDocument(env, accessToken, "user_ids/" + numericId); }
+        catch (error) { if (error.status === 404) return json({ error: "User not found." }, 404); throw error; }
+        const targetUid = reverse.fields?.uid?.stringValue;
+        if (typeof targetUid !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(targetUid)) return json({ error: "User ID index requires administrator review." }, 409);
+        const profile = await getFirestoreDocument(env, accessToken, "users/" + targetUid).catch((error) => error.status === 404 ? null : Promise.reject(error));
+        if (!profile) return json({ error: "User profile is not available." }, 404);
+        const fields = Object.fromEntries(Object.entries(profile.fields || {}).map(([key, value]) => [key, firestoreValue(value)]));
+        return json({ ok: true, user: { userId: Number(numericId), targetUid, name: typeof fields.name === "string" ? fields.name : "HUM LIVE User", role: typeof fields.role === "string" ? fields.role : "User", isStreamer: fields.isStreamer === true } });
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 : error.status || (error instanceof TypeError ? 400 : 500);
+        return json({ error: status === 401 ? "Authentication required." : status === 403 ? "Super Owner access is required." : status === 404 ? "User not found." : status === 409 ? "User ID index requires administrator review." : status === 503 ? "Super Owner user lookup is not configured." : "Could not look up this User ID." }, status);
+      }
+    }
+    if (request.method === "POST" && url.pathname === "/api/super-owner/streamers/approval") {
+      try {
+        if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON || !env.SUPER_OWNER_UID) {
+          return json({ error: "Streamer approval service is not configured." }, 503);
+        }
+        const { uid, role } = await verifyFirebaseToken(request, env);
+        if (uid !== env.SUPER_OWNER_UID || role !== "Super Owner") {
+          return json({ error: "Super Owner access is required." }, 403);
+        }
+        const rawBody = await request.text();
+        if (rawBody.length > 2048) return json({ error: "Request is too large." }, 413);
+        let body;
+        try { body = JSON.parse(rawBody); }
+        catch { return json({ error: "A valid JSON request is required." }, 400); }
+        const result = await setStreamerCapability({ actorUid: uid, role, targetUid: body.targetUid, approved: body.approved, env, getAccessToken: getFirestoreAccessToken });
+        return json({ ok: true, ...result });
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 : error.status || (error instanceof TypeError ? 400 : 500);
+        return json({ error: status === 401 ? "Authentication required." : status === 400 ? "Streamer approval request is invalid." : status === 403 ? "Super Owner access is required." : status === 404 ? "Target User account was not found." : status === 409 ? "Target account or audit record requires review." : status === 503 ? "Streamer approval service is not configured." : "Could not update streamer approval." }, status);
+      }
+    }
     if (request.method === "POST" && url.pathname === "/api/account/deletion-request") {
       try {
         if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON) {

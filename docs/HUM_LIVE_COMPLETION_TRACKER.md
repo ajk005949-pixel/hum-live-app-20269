@@ -154,3 +154,24 @@ Branch: `feature/secure-withdrawal-workflow` (stacked on `feature/wallet-earning
 - [ ] Run the combined Android APK build and inspect artifacts.
 - [ ] Configure `WITHDRAWAL_ENCRYPTION_KEY` and `SUPER_OWNER_UID` as Cloudflare secrets/bindings before enabling requests in production.
 - [ ] Add payout-provider execution only after merchant onboarding, key management, reconciliation, and verified webhook processing; approval must not be confused with payment.
+
+
+## Streamer capability approval batch
+
+Branch: `feature/super-owner-streamer-approval` (stacked on the dashboard role consistency fixes).
+
+- [x] Add a Super Owner-only Worker endpoint to approve or revoke streamer capability on an existing User account.
+- [x] Require both the verified `Super Owner` custom claim and configured `SUPER_OWNER_UID`.
+- [x] Preserve the three-role model: account remains `User`; only trusted `isStreamer` capability changes.
+- [x] Reject Agency Owner/Super Owner target profiles.
+- [x] Write immutable audit event with actor, target, old/new values, and timestamp in the same Firestore transaction.
+- [x] Make repeated approval/revocation idempotent; client cannot write the capability.
+- [x] Add a Super Owner screen to search/select a User by numeric User ID and call this endpoint.
+- [ ] Run Worker tests, Cloudflare validation, and combined Android build.
+- [ ] Configure `SUPER_OWNER_UID` and Firebase service-account secrets securely in Cloudflare.
+- [ ] Test with separate Super Owner, Agency Owner, streamer, and ordinary User accounts.
+
+
+## Latest build repair
+- Repaired `lib/services/hum_live_streamer_admin_api.dart` after Flutter analysis exposed duplicated methods and malformed class structure.
+- Numeric User ID validation uses a strict nine-digit pattern; rerun Flutter tests and Android APK build before considering this work validated.
