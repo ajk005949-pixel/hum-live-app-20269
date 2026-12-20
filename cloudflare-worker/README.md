@@ -93,3 +93,11 @@ This source package is not a completed deployment. It must be installed, configu
 - The Flutter host end action calls the Worker; Firestore rules deny clients direct room-ending writes so the financial settlement cannot be bypassed.
 - The Premium start timestamp is written only on first activation and is not reset when room settings are edited.
 - This is source-code integration only until CI passes, the Worker is deployed with the required service-account secret, and end-to-end tests are completed. Verified technical incident exemptions and appeal review remain separate safeguards; a host report alone never cancels a penalty.
+
+
+## Premium technical appeal and review
+
+- `POST /api/premium-session/appeal` — the authenticated host of an ended Premium session may submit one report with a category and description. The report is unverified evidence only.
+- `GET /api/super-owner/premium-session-appeals` and `POST /api/super-owner/premium-session-appeals/decision` — Super Owner-only pending queue and audited decisions.
+- The host is offered the report form after an early-end deduction. A report does not automatically cancel a penalty or move money.
+- Super Owner may uphold the penalty or flag the case for separate financial review. A verified platform incident signal and reconciled refund/adjustment workflow are still required before any technical exemption changes money.
