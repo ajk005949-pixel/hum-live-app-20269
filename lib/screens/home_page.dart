@@ -152,6 +152,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _loadFollowingHostUids() async {
+    if (mounted) setState(() => _followingLoaded = false);
     final user = _auth.currentUser;
     if (user == null) {
       if (mounted) setState(() => _followingLoaded = true);
@@ -361,7 +362,7 @@ class _HomePageState extends State<HomePage> {
                       }
                     },
                     decoration: InputDecoration(
-                      hintText: 'Search live rooms',
+                      hintText: 'Search rooms or numeric User ID',
                       prefixIcon: const Icon(Icons.search, size: 20),
                       filled: true,
                       fillColor: Colors.white,
@@ -401,7 +402,10 @@ class _HomePageState extends State<HomePage> {
               return ChoiceChip(
                 label: Text(category),
                 selected: selected,
-                onSelected: (_) => setState(() => selectedHomeCategory = category),
+                onSelected: (_) {
+                  setState(() => selectedHomeCategory = category);
+                  if (category == 'Following') _loadFollowingHostUids();
+                },
                 selectedColor: humPink,
                 backgroundColor: Colors.white,
                 labelStyle: TextStyle(
@@ -624,7 +628,12 @@ class _HomePageState extends State<HomePage> {
       body: _selectedPage(),
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: selectedIndex,
-        onTap: (index) => setState(() => selectedIndex = index),
+        onTap: (index) {
+          setState(() => selectedIndex = index);
+          if (index == 0 && selectedHomeCategory == 'Following') {
+            _loadFollowingHostUids();
+          }
+        },
         type: BottomNavigationBarType.fixed,
         backgroundColor: Colors.white,
         selectedItemColor: humPink,
