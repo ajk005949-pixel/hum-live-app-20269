@@ -137,14 +137,27 @@ class _ChatPageState extends State<ChatPage> {
       final realOtherName =
           (otherProfile.data()?['name'] ?? otherName).toString();
 
-      await chatRef.set({
-        'participants': ([currentUid, otherUid]..sort()),
-        'participantNames': {
-          currentUid: myName,
-          otherUid: realOtherName,
-        },
-        'updatedAt': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
+      final existingChat = await chatRef.get();
+      if (!existingChat.exists) {
+        await chatRef.set({
+          'participants': ([currentUid, otherUid]..sort()),
+          'participantNames': {
+            currentUid: myName,
+            otherUid: realOtherName,
+          },
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      } else {
+        final existingNames = Map<String, dynamic>.from(
+          existingChat.data()?['participantNames'] ?? {},
+        );
+        if (existingNames[currentUid] != myName) {
+          await chatRef.set({
+            'participantNames': {currentUid: myName},
+            'updatedAt': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+        }
+      }
 
       if (!mounted) return;
 
