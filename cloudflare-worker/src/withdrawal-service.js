@@ -291,21 +291,24 @@ export async function listPendingWithdrawals({
   const docs = await queryCollection(
     env, accessToken, "withdrawal_requests", [{ field: "status", value: "pending" }], 100,
   );
-  return docs.map((document) => {
+  const results = [];
+  for (const document of docs) {
     const data = decodeDocument(document);
     const requestId = document.name?.split("/").pop();
     if (!requestId || typeof data.userId !== "string" ||
         !Number.isSafeInteger(data.amountMinor) || data.amountMinor <= 0 ||
-        data.currency !== "PKR" || !METHODS.has(data.paymentMethod)) {
+        data.currency !== "PKR" || !METHODS.has(data.paymentMethod) ||
+        data.status !== "pending") {
       throw Object.assign(new Error("A pending withdrawal requires manual review."), { status: 409 });
     }
-    return {
+    results.push({
       requestId, userId: data.userId, amountMinor: data.amountMinor,
       paymentMethod: data.paymentMethod, status: data.status,
       requestedAt: data.requestedAt,
       payoutDetails: await decryptPayoutDetails(data, env),
-    };
-  });
+    });
+  }
+  return results;
 }
 
 export async function decideWithdrawalRequest({
