@@ -641,12 +641,21 @@ class _ChatPageState extends State<ChatPage> {
       return const Center(child: Text('Search HUM LIVE users.'));
     }
 
+    final numericIdQuery = int.tryParse(query);
+    final profiles = _firestore.collection('public_profiles');
+    final profileStream = numericIdQuery != null
+        ? profiles
+            .where('isPrivate', isEqualTo: false)
+            .where('numericUserId', isEqualTo: numericIdQuery)
+            .limit(20)
+            .snapshots()
+        : profiles
+            .where('isPrivate', isEqualTo: false)
+            .limit(100)
+            .snapshots();
+
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-      stream: _firestore
-          .collection('public_profiles')
-          .where('isPrivate', isEqualTo: false)
-          .limit(100)
-          .snapshots(),
+      stream: profileStream,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
           return const Center(
@@ -666,8 +675,11 @@ class _ChatPageState extends State<ChatPage> {
           final data = doc.data();
           final name = (data['name'] ?? '').toString().toLowerCase();
           final country = (data['country'] ?? '').toString().toLowerCase();
+          final numericId = data['numericUserId']?.toString() ?? '';
 
-          return name.contains(query) || country.contains(query);
+          return numericIdQuery != null
+              ? numericId == numericIdQuery.toString()
+              : name.contains(query) || country.contains(query);
         }).toList();
 
         if (matches.isEmpty) {
@@ -705,6 +717,9 @@ class _ChatPageState extends State<ChatPage> {
                   style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
                 subtitle: Text(
+                  (data['numericUserId'] is int
+                      ? 'ID: ${data['numericUserId']} · '
+                      : '') +
                   (data['country'] ?? 'HUM LIVE Member').toString(),
                 ),
                 trailing: const Icon(Icons.chat_bubble_outline, color: humPink),
