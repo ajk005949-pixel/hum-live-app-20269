@@ -348,6 +348,7 @@ class _ExplorePageState extends State<ExplorePage> {
     final mediaType = (data['mediaType'] ?? 'image').toString().toLowerCase();
     final isVideo = mediaType == 'video';
     final mediaUrl = (data['thumbnailUrl'] ?? data['mediaUrl'] ?? '').toString();
+    final playbackUrl = (data['mediaUrl'] ?? '').toString();
     final creator = (data['creatorName'] ?? 'HUM LIVE Creator').toString();
     final caption = (data['caption'] ?? '').toString();
     final likes = _number(data, 'likeCount');
@@ -367,8 +368,8 @@ class _ExplorePageState extends State<ExplorePage> {
               fit: StackFit.expand,
               children: [
                 GestureDetector(
-                  onTap: isVideo && mediaUrl.startsWith('https://')
-                      ? () => _openVideo(mediaUrl)
+                  onTap: isVideo && playbackUrl.startsWith('https://')
+                      ? () => _openVideo(playbackUrl)
                       : null,
                   child: mediaUrl.startsWith('https://')
                   ? Image.network(mediaUrl, fit: BoxFit.cover,
