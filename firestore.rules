@@ -9,18 +9,448 @@ service cloud.firestore {
       return signedIn() && request.auth.token.role == 'Super Owner';
     }
 
+    // The searchable signup picker supplies canonical country names and
+    // international calling codes. Keep the stored values bounded and
+    // syntactically valid; country/code pairs are not used for authentication.
     function validSignupCountry(country, callingCode) {
-      return
-        (country == 'Pakistan' && callingCode == '+92') ||
-        (country == 'India' && callingCode == '+91') ||
-        (country == 'United Arab Emirates' && callingCode == '+971') ||
-        (country == 'Saudi Arabia' && callingCode == '+966') ||
-        (country == 'United Kingdom' && callingCode == '+44') ||
-        (country == 'United States' && callingCode == '+1') ||
-        (country == 'Bangladesh' && callingCode == '+880') ||
-        (country == 'Afghanistan' && callingCode == '+93') ||
-        (country == 'Turkey' && callingCode == '+90') ||
-        (country == 'Canada' && callingCode == '+1');
+      return country is string
+        && country.size() > 0
+        && country.size() <= 80
+        && callingCode is string
+        && callingCode.matches('^[+][1-9][0-9]{0,2}
+
+    match /users/{userId} {
+      // Users may read their own private profile and edit only approved self-service fields.
+      // Roles, wallet balances, counters and verification flags remain protected.
+      allow get: if signedIn() && request.auth.uid == userId;
+      allow list: if false;
+
+      // New accounts may create only their own basic User profile.
+      // Privileged roles, balances and counters cannot be client-selected.
+      allow create: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly([
+          'uid', 'name', 'email', 'role', 'country', 'callingCode',
+          'photoUrl', 'followersCount', 'followingCount', 'friendsCount',
+          'vipLevel', 'aboutMe', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.uid == userId
+        && request.resource.data.role == 'User'
+        && request.resource.data.email == (request.auth.token.email == null ? '' : request.auth.token.email)
+        && (!('liveTitlePreference' in request.resource.data)
+          || (request.resource.data.liveTitlePreference is string
+            && request.resource.data.liveTitlePreference.size() <= 100))
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 50
+        && validSignupCountry(request.resource.data.country, request.resource.data.callingCode)
+        && request.resource.data.photoUrl is string
+        && request.resource.data.photoUrl.size() <= 2048
+        && request.resource.data.followersCount == 0
+        && request.resource.data.followingCount == 0
+        && request.resource.data.friendsCount == 0
+        && request.resource.data.vipLevel == 0
+        && request.resource.data.aboutMe == ''
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name', 'email', 'aboutMe', 'photoUrl', 'updatedAt', 'liveTitlePreference',
+          'notificationsEnabled', 'isPrivate', 'darkModeEnabled',
+          'lowInternetMode', 'language'
+        ])
+        && request.resource.data.email == (request.auth.token.email == null ? '' : request.auth.token.email)
+        && (!('notificationsEnabled' in request.resource.data)
+          || request.resource.data.notificationsEnabled is bool)
+        && (!('isPrivate' in request.resource.data)
+          || request.resource.data.isPrivate is bool)
+        && (!('darkModeEnabled' in request.resource.data)
+          || request.resource.data.darkModeEnabled is bool)
+        && (!('lowInternetMode' in request.resource.data)
+          || request.resource.data.lowInternetMode is bool)
+        && (!('language' in request.resource.data)
+          || request.resource.data.language in ['اردو', 'English'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 50
+        && request.resource.data.country is string
+        && request.resource.data.country.size() > 0
+        && request.resource.data.country.size() <= 80
+        && request.resource.data.callingCode is string
+        && request.resource.data.callingCode.size() <= 8
+        && request.resource.data.aboutMe is string
+        && request.resource.data.aboutMe.size() <= 160
+        && request.resource.data.photoUrl is string
+        && request.resource.data.photoUrl.size() <= 2048;
+
+      allow delete: if false;
+
+      // Each user owns only their private blocked-user subcollection.
+      match /blocked_users/{blockedUserId} {
+        allow get, list: if signedIn() && request.auth.uid == userId;
+
+        allow create: if signedIn()
+          && request.auth.uid == userId
+          && blockedUserId != userId
+          && request.resource.data.keys().hasOnly([
+            'blockedUserId', 'createdAt'
+          ])
+          && request.resource.data.blockedUserId == blockedUserId
+          && request.resource.data.createdAt == request.time;
+
+        allow delete: if signedIn() && request.auth.uid == userId;
+        allow update: if false;
+      }
+    }
+
+    // Public, email-free profile documents used by Explore.
+    // Private profiles are visible only to their owner and are excluded from public discovery.
+    match /public_profiles/{userId} {
+      allow get, list: if signedIn()
+        && (request.auth.uid == userId || resource.data.isPrivate == false);
+
+      allow create: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly([
+          'uid', 'name', 'country', 'photoUrl', 'aboutMe', 'isPrivate', 'updatedAt'
+        ])
+        && request.resource.data.uid == userId
+        && exists(/databases/$(database)/documents/users/$(userId))
+        && request.resource.data.country == get(/databases/$(database)/documents/users/$(userId)).data.country
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 50
+        && request.resource.data.country is string
+        && request.resource.data.country.size() <= 80
+        && request.resource.data.photoUrl is string
+        && request.resource.data.photoUrl.size() <= 2048
+        && request.resource.data.aboutMe is string
+        && request.resource.data.aboutMe.size() <= 160
+        && request.resource.data.isPrivate is bool
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name', 'photoUrl', 'aboutMe', 'isPrivate', 'updatedAt'
+        ])
+        && request.resource.data.uid == userId
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 50
+        && request.resource.data.country is string
+        && request.resource.data.country.size() <= 80
+        && request.resource.data.photoUrl is string
+        && request.resource.data.photoUrl.size() <= 2048
+        && request.resource.data.aboutMe is string
+        && request.resource.data.aboutMe.size() <= 160
+        && request.resource.data.isPrivate is bool
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if false;
+    }
+
+    // A user can create or remove only their own follow edge.
+    // Followers/following counters remain server-managed and cannot be forged by clients.
+    match /follows/{followId} {
+      // Permit checking a user's own deterministic follow document before it exists.
+      allow get: if signedIn()
+        && (
+          followId.matches('^' + request.auth.uid + '_.*$')
+          || resource.data.targetUid == request.auth.uid
+        );
+
+      // Queries must be constrained to follows made by or directed to this user.
+      allow list: if signedIn()
+        && (
+          resource.data.followerUid == request.auth.uid
+          || resource.data.targetUid == request.auth.uid
+        );
+
+      // Only create a follow edge for a public profile; counters are server-managed.
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly([
+          'followerUid', 'targetUid', 'createdAt'
+        ])
+        && request.resource.data.followerUid == request.auth.uid
+        && request.resource.data.targetUid is string
+        && request.resource.data.targetUid != request.auth.uid
+        && followId == request.auth.uid + '_' + request.resource.data.targetUid
+        && request.resource.data.createdAt == request.time
+        && exists(/databases/$(database)/documents/public_profiles/$(request.resource.data.targetUid))
+        && get(/databases/$(database)/documents/public_profiles/$(request.resource.data.targetUid)).data.isPrivate == false;
+
+      allow delete: if signedIn()
+        && resource.data.followerUid == request.auth.uid;
+      allow update: if false;
+    }
+
+    match /live_rooms/{roomId} {
+      allow read: if signedIn();
+
+      allow create: if signedIn()
+        && request.resource.data.hostUid == request.auth.uid
+        && request.resource.data.roomId == roomId
+        && request.resource.data.status == 'live'
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 100
+        && request.resource.data.seats is map
+        && request.resource.data.keys().hasOnly([
+          'roomId', 'title', 'hostUid', 'hostName', 'country',
+          'status', 'createdAt', 'seats', 'isPkBattle', 'liveType',
+          'roomType', 'isMultiGuest', 'maxGuests'
+        ])
+        && (!('isPkBattle' in request.resource.data)
+          || request.resource.data.isPkBattle is bool)
+        && (!('liveType' in request.resource.data)
+          || request.resource.data.liveType in ['Normal', 'PK'])
+        && (!('roomType' in request.resource.data)
+          || request.resource.data.roomType in ['Normal', 'PK', 'Multiple Guest'])
+        && (!('isMultiGuest' in request.resource.data)
+          || request.resource.data.isMultiGuest is bool)
+        && (!('maxGuests' in request.resource.data)
+          || request.resource.data.maxGuests in [1, 6])
+        && (!('isMultiGuest' in request.resource.data)
+          || request.resource.data.isMultiGuest != true
+          || (request.resource.data.maxGuests == 6
+            && request.resource.data.seats.keys().hasOnly([
+              'seat1', 'seat2', 'seat3', 'seat4', 'seat5'
+            ])
+            && request.resource.data.seats.keys().size() == 5));
+
+      allow update: if signedIn()
+        && resource.data.hostUid == request.auth.uid
+        && resource.data.status == 'live'
+        && (
+          (
+            request.resource.data.status == resource.data.status
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'chatEnabled'
+            ])
+            && request.resource.data.chatEnabled is bool
+          )
+          ||
+          (
+            request.resource.data.status == resource.data.status
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'premiumEntryEnabled', 'premiumEntryPrice',
+              'premiumRoomName', 'premiumRoomDescription',
+              'premiumEntryUpdatedAt', 'premiumStartedAt'
+            ])
+            && request.resource.data.premiumEntryEnabled is bool
+            // Starting or refreshing Premium records a trusted server timestamp.
+            && (resource.data.get('premiumStartedAt', null) == null
+              ? (request.resource.data.premiumEntryEnabled != true
+                || request.resource.data.premiumStartedAt == request.time)
+              : request.resource.data.premiumStartedAt == resource.data.premiumStartedAt)
+            // Turning Premium off is also blocked until its minimum duration has elapsed.
+            && ((!('premiumEntryEnabled' in resource.data) || resource.data.premiumEntryEnabled != true)
+              || request.resource.data.premiumEntryEnabled == true
+              || request.time >= (
+                ('premiumStartedAt' in resource.data)
+                  ? resource.data.premiumStartedAt
+                  : resource.data.createdAt
+              ) + duration.value(15, 'm'))
+            && request.resource.data.premiumEntryPrice in [
+              10, 20, 30, 50, 100, 200, 300, 400, 500, 600, 700,
+              800, 900, 1000, 1500, 2000
+            ]
+            && request.resource.data.premiumRoomName is string
+            && request.resource.data.premiumRoomName.size() > 0
+            && request.resource.data.premiumRoomName.size() <= 50
+            && request.resource.data.premiumRoomDescription is string
+            && request.resource.data.premiumRoomDescription.size() <= 160
+          )
+        );
+
+      allow delete: if false;
+
+      // Live room chat: signed-in viewers can read and send their own messages.
+      // Messages are immutable from clients to protect the chat history.
+      match /messages/{messageId} {
+        allow read: if signedIn()
+          && get(/databases/$(database)/documents/live_rooms/$(roomId)).data.status == 'live';
+
+        allow create: if signedIn()
+          && get(/databases/$(database)/documents/live_rooms/$(roomId)).data.status == 'live'
+          && (!('chatEnabled' in get(/databases/$(database)/documents/live_rooms/$(roomId)).data)
+            || get(/databases/$(database)/documents/live_rooms/$(roomId)).data.chatEnabled == true)
+          && request.resource.data.keys().hasOnly([
+            'senderId', 'senderName', 'text', 'type', 'createdAt'
+          ])
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.senderName is string
+          && request.resource.data.senderName.size() > 0
+          && request.resource.data.senderName.size() <= 50
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 500
+          && request.resource.data.type == 'text'
+          && request.resource.data.createdAt == request.time;
+
+        allow update, delete: if false;
+      }
+    }
+
+    // Guest seat requests are created and decided only by the trusted Worker.
+    // A requester can read their own request; the room host can review requests for their room.
+    match /guest_requests/{requestId} {
+      allow get: if signedIn()
+        && (resource.data.guestUid == request.auth.uid
+          || get(/databases/$(database)/documents/live_rooms/$(resource.data.roomId)).data.hostUid == request.auth.uid);
+      allow list: if signedIn()
+        && resource.data.roomId is string
+        && get(/databases/$(database)/documents/live_rooms/$(resource.data.roomId)).data.hostUid == request.auth.uid;
+      allow create, update, delete: if false;
+    }
+
+    // Private one-to-one text chat. Only the two participants can access it.
+    // The deterministic document ID prevents duplicate conversations for the same pair.
+    match /chats/{chatId} {
+      function isParticipant() {
+        return signedIn()
+          && resource.data.participants is list
+          && request.auth.uid in resource.data.participants;
+      }
+
+      function validPair(data) {
+        return data.participants is list
+          && data.participants.size() == 2
+          && data.participants[0] is string
+          && data.participants[1] is string
+          && data.participants[0] != data.participants[1]
+          && (
+            chatId == data.participants[0] + '_' + data.participants[1]
+            || chatId == data.participants[1] + '_' + data.participants[0]
+          );
+      }
+
+      function pairNotBlocked(data) {
+        return !exists(/databases/$(database)/documents/users/$(data.participants[0])/blocked_users/$(data.participants[1]))
+          && !exists(/databases/$(database)/documents/users/$(data.participants[1])/blocked_users/$(data.participants[0]));
+      }
+
+      allow get, list: if isParticipant();
+
+      allow create: if signedIn()
+        && validPair(request.resource.data)
+        && request.auth.uid in request.resource.data.participants
+        && request.resource.data.keys().hasOnly([
+          'participants', 'participantNames', 'updatedAt'
+        ])
+        && request.resource.data.participantNames is map
+        && request.resource.data.updatedAt == request.time
+        && pairNotBlocked(request.resource.data);
+
+      allow update: if isParticipant()
+        && validPair(resource.data)
+        && request.resource.data.participants == resource.data.participants
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'participantNames', 'lastMessage', 'lastSenderId', 'updatedAt'
+        ])
+        && request.resource.data.updatedAt == request.time
+        && (
+          !('lastMessage' in request.resource.data)
+          || (
+            request.resource.data.lastMessage is string
+            && request.resource.data.lastMessage.size() <= 500
+            && request.resource.data.lastSenderId == request.auth.uid
+          )
+        )
+        && pairNotBlocked(resource.data);
+
+      allow delete: if false;
+
+      // Per-participant unread state is readable only by its owner.
+      // The trusted Worker is the only writer; clients cannot forge counters.
+      match /user_state/{userId} {
+        allow get: if signedIn()
+          && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants
+          && request.auth.uid == userId;
+        allow list: if false;
+        allow create, update, delete: if false;
+      }
+
+      match /messages/{messageId} {
+        function parentChat() {
+          return get(/databases/$(database)/documents/chats/$(chatId)).data;
+        }
+
+        function canUsePrivateChat() {
+          return signedIn()
+            && parentChat().participants is list
+            && request.auth.uid in parentChat().participants
+            && !exists(/databases/$(database)/documents/users/$(parentChat().participants[0])/blocked_users/$(parentChat().participants[1]))
+            && !exists(/databases/$(database)/documents/users/$(parentChat().participants[1])/blocked_users/$(parentChat().participants[0]));
+        }
+
+        allow get, list: if canUsePrivateChat();
+
+        allow create: if canUsePrivateChat()
+          && request.resource.data.keys().hasOnly([
+            'messageId', 'senderId', 'receiverId', 'text', 'createdAt', 'type'
+          ])
+          && request.resource.data.messageId == messageId
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.receiverId is string
+          && request.resource.data.receiverId != request.auth.uid
+          && request.resource.data.receiverId in parentChat().participants
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 500
+          && request.resource.data.type == 'text'
+          && request.resource.data.createdAt == request.time;
+
+        allow update, delete: if false;
+      }
+    }
+
+    // User safety reports are immutable submissions; only Super Owner can review them.
+    match /user_reports/{reportId} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly([
+          'reporterUid', 'reportedUid', 'source', 'reason', 'status', 'createdAt'
+        ])
+        && request.resource.data.reporterUid == request.auth.uid
+        && request.resource.data.reportedUid is string
+        && request.resource.data.reportedUid != request.auth.uid
+        && request.resource.data.source in ['private_chat']
+        && request.resource.data.reason is string
+        && request.resource.data.reason.size() > 0
+        && request.resource.data.reason.size() <= 300
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time;
+
+      allow get, list: if isSuperOwner();
+      allow update, delete: if false;
+    }
+
+    // Numeric IDs and allocation indexes are managed only by the trusted Worker.
+    match /user_id_counters/{counterId} {
+      allow read, write: if false;
+    }
+
+    match /user_ids/{numericId} {
+      allow read, write: if false;
+    }
+
+    match /withdrawal_requests/{requestId} {
+      // All financial writes are performed by the authenticated server Worker.
+      // Clients may read only their own request; Super Owner reads use the server API.
+      allow get, list: if signedIn()
+        && resource.data.userId == request.auth.uid;
+      allow create, update, delete: if false;
+    }
+
+    match /withdrawal_audit/{auditId} {
+      allow read, write: if false;
+    }
+  }
+}
+);
     }
 
     match /users/{userId} {
