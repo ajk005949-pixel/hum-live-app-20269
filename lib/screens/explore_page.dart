@@ -3,24 +3,30 @@ import 'package:flutter/material.dart';
 
 import '../main.dart';
 import 'leaderboard_page.dart';
+import 'live_room_page.dart';
 
-/// Discover is a visual content feed, not a live-room or people directory.
+/// Discover is a mixed visual feed of live rooms, videos and photos.
 class ExplorePage extends StatefulWidget {
   final String selectedCountry;
-  const ExplorePage({super.key, this.selectedCountry = 'All Countries'});
+  final VoidCallback? onCountryTap;
+
+  const ExplorePage({
+    super.key,
+    this.selectedCountry = 'All Countries',
+    this.onCountryTap,
+  });
 
   @override
   State<ExplorePage> createState() => _ExplorePageState();
 }
 
 class _ExplorePageState extends State<ExplorePage> {
-  // "Game" is the approved user-facing label. Keep the existing "gaming"
-  // Firestore category value so already-published content remains compatible.
-  static const _categories = ['Hot', 'Popular', 'Game'];
+  static const _categories = ['Hot', 'Popular', 'Gaming'];
   String _category = 'Hot';
+  String _search = '';
 
   Query<Map<String, dynamic>> get _posts {
-    final storedCategory = _category == 'Game' ? 'gaming' : _category.toLowerCase();
+    final storedCategory = _category.toLowerCase();
     Query<Map<String, dynamic>> query = FirebaseFirestore.instance
         .collection('discover_posts')
         .where('isPublished', isEqualTo: true)
@@ -31,12 +37,75 @@ class _ExplorePageState extends State<ExplorePage> {
     return query.orderBy('createdAt', descending: true).limit(40);
   }
 
+  Query<Map<String, dynamic>> get _liveRooms {
+    Query<Map<String, dynamic>> query = FirebaseFirestore.instance
+        .collection('live_rooms')
+        .where('status', isEqualTo: 'live');
+    if (widget.selectedCountry != 'All Countries') {
+      query = query.where('country', isEqualTo: widget.selectedCountry);
+    }
+    return query.limit(40);
+  }
+
+  Widget _header() => Padding(
+    padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
+    child: Row(children: [
+      const Text('HUM LIVE', style: TextStyle(
+        fontSize: 18, fontWeight: FontWeight.w900, color: humPink,
+        letterSpacing: .2,
+      )),
+      const SizedBox(width: 10),
+      Expanded(child: SizedBox(
+        height: 40,
+        child: TextField(
+          onChanged: (value) => setState(() => _search = value.trim().toLowerCase()),
+          decoration: InputDecoration(
+            hintText: 'Search videos, photos or live',
+            prefixIcon: const Icon(Icons.search, size: 19),
+            contentPadding: EdgeInsets.zero,
+            filled: true,
+            fillColor: Colors.white,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(22),
+              borderSide: BorderSide.none,
+            ),
+          ),
+        ),
+      )),
+      const SizedBox(width: 7),
+      InkWell(
+        onTap: widget.onCountryTap,
+        borderRadius: BorderRadius.circular(22),
+        child: Container(
+          width: 39, height: 39,
+          alignment: Alignment.center,
+          decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+          child: Text(_flag(widget.selectedCountry),
+            style: const TextStyle(fontSize: 21)),
+        ),
+      ),
+    ]),
+  );
+
+  String _flag(String country) {
+    if (country == 'All Countries') return '🌍';
+    const codes = <String, String>{
+      'Pakistan':'PK','India':'IN','United Kingdom':'GB','United States':'US',
+      'United Arab Emirates':'AE','Saudi Arabia':'SA','Bangladesh':'BD',
+      'Turkey':'TR','Canada':'CA','Australia':'AU',
+    };
+    final code = codes[country];
+    if (code == null) return '🌐';
+    return String.fromCharCodes(code.codeUnits.map((unit) => 0x1F1E6 + unit - 65));
+  }
+
   Widget _categoryTabs() => SizedBox(
-    height: 44,
+    height: 46,
     child: ListView.separated(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
       scrollDirection: Axis.horizontal,
       itemCount: _categories.length,
-      separatorBuilder: (_, __) => const SizedBox(width: 9),
+      separatorBuilder: (_, __) => const SizedBox(width: 12),
       itemBuilder: (context, index) {
         final value = _categories[index];
         final selected = value == _category;
@@ -47,11 +116,22 @@ class _ExplorePageState extends State<ExplorePage> {
           backgroundColor: Colors.white,
           labelStyle: TextStyle(
             color: selected ? Colors.white : Colors.black87,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w700,
           ),
+          side: BorderSide(color: selected ? humPink : Colors.black12),
+          showCheckmark: false,
           onSelected: (_) => setState(() => _category = value),
         );
       },
+    ),
+  );
+
+  Widget _placeholder({bool video = false, bool live = false}) => Container(
+    color: humLightPink,
+    alignment: Alignment.center,
+    child: Icon(
+      live ? Icons.wifi_tethering : (video ? Icons.video_library_outlined : Icons.image_outlined),
+      color: humPink, size: 38,
     ),
   );
 
@@ -62,110 +142,162 @@ class _ExplorePageState extends State<ExplorePage> {
     final image = (data['thumbnailUrl'] ?? data['mediaUrl'] ?? '').toString();
     final creator = (data['creatorName'] ?? 'HUM LIVE Creator').toString();
     final caption = (data['caption'] ?? '').toString();
+    if (_search.isNotEmpty &&
+        !creator.toLowerCase().contains(_search) &&
+        !caption.toLowerCase().contains(_search)) {
+      return const SizedBox.shrink();
+    }
 
     return Card(
       margin: EdgeInsets.zero,
       color: Colors.white,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Stack(fit: StackFit.expand, children: [
-              if (image.startsWith('https://'))
-                Image.network(image, fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => _placeholder(isVideo))
-              else
-                _placeholder(isVideo),
-              if (isVideo)
-                const Center(child: CircleAvatar(
-                  backgroundColor: Color(0x99000000),
-                  child: Icon(Icons.play_arrow, color: Colors.white, size: 30),
-                )),
-              Positioned(
-                left: 7, top: 7,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: Colors.black54, borderRadius: BorderRadius.circular(20)),
-                  child: Text(isVideo ? 'VIDEO' : 'PHOTO',
-                    style: const TextStyle(color: Colors.white, fontSize: 10,
-                      fontWeight: FontWeight.bold)),
-                ),
-              ),
-            ]),
-          ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Expanded(child: Stack(fit: StackFit.expand, children: [
+          if (image.startsWith('https://'))
+            Image.network(image, fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => _placeholder(video: isVideo))
+          else
+            _placeholder(video: isVideo),
+          if (isVideo) const Center(child: CircleAvatar(
+            backgroundColor: Color(0x99000000),
+            child: Icon(Icons.play_arrow, color: Colors.white, size: 29),
+          )),
+          Positioned(left: 7, top: 7, child: _tag(isVideo ? 'VIDEO' : 'PHOTO')),
+        ])),
+        Padding(
+          padding: const EdgeInsets.all(9),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(creator, maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+            if (caption.isNotEmpty) ...[
+              const SizedBox(height: 3),
+              Text(caption, maxLines: 2, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 11, color: Colors.black54)),
+            ],
+          ]),
+        ),
+      ]),
+    );
+  }
+
+  Widget _liveCard(QueryDocumentSnapshot<Map<String, dynamic>> room) {
+    final data = room.data();
+    final title = (data['title'] ?? 'Live now').toString();
+    final host = (data['hostName'] ?? 'HUM LIVE Creator').toString();
+    if (_search.isNotEmpty &&
+        !title.toLowerCase().contains(_search) &&
+        !host.toLowerCase().contains(_search)) {
+      return const SizedBox.shrink();
+    }
+    final cover = (data['thumbnailUrl'] ?? data['coverUrl'] ?? '').toString();
+    return InkWell(
+      onTap: () => Navigator.push(context, MaterialPageRoute(
+        builder: (_) => LiveRoomPage(roomId: room.id, isHost: false))),
+      borderRadius: BorderRadius.circular(14),
+      child: Card(
+        margin: EdgeInsets.zero,
+        clipBehavior: Clip.antiAlias,
+        color: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(child: Stack(fit: StackFit.expand, children: [
+            if (cover.startsWith('https://'))
+              Image.network(cover, fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => _placeholder(live: true))
+            else
+              _placeholder(live: true),
+            Positioned(left: 7, top: 7, child: _tag('LIVE')),
+            const Center(child: Icon(Icons.play_circle_fill,
+              color: Colors.white, size: 35)),
+          ])),
           Padding(
             padding: const EdgeInsets.all(9),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(creator, maxLines: 1, overflow: TextOverflow.ellipsis,
+              Text(host, maxLines: 1, overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-              if (caption.isNotEmpty) ...[
-                const SizedBox(height: 3),
-                Text(caption, maxLines: 2, overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 11, color: Colors.black54)),
-              ],
+              const SizedBox(height: 3),
+              Text(title, maxLines: 2, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 11, color: Colors.black54)),
             ]),
           ),
-        ],
+        ]),
       ),
     );
   }
 
-  Widget _placeholder(bool video) => Container(
-    color: humLightPink,
-    alignment: Alignment.center,
-    child: Icon(video ? Icons.video_library_outlined : Icons.image_outlined,
-      color: humPink, size: 40),
+  Widget _tag(String label) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+    decoration: BoxDecoration(
+      color: label == 'LIVE' ? humPink : Colors.black54,
+      borderRadius: BorderRadius.circular(20),
+    ),
+    child: Text(label, style: const TextStyle(
+      color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold)),
   );
 
-  Widget _contentFeed() => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-    stream: _posts.snapshots(),
-    builder: (context, snapshot) {
-      if (snapshot.hasError) {
+  Widget _mixedFeed() => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+    stream: _liveRooms.snapshots(),
+    builder: (context, liveSnapshot) {
+      if (liveSnapshot.hasError) {
         return _FeedState(
           icon: Icons.cloud_off_outlined,
-          title: 'Could not load ' + _category.toLowerCase() + ' content',
+          title: 'Could not load live streams',
           subtitle: 'Check your connection and try again.',
           onRetry: () => setState(() {}),
         );
       }
-      if (snapshot.connectionState == ConnectionState.waiting) {
-        return const Padding(
-          padding: EdgeInsets.all(32),
-          child: Center(child: CircularProgressIndicator(color: humPink)),
-        );
-      }
-      final posts = (snapshot.data?.docs ?? [])
-          .where((post) {
+      return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: _posts.snapshots(),
+        builder: (context, postSnapshot) {
+          if (postSnapshot.hasError) {
+            return _FeedState(
+              icon: Icons.cloud_off_outlined,
+              title: 'Could not load ' + _category.toLowerCase() + ' content',
+              subtitle: 'Check your connection and try again.',
+              onRetry: () => setState(() {}),
+            );
+          }
+          if (liveSnapshot.connectionState == ConnectionState.waiting ||
+              postSnapshot.connectionState == ConnectionState.waiting) {
+            return const Padding(
+              padding: EdgeInsets.all(32),
+              child: Center(child: CircularProgressIndicator(color: humPink)),
+            );
+          }
+
+          final rooms = liveSnapshot.data?.docs ?? [];
+          final posts = (postSnapshot.data?.docs ?? []).where((post) {
             final type = (post.data()['mediaType'] ?? '').toString().toLowerCase();
             return type == 'image' || type == 'video';
           }).toList();
 
-      if (posts.isEmpty) {
-        return _FeedState(
-          icon: _category == 'Game'
-              ? Icons.sports_esports_outlined
-              : Icons.photo_library_outlined,
-          title: _category == 'Game'
-              ? 'Gaming content will appear here'
-              : 'No ' + _category.toLowerCase() + ' content yet',
-          subtitle: 'Published photos and videos will appear here when available.',
-        );
-      }
+          if (rooms.isEmpty && posts.isEmpty) {
+            return _FeedState(
+              icon: _category == 'Gaming'
+                  ? Icons.sports_esports_outlined
+                  : Icons.photo_library_outlined,
+              title: 'Nothing to show yet',
+              subtitle: 'Live streams, published photos and videos will appear here when available.',
+            );
+          }
 
-      return GridView.builder(
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        itemCount: posts.length,
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 2,
-          crossAxisSpacing: 10,
-          mainAxisSpacing: 11,
-          childAspectRatio: .68,
-        ),
-        itemBuilder: (context, index) => _postCard(posts[index]),
+          return GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: rooms.length + posts.length,
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              crossAxisSpacing: 10,
+              mainAxisSpacing: 11,
+              childAspectRatio: .68,
+            ),
+            itemBuilder: (context, index) => index < rooms.length
+                ? _liveCard(rooms[index])
+                : _postCard(posts[index - rooms.length]),
+          );
+        },
       );
     },
   );
@@ -174,28 +306,33 @@ class _ExplorePageState extends State<ExplorePage> {
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: humLightPink,
     appBar: AppBar(
-      title: const Text('Discover', style: TextStyle(fontWeight: FontWeight.bold)),
+      toolbarHeight: 0,
       backgroundColor: humLightPink,
-      foregroundColor: Colors.black,
       elevation: 0,
-      actions: [
-        IconButton(
-          tooltip: 'Top Rankings',
-          onPressed: () => Navigator.push(context,
-            MaterialPageRoute(builder: (_) => const LeaderboardPage())),
-          icon: const Icon(Icons.emoji_events_outlined, color: humPink),
-        ),
-      ],
     ),
     body: ListView(
-      padding: const EdgeInsets.fromLTRB(15, 8, 15, 24),
+      padding: const EdgeInsets.only(bottom: 24),
       children: [
+        _header(),
         _categoryTabs(),
-        const SizedBox(height: 18),
-        Text(_category, style: const TextStyle(
-          fontSize: 19, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 11),
-        _contentFeed(),
+        const SizedBox(height: 13),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 15),
+          child: Row(children: [
+            const Expanded(child: Text('Trending now', style: TextStyle(
+              fontSize: 19, fontWeight: FontWeight.bold))),
+            IconButton(
+              tooltip: 'Top Rankings',
+              onPressed: () => Navigator.push(context,
+                MaterialPageRoute(builder: (_) => const LeaderboardPage())),
+              icon: const Icon(Icons.emoji_events_outlined, color: humPink),
+            ),
+          ]),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 15),
+          child: _mixedFeed(),
+        ),
       ],
     ),
   );
