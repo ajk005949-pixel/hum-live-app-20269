@@ -203,6 +203,72 @@ class HumLiveGiftReceipt {
   }
 }
 
+class HumLiveWithdrawalReceipt {
+  final String requestId;
+  final String status;
+  final bool alreadyProcessed;
+
+  const HumLiveWithdrawalReceipt({
+    required this.requestId,
+    required this.status,
+    required this.alreadyProcessed,
+  });
+
+  factory HumLiveWithdrawalReceipt.fromJson(Map<String, dynamic> json) {
+    final id = json['requestId'];
+    final status = json['status'];
+    if (id is! String || id.isEmpty ||
+        !['pending', 'approved', 'rejected', 'processing'].contains(status)) {
+      throw const FormatException('Invalid withdrawal response.');
+    }
+    return HumLiveWithdrawalReceipt(
+      requestId: id,
+      status: status as String,
+      alreadyProcessed: json['alreadyProcessed'] == true,
+    );
+  }
+}
+
+class HumLivePendingWithdrawal {
+  final String requestId;
+  final String userId;
+  final int amountMinor;
+  final String paymentMethod;
+  final String status;
+  final DateTime? requestedAt;
+
+  const HumLivePendingWithdrawal({
+    required this.requestId,
+    required this.userId,
+    required this.amountMinor,
+    required this.paymentMethod,
+    required this.status,
+    required this.requestedAt,
+  });
+
+  factory HumLivePendingWithdrawal.fromJson(Map<String, dynamic> json) {
+    final id = json['requestId'];
+    final userId = json['userId'];
+    final method = json['paymentMethod'];
+    final status = json['status'];
+    final amount = json['amountMinor'];
+    final date = DateTime.tryParse(json['requestedAt']?.toString() ?? '');
+    if (id is! String || id.isEmpty || userId is! String || userId.isEmpty ||
+        method is! String || status != 'pending' || amount is! num ||
+        !amount.isFinite || amount <= 0 || amount != amount.roundToDouble()) {
+      throw const FormatException('Invalid pending withdrawal record.');
+    }
+    return HumLivePendingWithdrawal(
+      requestId: id,
+      userId: userId,
+      amountMinor: amount.toInt(),
+      paymentMethod: method,
+      status: status as String,
+      requestedAt: date,
+    );
+  }
+}
+
 class HumLiveApiException implements Exception {
   final String message;
   final int? statusCode;
@@ -407,6 +473,137 @@ class HumLiveWalletApi {
       throw const HumLiveApiException('Gift server returned an invalid response.');
     }
     return HumLiveGiftReceipt.fromJson(decoded);
+  }
+
+  Future<HumLiveWithdrawalReceipt> submitWithdrawal({
+    required int amountMinor,
+    required String paymentMethod,
+    required Map<String, String> payoutDetails,
+    required String idempotencyKey,
+  }) async {
+    if (!isConfigured) {
+      throw const HumLiveApiException('Withdrawal server URL is not configured.');
+    }
+    if (amountMinor < 10000 || amountMinor > 100000000 ||
+        idempotencyKey.length < 16) {
+      throw const HumLiveApiException('Withdrawal amount or request key is invalid.', statusCode: 400);
+    }
+    final user = _auth.currentUser;
+    if (user == null) {
+      throw const HumLiveApiException('Please sign in again.', statusCode: 401);
+    }
+    final token = await user.getIdToken();
+    if (token == null || token.isEmpty) {
+      throw const HumLiveApiException('Please sign in again.', statusCode: 401);
+    }
+    final response = await _client.post(
+      Uri.parse('$_baseUrl/api/wallet/withdrawals'),
+      headers: {
+        'authorization': 'Bearer $token',
+        'content-type': 'application/json',
+        'accept': 'application/json',
+      },
+      body: jsonEncode({
+        'amountMinor': amountMinor,
+        'paymentMethod': paymentMethod,
+        'payoutDetails': payoutDetails,
+        'idempotencyKey': idempotencyKey,
+      }),
+    );
+    if (response.statusCode != 200 && response.statusCode != 201) {
+      final message = switch (response.statusCode) {
+        400 => 'Withdrawal details are invalid.',
+        401 => 'Please sign in again.',
+        409 => 'Available earnings are insufficient or need review.',
+        503 => 'Secure withdrawal service is not configured yet.',
+        _ => 'Could not submit withdrawal request.',
+      };
+      throw HumLiveApiException(message, statusCode: response.statusCode);
+    }
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map<String, dynamic> || decoded['ok'] != true) {
+      throw const HumLiveApiException('Withdrawal server returned an invalid response.');
+    }
+    return HumLiveWithdrawalReceipt.fromJson(decoded);
+  }
+
+  Future<List<HumLivePendingWithdrawal>> fetchPendingWithdrawals() async {
+    if (!isConfigured) {
+      throw const HumLiveApiException('Withdrawal server URL is not configured.');
+    }
+    final user = _auth.currentUser;
+    if (user == null) {
+      throw const HumLiveApiException('Please sign in again.', statusCode: 401);
+    }
+    final token = await user.getIdToken();
+    if (token == null || token.isEmpty) {
+      throw const HumLiveApiException('Please sign in again.', statusCode: 401);
+    }
+    final response = await _client.get(
+      Uri.parse('$_baseUrl/api/super-owner/withdrawals'),
+      headers: {'authorization': 'Bearer $token', 'accept': 'application/json'},
+    );
+    if (response.statusCode != 200) {
+      throw HumLiveApiException(
+        response.statusCode == 403
+            ? 'Super Owner access is required.'
+            : 'Could not load withdrawal requests.',
+        statusCode: response.statusCode,
+      );
+    }
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map<String, dynamic> || decoded['ok'] != true ||
+        decoded['requests'] is! List) {
+      throw const HumLiveApiException('Withdrawal server returned invalid requests.');
+    }
+    return (decoded['requests'] as List)
+        .map((item) => HumLivePendingWithdrawal.fromJson(
+            Map<String, dynamic>.from(item as Map)))
+        .toList();
+  }
+
+  Future<HumLiveWithdrawalReceipt> decideWithdrawal({
+    required String requestId,
+    required String decision,
+    String reason = '',
+  }) async {
+    if (!isConfigured) {
+      throw const HumLiveApiException('Withdrawal server URL is not configured.');
+    }
+    final user = _auth.currentUser;
+    if (user == null) {
+      throw const HumLiveApiException('Please sign in again.', statusCode: 401);
+    }
+    final token = await user.getIdToken();
+    if (token == null || token.isEmpty) {
+      throw const HumLiveApiException('Please sign in again.', statusCode: 401);
+    }
+    final response = await _client.post(
+      Uri.parse('$_baseUrl/api/super-owner/withdrawals/decision'),
+      headers: {
+        'authorization': 'Bearer $token',
+        'content-type': 'application/json',
+        'accept': 'application/json',
+      },
+      body: jsonEncode({
+        'requestId': requestId,
+        'decision': decision,
+        'reason': reason,
+      }),
+    );
+    if (response.statusCode != 200) {
+      throw HumLiveApiException(
+        response.statusCode == 403
+            ? 'Super Owner access is required.'
+            : 'Could not process withdrawal decision.',
+        statusCode: response.statusCode,
+      );
+    }
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map<String, dynamic> || decoded['ok'] != true) {
+      throw const HumLiveApiException('Withdrawal server returned an invalid decision.');
+    }
+    return HumLiveWithdrawalReceipt.fromJson(decoded);
   }
 
   void close() => _client.close();
