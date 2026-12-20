@@ -306,57 +306,69 @@ class _ExplorePageState extends State<ExplorePage> {
     return posts;
   }
 
-  Widget _buildCategoryTabs() => SizedBox(
-        height: 44,
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
-          itemCount: _categories.length,
-          separatorBuilder: (_, __) => const SizedBox(width: 10),
-          itemBuilder: (context, index) {
-            final category = _categories[index];
-            final selected = category == _selectedCategory;
-            return ChoiceChip(
-              label: Text(category),
-              selected: selected,
-              selectedColor: humPink,
-              backgroundColor: Colors.white,
-              side: BorderSide(color: selected ? humPink : humPink.withOpacity(0.12)),
-              labelStyle: TextStyle(
-                color: selected ? Colors.white : Colors.black87,
-                fontWeight: FontWeight.w700,
-              ),
-              onSelected: (_) => setState(() => _selectedCategory = category),
-            );
-          },
+  Widget _buildCategoryTabs() => Container(
+        height: 48,
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF3E8EF),
+          borderRadius: BorderRadius.circular(16),
         ),
-      );
-
-  Widget _buildCountryFilter() => Material(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          onTap: widget.onChooseCountry,
-          borderRadius: BorderRadius.circular(14),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
-            child: Row(
-              children: [
-                Text(widget.selectedCountryFlag, style: const TextStyle(fontSize: 25)),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+        child: Row(
+          children: _categories.map((category) {
+            final selected = category == _selectedCategory;
+            final icon = category == 'Hot'
+                ? Icons.local_fire_department_rounded
+                : category == 'Popular'
+                    ? Icons.trending_up_rounded
+                    : Icons.sports_esports_rounded;
+            return Expanded(
+              child: GestureDetector(
+                onTap: () => setState(() => _selectedCategory = category),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  decoration: BoxDecoration(
+                    color: selected ? Colors.white : Colors.transparent,
+                    borderRadius: BorderRadius.circular(12),
+                    boxShadow: selected
+                        ? [BoxShadow(color: Colors.black.withOpacity(.07), blurRadius: 8, offset: const Offset(0, 2))]
+                        : null,
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Text('Watch by Country', style: TextStyle(fontWeight: FontWeight.w700)),
-                      Text(widget.selectedCountry,
-                          style: const TextStyle(color: humPink, fontWeight: FontWeight.w600)),
+                      Icon(icon, size: 17, color: selected ? humPink : Colors.black54),
+                      const SizedBox(width: 5),
+                      Text(category, style: TextStyle(
+                        color: selected ? humPink : Colors.black87,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13,
+                      )),
                     ],
                   ),
                 ),
-                const Icon(Icons.keyboard_arrow_down, color: humPink),
-              ],
-            ),
+              ),
+            );
+          }).toList(),
+        ),
+      );
+
+  Widget _buildCountryFilter() => InkWell(
+        onTap: widget.onChooseCountry,
+        borderRadius: BorderRadius.circular(30),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(30),
+            border: Border.all(color: humPink.withOpacity(.16)),
           ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Text(widget.selectedCountryFlag, style: const TextStyle(fontSize: 19)),
+            const SizedBox(width: 7),
+            Text(widget.selectedCountry, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+            const SizedBox(width: 4),
+            const Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: humPink),
+          ]),
         ),
       );
 
@@ -518,37 +530,72 @@ class _ExplorePageState extends State<ExplorePage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        backgroundColor: humLightPink,
-        appBar: AppBar(
-          title: const Text('HUM LIVE', style: TextStyle(fontWeight: FontWeight.bold)),
-          backgroundColor: humLightPink,
-          foregroundColor: Colors.black,
-          elevation: 0,
-          actions: [
-            IconButton(
-              tooltip: 'Upload to Discover',
-              onPressed: _isUploading ? null : _showUploadSheet,
-              icon: const Icon(Icons.add_photo_alternate_outlined, color: humPink),
-            ),
-            IconButton(
-              tooltip: 'Top Rankings',
-              onPressed: () => Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => const LeaderboardPage())),
-              icon: const Icon(Icons.emoji_events_outlined, color: humPink),
-            ),
-          ],
-        ),
-        body: ListView(
-          padding: const EdgeInsets.fromLTRB(15, 8, 15, 24),
-          children: [
-            _buildCountryFilter(),
-            const SizedBox(height: 16),
-            _buildCategoryTabs(),
-            const SizedBox(height: 17),
-            Text(_selectedCategory, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 10),
-            _buildFeed(),
-          ],
+        backgroundColor: const Color(0xFFFFF7FB),
+        body: SafeArea(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 14, 14, 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: const [
+                          Text('Discover', style: TextStyle(fontSize: 27, fontWeight: FontWeight.w900, letterSpacing: -.6, color: Color(0xFF241923))),
+                          SizedBox(height: 3),
+                          Text('Find videos, photos and creators', style: TextStyle(fontSize: 12, color: Colors.black54)),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Upload to Discover',
+                      onPressed: _isUploading ? null : _showUploadSheet,
+                      icon: const Icon(Icons.add_a_photo_outlined, color: humPink),
+                    ),
+                    IconButton(
+                      tooltip: 'Top Rankings',
+                      onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LeaderboardPage())),
+                      icon: const Icon(Icons.emoji_events_outlined, color: humPink),
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                child: Row(
+                  children: [
+                    Expanded(child: _buildCategoryTabs()),
+                    const SizedBox(width: 10),
+                    _buildCountryFilter(),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 4, height: 20,
+                          decoration: BoxDecoration(color: humPink, borderRadius: BorderRadius.circular(4)),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(child: Text(
+                          _selectedCategory == 'Hot' ? 'Trending now' : _selectedCategory == 'Popular' ? 'Popular with the community' : 'Gaming zone',
+                          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: Color(0xFF241923)),
+                        )),
+                        Text(widget.selectedCountryFlag, style: const TextStyle(fontSize: 17)),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    _buildFeed(),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       );
 }
