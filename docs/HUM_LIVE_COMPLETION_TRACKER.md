@@ -35,6 +35,7 @@ Pull request: https://github.com/ajk005949-pixel/hum-live-app-20269/pull/57
 ## Remaining implementation and release gates
 
 ### Wallet and money movement
+- [x] Add authenticated, server-derived earnings balance; reserve pending, approved, and processing withdrawal requests before showing available earnings.
 - [ ] Connect a real payment provider checkout for each approved method only after merchant credentials, webhook verification, and provider limits are available.
 - [ ] Add server-verified recharge intents, signed/provider-verified payment callbacks, idempotency, and immutable ledger entries. Never credit coins from a client callback.
 - [ ] Implement withdrawal requests with server-side available-earnings checks, transaction-time payout details, audit history, and Super Owner approval.
@@ -121,3 +122,17 @@ Branch: `feature/premium-per-session-penalty-ledger` (stacked on the Premium app
 - [ ] Run Cloudflare Worker tests and bundle validation on this branch; fix any failures before merge.
 - [ ] Run a combined Android APK build after the stacked changes are integrated.
 - [ ] Keep production deployment blocked until platform incident ingestion and financial audit controls are configured.
+
+
+## Wallet earnings read API batch
+
+Branch: `feature/wallet-earnings-read-api` (stacked on the Premium per-session penalty ledger batch).
+
+- [x] Add authenticated `GET /api/wallet/earnings`; the Worker reads the user's revenue account and does not accept client-supplied balances.
+- [x] Subtract pending, approved, and processing withdrawal reservations before reporting available earnings.
+- [x] Fail closed for malformed ownership/currency/amount records, oversized request queues, and reserved amounts exceeding the account balance.
+- [x] Add typed Flutter API support and show the verified available earnings and reserved withdrawal amount in Wallet.
+- [x] Add Worker unit tests for reservation math, legacy decimal PKR values, missing accounts, malformed records, and negative available balances.
+- [ ] Run Cloudflare Worker tests and bundle validation; then run the combined Android build.
+- [ ] Build authenticated withdrawal submission, encrypted transaction-time payout details, Super Owner approval, and immutable audit records.
+- [ ] Do not enable live transfers until payout provider onboarding and server verification are complete.
