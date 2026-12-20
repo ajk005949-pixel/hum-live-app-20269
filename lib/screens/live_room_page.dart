@@ -699,8 +699,21 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
 
   Widget _videoSurface() {
     final engine = _engine;
-    if (!_joined && !(widget.isHost || _isGuestPublisher)) return const Center(child: Icon(Icons.videocam_off, color: Colors.white70, size: 64));
-    if (engine == null) return const Center(child: CircularProgressIndicator(color: humPink));
+
+    // Do not mount AgoraVideoView until the RTC channel has joined. On some
+    // Android devices the native video view can be created before the camera
+    // capture/channel pipeline is ready and remain black. Mount it after the
+    // join callback triggers a rebuild instead.
+    if (!_joined) {
+      return Center(
+        child: _connecting
+            ? const CircularProgressIndicator(color: humPink)
+            : const Icon(Icons.videocam_off, color: Colors.white70, size: 64),
+      );
+    }
+    if (engine == null) {
+      return const Center(child: CircularProgressIndicator(color: humPink));
+    }
     Widget localTile() => AgoraVideoView(controller: VideoViewController(rtcEngine: engine, canvas: const VideoCanvas(uid: 0)));
     Widget remoteTile(int uid) => AgoraVideoView(controller: VideoViewController.remote(rtcEngine: engine, canvas: VideoCanvas(uid: uid), connection: RtcConnection(channelId: widget.roomId, localUid: _localUid!)));
     return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
