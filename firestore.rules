@@ -17,7 +17,8 @@ service cloud.firestore {
         && country.size() > 0
         && country.size() <= 80
         && callingCode is string
-        && callingCode.matches('^[+][1-9][0-9]{0,2}
+        && callingCode.matches('^[+][1-9][0-9]{0,2}$');
+    }
     match /users/{userId} {
       // Users may read their own private profile and edit only approved self-service fields.
       // Roles, wallet balances, counters and verification flags remain protected.
