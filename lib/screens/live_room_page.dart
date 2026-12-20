@@ -824,6 +824,18 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
     } finally { if (mounted) setState(() => _guestActionBusy = false); }
   }
 
+  Future<void> _joinApprovedGuestSeat() async {
+    if (_guestActionBusy || widget.isHost) return;
+    setState(() => _guestActionBusy = true);
+    try {
+      await _disposeEngine();
+      if (!mounted) return;
+      setState(() { _joined = false; _connecting = true; _error = null; });
+      await _connect();
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))));
+    } finally { if (mounted) setState(() => _guestActionBusy = false); }
+  }
   Future<void> _leaveGuestSeat() async {
     if (!_isGuestPublisher || _guestActionBusy) return;
     setState(() => _guestActionBusy = true);
@@ -869,8 +881,13 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
         final room = snapshot.data?.data() ?? {};
         final seats = (room['seats'] as Map<String, dynamic>?) ?? {};
         final seated = seats.values.any((seat) => seat is Map && seat['uid'] == uid);
-        if (room['isMultiGuest'] != true || room['status'] != 'live' || seated) return const SizedBox.shrink();
-        return Padding(padding: const EdgeInsets.all(12), child: FilledButton.icon(onPressed: _guestActionBusy ? null : _requestGuestSeat, icon: const Icon(Icons.group_add), label: Text(_guestActionBusy ? 'Sending request…' : 'Request to join as guest'), style: FilledButton.styleFrom(backgroundColor: humPink)));
+        if (room['isMultiGuest'] != true || room['status'] != 'live') return const SizedBox.shrink();
+        return Padding(padding: const EdgeInsets.all(12), child: FilledButton.icon(
+          onPressed: _guestActionBusy ? null : (seated ? _joinApprovedGuestSeat : _requestGuestSeat),
+          icon: Icon(seated ? Icons.video_call : Icons.group_add),
+          label: Text(_guestActionBusy ? 'Please wait…' : (seated ? 'Join your approved guest seat' : 'Request to join as guest')),
+          style: FilledButton.styleFrom(backgroundColor: humPink),
+        ));
       },
     );
   }
