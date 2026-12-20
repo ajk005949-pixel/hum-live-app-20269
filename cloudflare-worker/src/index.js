@@ -30,6 +30,7 @@ import {
 } from "./withdrawal-service.js";
 import { requestGuestSeat, decideGuestSeat, leaveGuestSeat } from "./guest-seat-service.js";
 import { buildAgencyPortfolioEntry } from "./agency-portfolio.js";
+import { listPendingDiscoverUploads, decideDiscoverUpload } from "./discover-moderation-service.js";
 import {
   countFirestoreCollection,
   getFirestoreAccessToken,
@@ -946,6 +947,62 @@ export default {
           status === 409 ? "Guest seat is unavailable or request already processed." :
           status === 503 ? "Guest seat service is not configured." :
           "Guest seat request could not be processed." }, status);
+      }
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/super-owner/discover-uploads") {
+      try {
+        if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON || !env.SUPER_OWNER_UID) {
+          return json({ error: "Discover moderation is not configured." }, 503);
+        }
+        const { uid, role } = await verifyFirebaseToken(request, env);
+        if (uid !== env.SUPER_OWNER_UID || role !== "Super Owner") {
+          return json({ error: "Super Owner access is required." }, 403);
+        }
+        const limit = Number(url.searchParams.get("limit") || "50");
+        const uploads = await listPendingDiscoverUploads({ env, limit });
+        return json({ ok: true, count: uploads.length, uploads });
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 :
+          error.status || (error instanceof TypeError ? 400 : 500);
+        return json({ error: status === 401 ? "Authentication required." :
+          status === 403 ? "Super Owner access is required." :
+          status === 400 ? "Invalid review queue request." :
+          status === 503 ? "Discover moderation is not configured." :
+          "Could not load Discover review queue." }, status);
+      }
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/super-owner/discover-uploads/decision") {
+      try {
+        if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON || !env.SUPER_OWNER_UID) {
+          return json({ error: "Discover moderation is not configured." }, 503);
+        }
+        const { uid, role } = await verifyFirebaseToken(request, env);
+        if (uid !== env.SUPER_OWNER_UID || role !== "Super Owner") {
+          return json({ error: "Super Owner access is required." }, 403);
+        }
+        const rawBody = await request.text();
+        if (rawBody.length > 4096) return json({ error: "Request is too large." }, 413);
+        let body;
+        try { body = JSON.parse(rawBody); }
+        catch { return json({ error: "A valid JSON request is required." }, 400); }
+        const result = await decideDiscoverUpload({
+          env, adminUid: uid, requestId: body.requestId,
+          decision: body.decision, note: body.note || "",
+        });
+        return json({ ok: true, ...result });
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 :
+          error.status || (error instanceof TypeError ? 400 : 500);
+        return json({ error: status === 401 ? "Authentication required." :
+          status === 403 ? "Super Owner access is required." :
+          status === 400 ? "Invalid Discover review decision." :
+          status === 404 ? "Uploaded media or creator profile was not found." :
+          status === 409 ? "Upload request was already reviewed or needs manual review." :
+          status === 422 ? "Uploaded media failed server-side validation." :
+          status === 503 ? "Discover moderation is not configured." :
+          "Could not process Discover moderation decision." }, status);
       }
     }
 
