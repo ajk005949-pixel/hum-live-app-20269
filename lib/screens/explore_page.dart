@@ -324,7 +324,7 @@ class _ExplorePageState extends State<ExplorePage> {
     final searchTerm = searchController.text.trim();
     final numericId = int.tryParse(searchTerm);
     final isNumericIdSearch =
-        RegExp(r'^\\d{9}
+        RegExp(r'^\d{9}
 
     final followingStream = _firestore
         .collection('follows')
