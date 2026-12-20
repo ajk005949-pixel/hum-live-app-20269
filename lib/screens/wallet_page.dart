@@ -20,6 +20,7 @@ class WalletPage extends StatefulWidget {
 class _WalletPageState extends State<WalletPage> {
   _WalletAction _action = _WalletAction.recharge;
   String? _selectedMethod;
+  bool _showMethods = false;
   final TextEditingController _amountController = TextEditingController();
   late final HumLiveWalletApi _walletApi;
   HumLiveWalletBalance? _walletBalance;
@@ -220,6 +221,7 @@ class _WalletPageState extends State<WalletPage> {
     _PaymentMethod('JazzCash', Icons.account_balance_wallet, Color(0xFFE53935)),
     _PaymentMethod('Easypaisa', Icons.phone_android, Color(0xFF43A047)),
     _PaymentMethod('Bank Account', Icons.account_balance, Color(0xFF8E24AA)),
+    _PaymentMethod('Google Pay', Icons.payment, Color(0xFF34A853)),
     _PaymentMethod('Google Play', Icons.shop, Color(0xFF4285F4)),
     _PaymentMethod('Visa Debit Card', Icons.credit_card, Color(0xFF3949AB)),
     _PaymentMethod('Credit Card', Icons.credit_card, Color(0xFF5C6BC0)),
@@ -228,8 +230,7 @@ class _WalletPageState extends State<WalletPage> {
   static const List<_PaymentMethod> _withdrawalMethods = [
     _PaymentMethod('JazzCash', Icons.account_balance_wallet, Color(0xFFE53935)),
     _PaymentMethod('Easypaisa', Icons.phone_android, Color(0xFF43A047)),
-    _PaymentMethod('Bank Account', Icons.account_balance, Color(0xFF8E24AA)),
-    _PaymentMethod('Visa Debit Card', Icons.credit_card, Color(0xFF3949AB)),
+    _PaymentMethod('Bank Account / Bank Transfer', Icons.account_balance, Color(0xFF8E24AA)),
   ];
 
   List<_PaymentMethod> get _methods =>
@@ -294,6 +295,7 @@ class _WalletPageState extends State<WalletPage> {
     setState(() {
       _action = action;
       _selectedMethod = null;
+      _showMethods = false;
       _amountController.clear();
     });
   }
@@ -590,8 +592,49 @@ class _WalletPageState extends State<WalletPage> {
                 style: TextStyle(color: Colors.black54, fontSize: 12),
               ),
           ],
-          _sectionTitle('Select Payment Method'),
-          for (final method in _methods) _methodTile(method),
+          const SizedBox(height: 18),
+          InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: () => setState(() => _showMethods = !_showMethods),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: humPink.withOpacity(0.35)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.account_balance_wallet_outlined, color: humPink),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _action == _WalletAction.recharge
+                              ? 'Select Payment Method'
+                              : 'Select Withdrawal Method',
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          _selectedMethod ?? 'Choose a method to continue',
+                          style: const TextStyle(color: Colors.black54, fontSize: 12),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(_showMethods ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down,
+                      color: humPink),
+                ],
+              ),
+            ),
+          ),
+          if (_showMethods) ...[
+            const SizedBox(height: 10),
+            for (final method in _methods) _methodTile(method),
+          ],
           const SizedBox(height: 8),
           SizedBox(
             height: 52,
