@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import '../main.dart';
 import '../models/coin_pricing_model.dart';
 import '../services/hum_live_wallet_api.dart';
@@ -60,13 +58,13 @@ class _WalletPageState extends State<WalletPage> {
     _PaymentMethod('Bank Account', Icons.account_balance, Color(0xFF8E24AA)),
     _PaymentMethod('Google Play', Icons.shop, Color(0xFF4285F4)),
     _PaymentMethod('Visa Debit Card', Icons.credit_card, Color(0xFF3949AB)),
+    _PaymentMethod('Credit Card', Icons.credit_card_outlined, Color(0xFF5E35B1)),
   ];
 
   static const List<_PaymentMethod> _withdrawalMethods = [
     _PaymentMethod('JazzCash', Icons.account_balance_wallet, Color(0xFFE53935)),
     _PaymentMethod('Easypaisa', Icons.phone_android, Color(0xFF43A047)),
     _PaymentMethod('Bank Account', Icons.account_balance, Color(0xFF8E24AA)),
-    _PaymentMethod('Visa Debit Card', Icons.credit_card, Color(0xFF3949AB)),
   ];
 
   List<_PaymentMethod> get _methods =>
@@ -155,48 +153,9 @@ class _WalletPageState extends State<WalletPage> {
       return;
     }
 
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) {
-      _showMessage('Please sign in again before requesting a withdrawal.');
-      return;
-    }
-
-    try {
-      await FirebaseFirestore.instance.collection('withdrawal_requests').add({
-        'userId': user.uid,
-        'amount': amount,
-        'currency': 'PKR',
-        'paymentMethod': _selectedMethod,
-        'status': 'pending',
-        'adminNote': '',
-        'requestedAt': FieldValue.serverTimestamp(),
-      });
-      if (!mounted) return;
-      _amountController.clear();
-      setState(() => _selectedMethod = null);
-      _showMessage('Withdrawal request submitted for Super Owner approval.');
-      await showDialog<void>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('Request submitted'),
-          content: const Text(
-            'Your withdrawal request is now Pending. The Super Owner can review it in the Dashboard. This is only an approval request; no money has been transferred. Payment details are not saved.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('OK'),
-            ),
-          ],
-        ),
-      );
-    } on FirebaseException catch (error) {
-      if (!mounted) return;
-      _showMessage('Could not submit request: ${error.message ?? error.code}');
-    } catch (error) {
-      if (!mounted) return;
-      _showMessage('Could not submit withdrawal request.');
-    }
+    _showMessage(
+      'Secure withdrawal service is not connected yet. No request was submitted and no balance was changed.',
+    );
   }
 
   void _showMessage(String message) {
