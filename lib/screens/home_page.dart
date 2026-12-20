@@ -259,6 +259,12 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  void _openMessages() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const ChatPage()),
+    );
+  }
+
   Widget _selectedPage() {
     switch (selectedIndex) {
       case 1:
@@ -270,10 +276,8 @@ class _HomePageState extends State<HomePage> {
       case 2:
         return const LivePage();
       case 3:
-        return const ChatPage();
-      case 4:
         return const WalletPage();
-      case 5:
+      case 4:
         return ProfilePage(
           name: userName,
           role: currentRole,
@@ -684,7 +688,6 @@ class _HomePageState extends State<HomePage> {
       'HUM LIVE',
       'Discover',
       'Go Live',
-      'Messages',
       'Wallet',
       'Profile',
     ];
@@ -700,6 +703,11 @@ class _HomePageState extends State<HomePage> {
                 color: Colors.black, fontWeight: FontWeight.bold)),
         iconTheme: const IconThemeData(color: humPink),
         actions: [
+          IconButton(
+            tooltip: 'Messages',
+            onPressed: _openMessages,
+            icon: const Icon(Icons.chat_bubble_outline, color: humPink),
+          ),
           if (_canOpenDashboard)
             IconButton(
               tooltip: 'Dashboard',
@@ -731,10 +739,6 @@ class _HomePageState extends State<HomePage> {
               icon: Icon(Icons.video_call_outlined),
               activeIcon: Icon(Icons.video_call),
               label: 'Go Live'),
-          BottomNavigationBarItem(
-              icon: Icon(Icons.chat_bubble_outline),
-              activeIcon: Icon(Icons.chat),
-              label: 'Messages'),
           BottomNavigationBarItem(
               icon: Icon(Icons.account_balance_wallet_outlined),
               activeIcon: Icon(Icons.account_balance_wallet),
