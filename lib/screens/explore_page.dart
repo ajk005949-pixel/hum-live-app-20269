@@ -25,6 +25,7 @@ class _ExplorePageState extends State<ExplorePage> {
   String get selectedCountry => widget.selectedCountry;
 
   bool _isFollowingAction = false;
+  int _usersReloadKey = 0;
 
   // Approved category order. Do not change.
   final List<String> categories = [
@@ -331,10 +332,47 @@ class _ExplorePageState extends State<ExplorePage> {
         .snapshots();
 
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      key: ValueKey('discover-users-$_usersReloadKey'),
       stream: usersStream,
       builder: (context, usersSnapshot) {
         if (usersSnapshot.hasError) {
-          return const Text('Unable to load users. Please try again.');
+          debugPrint('HUM LIVE Discover users query failed: ${usersSnapshot.error}');
+          return Card(
+            color: Colors.white,
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Row(
+                    children: [
+                      Icon(Icons.error_outline, color: humPink),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Suggested Users could not be loaded.',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Check your connection and try again. If this continues, the discovery access rules need to be checked.',
+                    style: TextStyle(color: Colors.black54, fontSize: 12),
+                  ),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      onPressed: () => setState(() => _usersReloadKey++),
+                      icon: const Icon(Icons.refresh, size: 18),
+                      label: const Text('Try again'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
         }
 
         if (usersSnapshot.connectionState ==
