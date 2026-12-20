@@ -8,6 +8,7 @@ import {
   hasPremiumRoomAccess,
   purchasePremiumRoomEntry,
 } from "./premium-entry-transaction-service.js";
+import { assignNumericUserId } from "./profile-id-service.js";
 import {
   countFirestoreCollection,
   getFirestoreAccessToken,
@@ -104,6 +105,23 @@ export default {
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/health") {
       return json({ ok: true, service: "HUM LIVE API Worker" });
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/profile/user-id") {
+      try {
+        const { uid } = await verifyFirebaseToken(request, env);
+        const result = await assignNumericUserId({ uid, env });
+        return json({ ok: true, ...result });
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 :
+          error.status || (error.message?.includes("not configured") ? 503 : 500);
+        return json({
+          error: status === 401 ? "Authentication required." :
+            status === 404 ? "User profile does not exist." :
+            status === 503 ? "Profile ID service is not configured." :
+            "Could not assign a numeric User ID. Please retry.",
+        }, status);
+      }
     }
 
     if (request.method === "POST" && url.pathname === "/api/account/deletion-request") {

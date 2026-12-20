@@ -9,6 +9,10 @@
 
 export const APPLICATION_FUND_ACCOUNT_ID = "HUM-LIVE-APPLICATION-FUND";
 
+// Separate restricted balance for approved Premium host rewards.
+// Premium early-end penalties must credit this account only, never the regular split.
+export const PREMIUM_PENALTY_REWARD_FUND_ACCOUNT_ID = "HUM-LIVE-PREMIUM-PENALTY-REWARD-FUND";
+
 export const APPROVED_GIFT_CATALOG = Object.freeze({
   lollipop: Object.freeze({ name: "Lollipop", coinPrice: 10 }),
   tiny_flower: Object.freeze({ name: "Tiny Flower", coinPrice: 10 }),
