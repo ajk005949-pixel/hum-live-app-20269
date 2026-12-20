@@ -79,12 +79,7 @@ class _LivePageState extends State<LivePage> {
       return;
     }
 
-    final title = titleController.text.trim();
-
-    if (title.isEmpty) {
-      _showMessage('Please enter your live title.');
-      return;
-    }
+    final enteredTitle = titleController.text.trim();
 
     if (isStarting) return;
 
@@ -124,6 +119,18 @@ class _LivePageState extends State<LivePage> {
               .toString();
 
       final country = (userData['country'] ?? 'Not set').toString();
+      final savedTitle = (userData['liveTitlePreference'] ?? userData['name'] ?? hostName).toString().trim();
+      final effectiveTitle = enteredTitle.isNotEmpty ? enteredTitle : savedTitle;
+      if (effectiveTitle.isEmpty) {
+        _showMessage('Your profile name is missing. Please update your profile once.');
+        return;
+      }
+      if ((userData['liveTitlePreference'] ?? '').toString().trim().isEmpty) {
+        await _firestore.collection('users').doc(user.uid).set({
+          'liveTitlePreference': effectiveTitle,
+          'updatedAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+      }
 
       final roomRef = _firestore.collection('live_rooms').doc();
 
@@ -138,7 +145,7 @@ class _LivePageState extends State<LivePage> {
 
       await roomRef.set({
         'roomId': roomRef.id,
-        'title': title,
+        'title': effectiveTitle,
         'hostUid': user.uid,
         'hostName': hostName,
         'country': country,
@@ -151,6 +158,7 @@ class _LivePageState extends State<LivePage> {
 
       setState(() {
         activeRoomId = roomRef.id;
+        titleController.text = effectiveTitle;
       });
 
       _showMessage('Your live room has been created. Connecting camera and microphone…');
