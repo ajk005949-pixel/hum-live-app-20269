@@ -140,6 +140,28 @@ async function encryptPayoutDetails(details, env) {
   return { ciphertext: base64(new Uint8Array(ciphertext)), iv: base64(iv), keyVersion: "v1" };
 }
 
+async function decryptPayoutDetails(fields, env) {
+  if (fields.payoutDetailsKeyVersion !== "v1" ||
+      typeof fields.payoutDetailsCiphertext !== "string" ||
+      typeof fields.payoutDetailsIv !== "string") {
+    throw Object.assign(new Error("Encrypted payout details require manual review."), { status: 409 });
+  }
+  let raw;
+  try {
+    raw = Uint8Array.from(atob(env.WITHDRAWAL_ENCRYPTION_KEY || ""), (char) => char.charCodeAt(0));
+    const iv = Uint8Array.from(atob(fields.payoutDetailsIv), (char) => char.charCodeAt(0));
+    const ciphertext = Uint8Array.from(atob(fields.payoutDetailsCiphertext), (char) => char.charCodeAt(0));
+    if (raw.length !== 32 || iv.length !== 12) throw new Error("Invalid key or IV.");
+    const key = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["decrypt"]);
+    const plaintext = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ciphertext);
+    const parsed = JSON.parse(new TextDecoder().decode(plaintext));
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("Invalid details.");
+    return parsed;
+  } catch {
+    throw Object.assign(new Error("Payout details cannot be decrypted; review is blocked."), { status: 409 });
+  }
+}
+
 async function digest(value) {
   const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return [...new Uint8Array(bytes)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -281,6 +303,7 @@ export async function listPendingWithdrawals({
       requestId, userId: data.userId, amountMinor: data.amountMinor,
       paymentMethod: data.paymentMethod, status: data.status,
       requestedAt: data.requestedAt,
+      payoutDetails: await decryptPayoutDetails(data, env),
     };
   });
 }
