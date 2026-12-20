@@ -26,6 +26,9 @@ class _WalletPageState extends State<WalletPage> {
   HumLiveWalletBalance? _walletBalance;
   bool _isLoadingBalance = false;
   String? _walletBalanceMessage;
+  HumLiveEarningsBalance? _earningsBalance;
+  bool _isLoadingEarnings = false;
+  String? _earningsBalanceMessage;
   HumLiveWalletHistory? _walletHistory;
   bool _isLoadingHistory = false;
   String? _walletHistoryMessage;
@@ -36,6 +39,7 @@ class _WalletPageState extends State<WalletPage> {
     _walletApi = HumLiveWalletApi();
     if (_walletApi.isConfigured) {
       _loadWalletBalance();
+      _loadEarningsBalance();
       _loadTransactionHistory();
     }
   }
@@ -87,6 +91,27 @@ class _WalletPageState extends State<WalletPage> {
       setState(() => _walletBalanceMessage = 'Could not load wallet balance.');
     } finally {
       if (mounted) setState(() => _isLoadingBalance = false);
+    }
+  }
+
+  Future<void> _loadEarningsBalance() async {
+    if (!_walletApi.isConfigured || _isLoadingEarnings) return;
+    setState(() {
+      _isLoadingEarnings = true;
+      _earningsBalanceMessage = null;
+    });
+    try {
+      final balance = await _walletApi.fetchEarnings();
+      if (!mounted) return;
+      setState(() => _earningsBalance = balance);
+    } on HumLiveApiException catch (error) {
+      if (!mounted) return;
+      setState(() => _earningsBalanceMessage = error.message);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _earningsBalanceMessage = 'Could not load earnings balance.');
+    } finally {
+      if (mounted) setState(() => _isLoadingEarnings = false);
     }
   }
 
@@ -485,30 +510,56 @@ class _WalletPageState extends State<WalletPage> {
               borderRadius: BorderRadius.circular(14),
               border: Border.all(color: humPink.withOpacity(0.2)),
             ),
-            child: const Row(
+            child: Row(
               children: [
-                CircleAvatar(
+                const CircleAvatar(
                   backgroundColor: Color(0xFFFFE7F2),
                   child: Icon(Icons.savings_outlined, color: humPink),
                 ),
-                SizedBox(width: 12),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Available Earnings',
+                      const Text('Available Earnings',
                           style: TextStyle(fontWeight: FontWeight.bold)),
-                      SizedBox(height: 4),
-                      Text('Not connected yet',
-                          style: TextStyle(color: Colors.black54)),
+                      const SizedBox(height: 4),
                       Text(
-                        'Earnings will appear after the secure revenue ledger is connected.',
-                        style: TextStyle(color: Colors.black45, fontSize: 11),
+                        _earningsBalance != null
+                            ? 'Rs ${(_earningsBalance!.availableEarningsMinor / 100).toStringAsFixed(2)}'
+                            : _isLoadingEarnings
+                                ? 'Loading...'
+                                : 'Not connected yet',
+                        style: const TextStyle(
+                          color: Colors.black87,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 17,
+                        ),
                       ),
+                      Text(
+                        _earningsBalance != null
+                            ? 'After reserving pending and approved withdrawals.'
+                            : _earningsBalanceMessage ??
+                                'Verified earnings appear when the secure wallet server is configured.',
+                        style: const TextStyle(color: Colors.black45, fontSize: 11),
+                      ),
+                      if (_earningsBalance != null &&
+                          _earningsBalance!.reservedWithdrawalMinor > 0)
+                        Text(
+                          'Reserved withdrawals: Rs ${(_earningsBalance!.reservedWithdrawalMinor / 100).toStringAsFixed(2)}',
+                          style: const TextStyle(color: Colors.black54, fontSize: 11),
+                        ),
                     ],
                   ),
                 ),
-                Icon(Icons.lock_outline, color: Colors.black38),
+                if (_walletApi.isConfigured)
+                  IconButton(
+                    tooltip: 'Refresh earnings',
+                    onPressed: _isLoadingEarnings ? null : _loadEarningsBalance,
+                    icon: const Icon(Icons.refresh, color: humPink),
+                  )
+                else
+                  const Icon(Icons.lock_outline, color: Colors.black38),
               ],
             ),
           ),

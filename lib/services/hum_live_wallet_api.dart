@@ -32,6 +32,41 @@ class HumLiveWalletBalance {
   }
 }
 
+class HumLiveEarningsBalance {
+  final int availableEarningsMinor;
+  final int totalEarningsBalanceMinor;
+  final int reservedWithdrawalMinor;
+  final int penaltyOutstandingMinor;
+
+  const HumLiveEarningsBalance({
+    required this.availableEarningsMinor,
+    required this.totalEarningsBalanceMinor,
+    required this.reservedWithdrawalMinor,
+    required this.penaltyOutstandingMinor,
+  });
+
+  factory HumLiveEarningsBalance.fromJson(Map<String, dynamic> json) {
+    int readNonNegativeInt(String key) {
+      final value = json[key];
+      if (value is! num || !value.isFinite || value < 0 ||
+          value != value.roundToDouble()) {
+        throw FormatException('Invalid earnings field: $key');
+      }
+      return value.toInt();
+    }
+
+    if (json['currency'] != 'PKR') {
+      throw const FormatException('Invalid earnings currency.');
+    }
+    return HumLiveEarningsBalance(
+      availableEarningsMinor: readNonNegativeInt('availableEarningsMinor'),
+      totalEarningsBalanceMinor: readNonNegativeInt('totalEarningsBalanceMinor'),
+      reservedWithdrawalMinor: readNonNegativeInt('reservedWithdrawalMinor'),
+      penaltyOutstandingMinor: readNonNegativeInt('penaltyOutstandingMinor'),
+    );
+  }
+}
+
 class HumLiveWalletTransaction {
   final String transactionId;
   final String type;
@@ -239,6 +274,41 @@ class HumLiveWalletApi {
       throw const HumLiveApiException('Wallet server returned an invalid response.');
     }
     return HumLiveWalletBalance.fromJson(decoded);
+  }
+
+  Future<HumLiveEarningsBalance> fetchEarnings() async {
+    if (!isConfigured) {
+      throw const HumLiveApiException('Wallet server URL is not configured.');
+    }
+    final user = _auth.currentUser;
+    if (user == null) {
+      throw const HumLiveApiException('Please sign in again.', statusCode: 401);
+    }
+    final token = await user.getIdToken();
+    if (token == null || token.isEmpty) {
+      throw const HumLiveApiException('Please sign in again.', statusCode: 401);
+    }
+    final response = await _client.get(
+      Uri.parse('$_baseUrl/api/wallet/earnings'),
+      headers: {
+        'authorization': 'Bearer $token',
+        'accept': 'application/json',
+      },
+    );
+    if (response.statusCode != 200) {
+      final message = switch (response.statusCode) {
+        401 => 'Please sign in again.',
+        409 => 'Earnings or withdrawal records need review.',
+        503 => 'Earnings server is not configured yet.',
+        _ => 'Could not load earnings balance.',
+      };
+      throw HumLiveApiException(message, statusCode: response.statusCode);
+    }
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map<String, dynamic> || decoded['ok'] != true) {
+      throw const HumLiveApiException('Earnings server returned an invalid response.');
+    }
+    return HumLiveEarningsBalance.fromJson(decoded);
   }
 
   Future<HumLiveWalletHistory> fetchTransactions({int limit = 50}) async {
