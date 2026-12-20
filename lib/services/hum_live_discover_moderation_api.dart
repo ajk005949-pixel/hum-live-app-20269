@@ -108,12 +108,6 @@ class HumLiveDiscoverModerationApi {
         .toList(growable: false);
   }
 
-  Future<String> previewUrl(String requestId) async {
-    final headers = await _headers();
-    final token = headers['authorization']!;
-    return '$_baseUrl/api/super-owner/discover-uploads/$requestId/preview|$token';
-  }
-
   Future<void> decide({
     required String requestId,
     required String decision,
