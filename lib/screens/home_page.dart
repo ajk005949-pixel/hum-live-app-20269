@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'explore_page.dart';
 import 'live_page.dart';
+import 'live_room_page.dart';
 import 'chat_page.dart';
 import 'wallet_page.dart';
 import 'profile_page.dart';
@@ -411,7 +412,22 @@ class _HomePageState extends State<HomePage> {
                   final title = (data['title'] ?? 'Live Room').toString();
                   final host = (data['hostName'] ?? 'HUM LIVE Host').toString();
                   final imageUrl = (data['coverUrl'] ?? data['thumbnailUrl'] ?? '').toString();
-                  return Container(
+                  final roomId = rooms[index].id;
+                  final hostUid = (data['hostUid'] ?? '').toString();
+                  return InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: () async {
+                      await Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => LiveRoomPage(
+                            roomId: roomId,
+                            isHost: hostUid.isNotEmpty && hostUid == _auth.currentUser?.uid,
+                          ),
+                        ),
+                      );
+                    },
+                    child: Container(
                     decoration: BoxDecoration(
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(16),
@@ -454,6 +470,7 @@ class _HomePageState extends State<HomePage> {
                           ]),
                         ),
                       ],
+                    ),
                     ),
                   );
                 },
