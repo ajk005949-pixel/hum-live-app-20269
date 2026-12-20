@@ -33,7 +33,11 @@ function encode(item) {
   }
   throw new TypeError("Unsupported guest seat data.");
 }
-const guestRequestId = (roomId, uid) => `${roomId}_${uid}`;
+async function guestRequestId(roomId, uid) {
+  const bytes = new TextEncoder().encode(roomId + "|" + uid);
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  return "guest_" + Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
 const docName = (env, path) => `${projectRoot(env)}/${path}`;
 
 async function getRoom(env, token, roomId) {
@@ -56,7 +60,7 @@ export async function requestGuestSeat({ uid, roomId, env, accessToken }) {
   if (Object.values(seats).some((seat) => seat?.uid === uid)) {
     const error = new Error("You already have a seat in this room."); error.status = 409; throw error;
   }
-  const requestId = guestRequestId(roomId, uid);
+  const requestId = await guestRequestId(roomId, uid);
   try {
     await createFirestoreDocument(env, accessToken, "guest_requests", requestId, {
       roomId: { stringValue: roomId },
@@ -68,9 +72,18 @@ export async function requestGuestSeat({ uid, roomId, env, accessToken }) {
     if (error.status === 409) {
       const existing = decode(await getFirestoreDocument(env, accessToken, `guest_requests/${requestId}`));
       if (existing.status === "pending") return { status: "pending", alreadyRequested: true };
-      const conflict = new Error("A previous guest request already exists. Ask the host to review it.");
-      conflict.status = 409;
-      throw conflict;
+      const transaction = await beginFirestoreTransaction(env, accessToken);
+      const path = docName(env, `guest_requests/${requestId}`);
+      const rows = await batchGetFirestoreDocuments(env, accessToken, [path], transaction.transaction);
+      const doc = rows.find((item) => item.found?.name === path)?.found;
+      if (!doc) { const conflict = new Error("Guest request could not be safely retried."); conflict.status = 409; throw conflict; }
+      const latest = decode(doc);
+      if (latest.status === "pending") return { status: "pending", alreadyRequested: true };
+      await commitFirestoreTransaction(env, accessToken, transaction.transaction, [{
+        update: { name: path, fields: { status: { stringValue: "pending" }, createdAt: { timestampValue: new Date().toISOString() } } },
+        updateMask: { fieldPaths: ["status", "createdAt"] },
+      }]);
+      return { status: "pending", alreadyRequested: false };
     }
     throw error;
   }
@@ -84,7 +97,7 @@ export async function decideGuestSeat({ uid, roomId, guestUid, decision, env, ac
   const transaction = await beginFirestoreTransaction(env, accessToken);
   try {
     const roomPath = docName(env, `live_rooms/${roomId}`);
-    const requestPath = docName(env, `guest_requests/${guestRequestId(roomId, guestUid)}`);
+    const requestPath = docName(env, `guest_requests/${await guestRequestId(roomId, guestUid)}`);
     const docs = await batchGetFirestoreDocuments(env, accessToken, [roomPath, requestPath], transaction.transaction);
     const roomDoc = docs.find((item) => item.found?.name === roomPath)?.found;
     const requestDoc = docs.find((item) => item.found?.name === requestPath)?.found;
