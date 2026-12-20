@@ -1,3 +1,4 @@
+import { ensureNumericUserId } from "./user-id-service.js";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { RtcTokenBuilder, RtcRole } from "agora-token";
 import {
