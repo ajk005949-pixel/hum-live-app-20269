@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -32,6 +33,8 @@ class _WalletPageState extends State<WalletPage> {
   HumLiveWalletHistory? _walletHistory;
   bool _isLoadingHistory = false;
   String? _walletHistoryMessage;
+  bool _isSubmittingWithdrawal = false;
+  String? _pendingWithdrawalIdempotencyKey;
 
   @override
   void initState() {
@@ -323,6 +326,102 @@ class _WalletPageState extends State<WalletPage> {
       _showMethods = false;
       _amountController.clear();
     });
+  }
+
+  Future<Map<String, String>?> _collectPayoutDetails(String method) async {
+    final holder = TextEditingController();
+    final mobile = TextEditingController();
+    final bank = TextEditingController();
+    final iban = TextEditingController();
+    final isMobileWallet = method == 'JazzCash' || method == 'Easypaisa';
+    final result = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('$method payout details'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: holder,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(labelText: 'Account holder name'),
+              ),
+              if (isMobileWallet)
+                TextField(
+                  controller: mobile,
+                  keyboardType: TextInputType.phone,
+                  maxLength: 11,
+                  decoration: const InputDecoration(
+                    labelText: 'Mobile wallet number',
+                    hintText: '03XXXXXXXXX',
+                  ),
+                )
+              else ...[
+                TextField(
+                  controller: bank,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: const InputDecoration(labelText: 'Bank name'),
+                ),
+                TextField(
+                  controller: iban,
+                  textCapitalization: TextCapitalization.characters,
+                  decoration: const InputDecoration(labelText: 'Pakistani IBAN'),
+                ),
+              ],
+              const SizedBox(height: 8),
+              const Text(
+                'These details are encrypted before being saved and are used only for this withdrawal request. No transfer happens automatically.',
+                style: TextStyle(fontSize: 12, color: Colors.black54),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              final name = holder.text.trim();
+              if (name.length < 2) return;
+              if (isMobileWallet) {
+                final number = mobile.text.trim().replaceAll(' ', '').replaceAll('-', '');
+                if (number.length != 11 || !RegExp(r'^03[0-9]{9}').hasMatch(number)) return;
+                Navigator.pop(dialogContext, {
+                  'accountHolderName': name,
+                  'mobileNumber': number,
+                });
+              } else {
+                final bankName = bank.text.trim();
+                final bankIban = iban.text.trim().replaceAll(' ', '').toUpperCase();
+                if (bankName.length < 2 ||
+                    !RegExp(r'^PK[0-9]{2}[A-Z0-9]{20,22}').hasMatch(bankIban) ||
+                    ![24, 25, 26].contains(bankIban.length)) return;
+                Navigator.pop(dialogContext, {
+                  'accountHolderName': name,
+                  'bankName': bankName,
+                  'iban': bankIban,
+                });
+              }
+            },
+            child: const Text('Securely submit'),
+          ),
+        ],
+      ),
+    );
+    holder.dispose();
+    mobile.dispose();
+    bank.dispose();
+    iban.dispose();
+    return result;
+  }
+
+  String _newWithdrawalIdempotencyKey() {
+    const alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+    final random = Random.secure();
+    return List.generate(32, (_) => alphabet[random.nextInt(alphabet.length)]).join();
   }
 
   Future<void> _continueTransaction() async {

@@ -7,6 +7,9 @@ import 'live_page.dart';
 import 'chat_page.dart';
 import 'wallet_page.dart';
 import 'profile_page.dart';
+import 'super_owner_dashboard_page.dart';
+import 'agency_dashboard_page.dart';
+import 'streamer_dashboard_page.dart';
 import 'live_room_page.dart';
 import '../services/hum_live_numeric_id_api.dart';
 
@@ -121,7 +124,6 @@ class _HomePageState extends State<HomePage> {
   static const Set<String> allowedRoles = {
     'Super Owner',
     'Agency Owner',
-    'Streamer',
     'User',
   };
 
@@ -184,6 +186,20 @@ class _HomePageState extends State<HomePage> {
         isLoadingProfile = false;
       });
     }
+  }
+
+  bool get _canOpenDashboard => _auth.currentUser != null;
+
+  Future<void> _openDashboard() async {
+    if (!_canOpenDashboard) return;
+    final Widget page = switch (currentRole) {
+      'Super Owner' => const SuperOwnerDashboardPage(),
+      'Agency Owner' => const AgencyDashboardPage(),
+      _ => const StreamerDashboardPage(),
+    };
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => page),
+    );
   }
 
   Widget _selectedPage() {
@@ -622,7 +638,14 @@ class _HomePageState extends State<HomePage> {
             style: const TextStyle(
                 color: Colors.black, fontWeight: FontWeight.bold)),
         iconTheme: const IconThemeData(color: humPink),
-
+        actions: [
+          if (_canOpenDashboard)
+            IconButton(
+              tooltip: 'Dashboard',
+              onPressed: _openDashboard,
+              icon: const Icon(Icons.dashboard_customize_outlined),
+            ),
+        ],
       ),
       body: _selectedPage(),
       bottomNavigationBar: BottomNavigationBar(
