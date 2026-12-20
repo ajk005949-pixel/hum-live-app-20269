@@ -246,8 +246,10 @@ service cloud.firestore {
             ])
             && request.resource.data.premiumEntryEnabled is bool
             // Starting or refreshing Premium records a trusted server timestamp.
-            && (request.resource.data.premiumEntryEnabled != true
-              || request.resource.data.premiumStartedAt == request.time)
+            && (resource.data.get('premiumStartedAt', null) == null
+              ? (request.resource.data.premiumEntryEnabled != true
+                || request.resource.data.premiumStartedAt == request.time)
+              : request.resource.data.premiumStartedAt == resource.data.premiumStartedAt)
             // Turning Premium off is also blocked until its minimum duration has elapsed.
             && ((!('premiumEntryEnabled' in resource.data) || resource.data.premiumEntryEnabled != true)
               || request.resource.data.premiumEntryEnabled == true
