@@ -28,6 +28,7 @@ import {
   decideWithdrawalRequest,
 } from "./withdrawal-service.js";
 import { requestGuestSeat, decideGuestSeat, leaveGuestSeat } from "./guest-seat-service.js";
+import { buildAgencyPortfolioEntry } from "./agency-portfolio.js";
 import {
   countFirestoreCollection,
   getFirestoreAccessToken,
@@ -442,14 +443,14 @@ export default {
             ]),
             getRevenueBalance(env, accessToken, fields.ownerUid),
           ]);
-          return {
+          return buildAgencyPortfolioEntry({
             id,
             name: typeof fields.name === "string" ? fields.name : "HUM LIVE Agency",
             totalMembers: members,
             activeStreamers,
             pendingRequests,
             earningsMinor,
-          };
+          });
         }));
         const totals = agencies.reduce((sum, agency) => ({
           totalMembers: sum.totalMembers + agency.totalMembers,
