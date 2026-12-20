@@ -6,7 +6,16 @@ import '../main.dart';
 import '../services/hum_live_chat_api.dart';
 
 class ChatPage extends StatefulWidget {
-  const ChatPage({super.key});
+  final String? initialChatId;
+  final String? initialOtherUid;
+  final String initialOtherName;
+
+  const ChatPage({
+    super.key,
+    this.initialChatId,
+    this.initialOtherUid,
+    this.initialOtherName = 'HUM LIVE User',
+  });
 
   @override
   State<ChatPage> createState() => _ChatPageState();
@@ -38,6 +47,19 @@ class _ChatPageState extends State<ChatPage> {
   int _lastObservedMessageCount = 0;
 
   String get currentUid => _auth.currentUser!.uid;
+
+  @override
+  void initState() {
+    super.initState();
+    final chatId = widget.initialChatId;
+    final otherUid = widget.initialOtherUid;
+    if (chatId != null && otherUid != null &&
+        chatId == _chatId(_auth.currentUser?.uid ?? '', otherUid)) {
+      selectedChatId = chatId;
+      selectedUserId = otherUid;
+      selectedUserName = widget.initialOtherName;
+    }
+  }
 
   String get currentUserName {
     final user = _auth.currentUser;
