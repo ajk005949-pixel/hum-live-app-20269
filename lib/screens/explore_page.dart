@@ -1,16 +1,15 @@
-
-import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/material.dart';
 
 import '../main.dart';
 import 'leaderboard_page.dart';
-import 'live_room_page.dart';
 
+/// Discover is an image/video feed. It must never become a people directory.
 class ExplorePage extends StatefulWidget {
   final String selectedCountry;
   final String selectedCountryFlag;
   final VoidCallback? onChooseCountry;
+
   const ExplorePage({
     super.key,
     this.selectedCountry = 'All Countries',
@@ -23,710 +22,321 @@ class ExplorePage extends StatefulWidget {
 }
 
 class _ExplorePageState extends State<ExplorePage> {
-  final TextEditingController searchController = TextEditingController();
+  static const List<String> _categories = ['Hot', 'Popular', 'Gaming'];
+  String _selectedCategory = 'Hot';
 
-  final FirebaseAuth _auth = FirebaseAuth.instance;
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  Query<Map<String, dynamic>> get _publishedPosts => FirebaseFirestore.instance
+      .collection('discover_posts')
+      .where('isPublished', isEqualTo: true)
+      .limit(100);
 
-  String selectedCategory = 'All';
-  String get selectedCountry => widget.selectedCountry;
-
-  bool _isFollowingAction = false;
-
-  // Approved category order. Do not change.
-  final List<String> categories = [
-    'All',
-    'Popular',
-    'HOT 🔥',
-    'Music',
-    'Gaming',
-    'Online',
-  ];
-
-  @override
-  void dispose() {
-    searchController.dispose();
-    super.dispose();
+  int _number(Map<String, dynamic> data, String key) {
+    final value = data[key];
+    return value is num ? value.toInt() : 0;
   }
 
-  void _showMessage(String message) {
-    if (!mounted) return;
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+  DateTime _createdAt(Map<String, dynamic> data) {
+    final value = data['createdAt'];
+    return value is Timestamp ? value.toDate() : DateTime.fromMillisecondsSinceEpoch(0);
   }
 
-  bool _matchesCategory(Map<String, dynamic> user) {
-    switch (selectedCategory) {
-      case 'Popular':
-        return (user['followersCount'] is num
-                ? user['followersCount'] as num
-                : 0) >=
-            100;
+  List<QueryDocumentSnapshot<Map<String, dynamic>>> _filterAndSort(
+    List<QueryDocumentSnapshot<Map<String, dynamic>>> documents,
+  ) {
+    final posts = documents.where((document) {
+      final data = document.data();
+      final category = (data['category'] ?? '').toString().toLowerCase();
+      final mediaType = (data['mediaType'] ?? '').toString().toLowerCase();
+      final country = (data['country'] ?? '').toString().trim().toLowerCase();
+      final selectedCountry = widget.selectedCountry.trim().toLowerCase();
 
-      case 'HOT 🔥':
-        return user['isHot'] == true;
+      final validMedia = mediaType == 'image' || mediaType == 'video';
+      final validCategory = category == _selectedCategory.toLowerCase();
+      final validCountry = selectedCountry == 'all countries' || country == selectedCountry;
+      final approved = data['moderationStatus'] == null || data['moderationStatus'] == 'approved';
 
-      case 'Music':
-        return (user['category'] ?? '')
-                .toString()
-                .toLowerCase() ==
-            'music';
+      return validMedia && validCategory && validCountry && approved;
+    }).toList();
 
-      case 'Gaming':
-        return (user['category'] ?? '')
-                .toString()
-                .toLowerCase() ==
-            'gaming';
-
-      case 'Online':
-        return user['isOnline'] == true ||
-            user['online'] == true;
-
-      default:
-        return true;
-    }
-  }
-
-  bool _matchesSearch(Map<String, dynamic> user) {
-    final query = searchController.text.trim().toLowerCase();
-
-    if (query.isEmpty) return true;
-
-    final name = (user['name'] ?? '').toString().toLowerCase();
-    final country =
-        (user['country'] ?? '').toString().toLowerCase();
-
-    final numericUserId = (user['userId'] ?? '').toString();
-    return numericUserId == query ||
-        name.contains(query) ||
-        country.contains(query);
-  }
-
-  Future<void> _toggleFollow({
-    required String targetUid,
-    required bool isFollowing,
-  }) async {
-    final currentUser = _auth.currentUser;
-
-    if (currentUser == null) {
-      _showMessage('Please sign in to follow users.');
-      return;
-    }
-
-    if (targetUid == currentUser.uid) {
-      _showMessage('You cannot follow your own account.');
-      return;
-    }
-
-    if (_isFollowingAction) return;
-
-    setState(() => _isFollowingAction = true);
-
-    final followRef = _firestore
-        .collection('follows')
-        .doc('${currentUser.uid}_${targetUid}');
-    final targetProfileRef =
-        _firestore.collection('public_profiles').doc(targetUid);
-
-    try {
-      await _firestore.runTransaction((transaction) async {
-        final followingSnapshot = await transaction.get(followRef);
-        final targetSnapshot = await transaction.get(targetProfileRef);
-
-        if (!targetSnapshot.exists ||
-            targetSnapshot.data()?['isPrivate'] == true) {
-          throw Exception('This public profile is unavailable.');
-        }
-
-        if (followingSnapshot.exists) {
-          transaction.delete(followRef);
-        } else {
-          transaction.set(followRef, {
-            'followerUid': currentUser.uid,
-            'targetUid': targetUid,
-            'createdAt': FieldValue.serverTimestamp(),
-          });
-        }
-      });
-
-      _showMessage(
-        isFollowing ? 'Unfollow successful.' : 'You are now following this user.',
-      );
-    } catch (e) {
-      debugPrint('Follow action error: $e');
-      _showMessage(
-        'Could not update follow status. Please try again.',
-      );
-    } finally {
-      if (mounted) {
-        setState(() => _isFollowingAction = false);
+    posts.sort((a, b) {
+      final aData = a.data();
+      final bData = b.data();
+      if (_selectedCategory == 'Hot') {
+        final score = _number(bData, 'hotScore').compareTo(_number(aData, 'hotScore'));
+        if (score != 0) return score;
+      } else if (_selectedCategory == 'Popular') {
+        final score = _number(bData, 'popularityScore').compareTo(_number(aData, 'popularityScore'));
+        if (score != 0) return score;
       }
-    }
+      return _createdAt(bData).compareTo(_createdAt(aData));
+    });
+    return posts;
   }
 
-  Widget _buildUserAvatar(Map<String, dynamic> user) {
-    final photoUrl = (user['photoUrl'] ?? '').toString();
-    final isOnline =
-        user['isOnline'] == true || user['online'] == true;
-
-    return Stack(
-      children: [
-        CircleAvatar(
-          radius: 27,
-          backgroundColor: humLightPink,
-          backgroundImage:
-              photoUrl.isNotEmpty ? NetworkImage(photoUrl) : null,
-          child: photoUrl.isEmpty
-              ? const Icon(
-                  Icons.person,
-                  color: humPink,
-                  size: 30,
-                )
-              : null,
-        ),
-        if (isOnline)
-          Positioned(
-            right: 0,
-            bottom: 0,
-            child: Container(
-              width: 13,
-              height: 13,
-              decoration: BoxDecoration(
-                color: Colors.green,
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: Colors.white,
-                  width: 2,
-                ),
+  Widget _buildCategoryTabs() => SizedBox(
+        height: 44,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          itemCount: _categories.length,
+          separatorBuilder: (_, __) => const SizedBox(width: 10),
+          itemBuilder: (context, index) {
+            final category = _categories[index];
+            final selected = category == _selectedCategory;
+            return ChoiceChip(
+              label: Text(category),
+              selected: selected,
+              selectedColor: humPink,
+              backgroundColor: Colors.white,
+              side: BorderSide(color: selected ? humPink : humPink.withOpacity(0.12)),
+              labelStyle: TextStyle(
+                color: selected ? Colors.white : Colors.black87,
+                fontWeight: FontWeight.w700,
               ),
+              onSelected: (_) => setState(() => _selectedCategory = category),
+            );
+          },
+        ),
+      );
+
+  Widget _buildCountryFilter() => Material(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          onTap: widget.onChooseCountry,
+          borderRadius: BorderRadius.circular(14),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+            child: Row(
+              children: [
+                Text(widget.selectedCountryFlag, style: const TextStyle(fontSize: 25)),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Watch by Country', style: TextStyle(fontWeight: FontWeight.w700)),
+                      Text(widget.selectedCountry,
+                          style: const TextStyle(color: humPink, fontWeight: FontWeight.w600)),
+                    ],
+                  ),
+                ),
+                const Icon(Icons.keyboard_arrow_down, color: humPink),
+              ],
             ),
           ),
-      ],
+        ),
+      );
+
+  Widget _buildPostCard(QueryDocumentSnapshot<Map<String, dynamic>> post) {
+    final data = post.data();
+    final mediaType = (data['mediaType'] ?? 'image').toString().toLowerCase();
+    final isVideo = mediaType == 'video';
+    final mediaUrl = (data['thumbnailUrl'] ?? data['mediaUrl'] ?? '').toString();
+    final creator = (data['creatorName'] ?? 'HUM LIVE Creator').toString();
+    final caption = (data['caption'] ?? '').toString();
+    final likes = _number(data, 'likeCount');
+    final views = _number(data, 'viewCount');
+
+    return Card(
+      margin: EdgeInsets.zero,
+      color: Colors.white,
+      elevation: 1,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (mediaUrl.startsWith('https://'))
+                  Image.network(mediaUrl, fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => _mediaPlaceholder(isVideo))
+                else
+                  _mediaPlaceholder(isVideo),
+                if (isVideo)
+                  const Center(
+                    child: CircleAvatar(
+                      backgroundColor: Color(0x99000000),
+                      radius: 23,
+                      child: Icon(Icons.play_arrow, color: Colors.white, size: 31),
+                    ),
+                  ),
+                Positioned(
+                  left: 8,
+                  top: 8,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(20)),
+                    child: Text(isVideo ? 'VIDEO' : 'PHOTO',
+                        style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold)),
+                  ),
+                ),
+                Positioned(
+                  right: 8,
+                  bottom: 8,
+                  child: Row(
+                    children: [
+                      const Icon(Icons.visibility, color: Colors.white, size: 14),
+                      const SizedBox(width: 3),
+                      Text('$views',
+                          style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(9, 8, 9, 9),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(creator, maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                if (caption.isNotEmpty) ...[
+                  const SizedBox(height: 3),
+                  Text(caption, maxLines: 2, overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 11, color: Colors.black54)),
+                ],
+                const SizedBox(height: 5),
+                Row(
+                  children: [
+                    const Icon(Icons.favorite_border, size: 14, color: humPink),
+                    const SizedBox(width: 4),
+                    Text('$likes', style: const TextStyle(fontSize: 11, color: Colors.black54)),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
-  Widget _buildUserCard(
-    QueryDocumentSnapshot<Map<String, dynamic>> userDoc,
-    Set<String> followingIds,
-  ) {
-    final user = userDoc.data();
-    final targetUid = userDoc.id;
-    final currentUid = _auth.currentUser?.uid;
+  Widget _mediaPlaceholder(bool video) => Container(
+        color: humLightPink,
+        alignment: Alignment.center,
+        child: Icon(video ? Icons.video_library_outlined : Icons.image_outlined,
+            color: humPink, size: 42),
+      );
 
-    final name =
-        (user['name'] ?? 'HUM LIVE User').toString();
+  Widget _buildFeed() => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: _publishedPosts.snapshots(),
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return _FeedState(
+              icon: Icons.cloud_off_outlined,
+              title: 'Could not load ' + _selectedCategory.toLowerCase() + ' content',
+              subtitle: 'Please check your connection and try again.',
+              actionLabel: 'Retry',
+              onAction: () => setState(() {}),
+            );
+          }
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Padding(
+              padding: EdgeInsets.symmetric(vertical: 45),
+              child: Center(child: CircularProgressIndicator(color: humPink)),
+            );
+          }
 
-    final country =
-        (user['country'] ?? 'Not set').toString();
+          final posts = _filterAndSort(snapshot.data?.docs ?? []);
+          if (posts.isEmpty) {
+            return _FeedState(
+              icon: _selectedCategory == 'Gaming'
+                  ? Icons.sports_esports_outlined
+                  : Icons.photo_library_outlined,
+              title: _selectedCategory == 'Gaming'
+                  ? 'Gaming content will appear here'
+                  : 'No ' + _selectedCategory.toLowerCase() + ' posts yet',
+              subtitle: 'Photos and videos will appear here after creators publish approved content.',
+            );
+          }
 
-    final followers = user['followersCount'] ?? 0;
-    final level = user['vipLevel'] ?? 0;
-
-    final isFollowing = followingIds.contains(targetUid);
-    final isSelf = targetUid == currentUid;
-    final isHot = user['isHot'] == true;
-
-    return Card(
-      color: Colors.white,
-      elevation: 1,
-      margin: const EdgeInsets.only(bottom: 12),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 12,
-          vertical: 7,
-        ),
-        leading: _buildUserAvatar(user),
-        title: Row(
-          children: [
-            Flexible(
-              child: Text(
-                name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: Colors.black,
-                ),
-              ),
+          return GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: posts.length,
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              crossAxisSpacing: 10,
+              mainAxisSpacing: 11,
+              childAspectRatio: .68,
             ),
-            if (isHot) ...[
-              const SizedBox(width: 5),
-              const Text(
-                '🔥 HOT',
-                style: TextStyle(
-                  color: Colors.deepOrange,
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
+            itemBuilder: (context, index) => _buildPostCard(posts[index]),
+          );
+        },
+      );
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        backgroundColor: humLightPink,
+        appBar: AppBar(
+          title: const Text('HUM LIVE', style: TextStyle(fontWeight: FontWeight.bold)),
+          backgroundColor: humLightPink,
+          foregroundColor: Colors.black,
+          elevation: 0,
+          actions: [
+            IconButton(
+              tooltip: 'Top Rankings',
+              onPressed: () => Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => const LeaderboardPage())),
+              icon: const Icon(Icons.emoji_events_outlined, color: humPink),
+            ),
+          ],
+        ),
+        body: ListView(
+          padding: const EdgeInsets.fromLTRB(15, 8, 15, 24),
+          children: [
+            _buildCountryFilter(),
+            const SizedBox(height: 16),
+            _buildCategoryTabs(),
+            const SizedBox(height: 17),
+            Text(_selectedCategory, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 10),
+            _buildFeed(),
+          ],
+        ),
+      );
+}
+
+class _FeedState extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+
+  const _FeedState({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    this.actionLabel,
+    this.onAction,
+  });
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 28),
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(15)),
+        child: Column(
+          children: [
+            Icon(icon, color: humPink, size: 36),
+            const SizedBox(height: 10),
+            Text(title, textAlign: TextAlign.center,
+                style: const TextStyle(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 6),
+            Text(subtitle, textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.black54, fontSize: 12)),
+            if (onAction != null) ...[
+              const SizedBox(height: 9),
+              TextButton.icon(onPressed: onAction, icon: const Icon(Icons.refresh),
+                  label: Text(actionLabel ?? 'Try again')),
             ],
           ],
         ),
-        subtitle: Padding(
-          padding: const EdgeInsets.only(top: 5),
-          child: Text(
-            '$country • $followers followers • Level $level',
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 12),
-          ),
-        ),
-        trailing: isSelf
-            ? const Text(
-                'You',
-                style: TextStyle(
-                  color: humPink,
-                  fontWeight: FontWeight.bold,
-                ),
-              )
-            : SizedBox(
-                height: 36,
-                child: ElevatedButton(
-                  onPressed: _isFollowingAction
-                      ? null
-                      : () => _toggleFollow(
-                            targetUid: targetUid,
-                            isFollowing: isFollowing,
-                          ),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor:
-                        isFollowing ? Colors.white : humPink,
-                    foregroundColor:
-                        isFollowing ? humPink : Colors.white,
-                    side: const BorderSide(color: humPink),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 13,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                  child: Text(
-                    isFollowing ? 'Following' : 'Follow',
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                ),
-              ),
-      ),
-    );
-  }
-
-  Widget _buildUsersSection() {
-    final currentUser = _auth.currentUser;
-
-    if (currentUser == null) {
-      return const Card(
-        child: ListTile(
-          leading: Icon(Icons.lock_outline, color: humPink),
-          title: Text('Sign in to discover users'),
-        ),
       );
-    }
-
-    // Only email-free public profiles are queried by Explore.
-    // A nine-digit numeric search uses the immutable User ID index.
-    final searchTerm = searchController.text.trim();
-    final numericId = int.tryParse(searchTerm);
-    final isNumericIdSearch = searchTerm.length == 9 &&
-        numericId != null && numericId >= 100000001 && numericId <= 999999999;
-    final publicProfiles = _firestore
-        .collection('public_profiles')
-        .where('isPrivate', isEqualTo: false);
-    final usersStream = (isNumericIdSearch
-            ? publicProfiles.where('userId', isEqualTo: numericId).limit(10)
-            : publicProfiles.limit(100))
-        .snapshots();
-    final followingStream = _firestore
-        .collection('follows')
-        .where('followerUid', isEqualTo: currentUser.uid)
-        .snapshots();
-
-    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-      stream: usersStream,
-      builder: (context, usersSnapshot) {
-        if (usersSnapshot.hasError) {
-          return const Text('Unable to load users. Please try again.');
-        }
-
-        if (usersSnapshot.connectionState ==
-            ConnectionState.waiting) {
-          return const Center(
-            child: Padding(
-              padding: EdgeInsets.all(20),
-              child: CircularProgressIndicator(color: humPink),
-            ),
-          );
-        }
-
-        final allUsers = usersSnapshot.data?.docs ?? [];
-
-        final filteredUsers = allUsers.where((doc) {
-          final data = doc.data();
-
-          return doc.id != currentUser.uid &&
-              _matchesSearch(data) &&
-              (selectedCountry == 'All Countries' || (data['country'] ?? '').toString().trim().toLowerCase() == selectedCountry.toLowerCase()) &&
-              _matchesCategory(data);
-        }).toList();
-
-        filteredUsers.sort((a, b) {
-          final aCount = a.data()['followersCount'] is num
-              ? (a.data()['followersCount'] as num).toInt()
-              : 0;
-
-          final bCount = b.data()['followersCount'] is num
-              ? (b.data()['followersCount'] as num).toInt()
-              : 0;
-
-          return bCount.compareTo(aCount);
-        });
-
-        return StreamBuilder<
-            QuerySnapshot<Map<String, dynamic>>>(
-          stream: followingStream,
-          builder: (context, followingSnapshot) {
-            if (followingSnapshot.hasError) {
-              return const Text(
-                'Unable to load your following list.',
-              );
-            }
-
-            final followingIds = <String>{
-              for (final doc in followingSnapshot.data?.docs ?? [])
-                (doc.data()['targetUid'] ?? '').toString(),
-            };
-
-            if (filteredUsers.isEmpty) {
-              return const Padding(
-                padding: EdgeInsets.all(24),
-                child: Center(
-                  child: Text(
-                    'No users found in this category.',
-                    style: TextStyle(color: Colors.black54),
-                  ),
-                ),
-              );
-            }
-
-            return Column(
-              children: filteredUsers
-                  .map(
-                    (doc) => _buildUserCard(
-                      doc,
-                      followingIds,
-                    ),
-                  )
-                  .toList(),
-            );
-          },
-        );
-      },
-    );
-  }
-
-  Widget _buildLiveRoomsSection() {
-    return StreamBuilder<
-        QuerySnapshot<Map<String, dynamic>>>(
-      stream: _firestore
-          .collection('live_rooms')
-          .where('status', isEqualTo: 'live')
-          .snapshots(),
-      builder: (context, snapshot) {
-        if (snapshot.hasError) {
-          return const Card(
-            child: ListTile(
-              leading: Icon(Icons.error_outline, color: humPink),
-              title: Text('Unable to load live rooms'),
-            ),
-          );
-        }
-
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(
-            child: Padding(
-              padding: EdgeInsets.all(18),
-              child: CircularProgressIndicator(color: humPink),
-            ),
-          );
-        }
-
-        final allRooms = snapshot.data?.docs ?? [];
-        final rooms = selectedCountry == 'All Countries' ? allRooms : allRooms.where((doc) => (doc.data()['country'] ?? '').toString().trim().toLowerCase() == selectedCountry.toLowerCase()).toList();
-
-        if (rooms.isEmpty) {
-          return const Card(
-            color: Colors.white,
-            child: ListTile(
-              leading: Icon(Icons.live_tv, color: humPink),
-              title: Text('No one is live right now'),
-              subtitle: Text('Live rooms will appear here.'),
-            ),
-          );
-        }
-
-        return Column(
-          children: rooms.map((roomDoc) {
-            final room = roomDoc.data();
-
-            final title =
-                (room['title'] ?? 'Live Room').toString();
-
-            final host =
-                (room['hostName'] ?? 'HUM LIVE Host').toString();
-
-            final country =
-                (room['country'] ?? '').toString();
-
-            return Card(
-              color: Colors.white,
-              margin: const EdgeInsets.only(bottom: 10),
-              child: ListTile(
-                leading: const CircleAvatar(
-                  backgroundColor: humLightPink,
-                  child: Icon(
-                    Icons.live_tv,
-                    color: humPink,
-                  ),
-                ),
-                title: Text(
-                  title,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                subtitle: Text(
-                  country.isEmpty
-                      ? 'Host: $host'
-                      : 'Host: $host • $country',
-                ),
-                trailing: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.circle, color: Colors.red, size: 10),
-                    SizedBox(width: 5),
-                    Text(
-                      'LIVE',
-                      style: TextStyle(
-                        color: Colors.red,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 11,
-                      ),
-                    ),
-                  ],
-                ),
-                onTap: () {
-                  final currentUid = _auth.currentUser?.uid;
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => LiveRoomPage(
-                        roomId: roomDoc.id,
-                        isHost: currentUid == room['hostUid'],
-                      ),
-                    ),
-                  );
-                },
-              ),
-            );
-          }).toList(),
-        );
-      },
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: humLightPink,
-      appBar: AppBar(
-        title: const Text(
-          'Explore HUM LIVE',
-          style: TextStyle(fontWeight: FontWeight.bold),
-        ),
-        backgroundColor: humLightPink,
-        foregroundColor: Colors.black,
-        elevation: 0,
-        actions: [
-          IconButton(
-            tooltip: 'Top Rankings',
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const LeaderboardPage(),
-                ),
-              );
-            },
-            icon: const Icon(
-              Icons.emoji_events_outlined,
-              color: humPink,
-            ),
-          ),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          TextField(
-            controller: searchController,
-            onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(
-              hintText: 'Search users and countries...',
-              prefixIcon: const Icon(Icons.search, color: humPink),
-              filled: true,
-              fillColor: Colors.white,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(15),
-                borderSide: BorderSide.none,
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(15),
-                borderSide: BorderSide(
-                  color: humPink.withOpacity(0.15),
-                ),
-              ),
-            ),
-          ),
-
-          const SizedBox(height: 14),
-
-          InkWell(
-            onTap: widget.onChooseCountry,
-            borderRadius: BorderRadius.circular(14),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: humPink.withOpacity(0.2)),
-              ),
-              child: Row(
-                children: [
-                  Text(widget.selectedCountryFlag, style: const TextStyle(fontSize: 28)),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('Watch by Country', style: TextStyle(fontWeight: FontWeight.bold)),
-                        Text(selectedCountry, style: const TextStyle(color: humPink, fontWeight: FontWeight.w600)),
-                      ],
-                    ),
-                  ),
-                  const Icon(Icons.keyboard_arrow_down, color: humPink),
-                ],
-              ),
-            ),
-          ),
-
-          const SizedBox(height: 20),
-
-          const Text(
-            'Discover People',
-            style: TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-
-          const SizedBox(height: 12),
-
-          SizedBox(
-            height: 42,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: categories.length,
-              separatorBuilder: (_, __) =>
-                  const SizedBox(width: 8),
-              itemBuilder: (context, index) {
-                final category = categories[index];
-                final selected =
-                    selectedCategory == category;
-
-                return ChoiceChip(
-                  label: Text(category),
-                  selected: selected,
-                  selectedColor: humPink,
-                  backgroundColor: Colors.white,
-                  labelStyle: TextStyle(
-                    color: selected ? Colors.white : Colors.black,
-                    fontWeight: FontWeight.w600,
-                  ),
-                  onSelected: (_) {
-                    setState(() {
-                      selectedCategory = category;
-                    });
-                  },
-                );
-              },
-            ),
-          ),
-
-          const SizedBox(height: 18),
-
-          const Text(
-            'Suggested Users',
-            style: TextStyle(
-              fontSize: 19,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-
-          const SizedBox(height: 10),
-
-          _buildUsersSection(),
-
-          const SizedBox(height: 22),
-
-          const Text(
-            'Discover Live Rooms',
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-
-          const SizedBox(height: 10),
-
-          _buildLiveRoomsSection(),
-
-          const SizedBox(height: 22),
-
-          Card(
-            color: Colors.white,
-            child: ListTile(
-              leading: const Icon(
-                Icons.emoji_events,
-                color: humGold,
-                size: 32,
-              ),
-              title: const Text(
-                'Top Rankings',
-                style: TextStyle(fontWeight: FontWeight.bold),
-              ),
-              subtitle: const Text(
-                'Discover top users and streamers',
-              ),
-              trailing: const Icon(Icons.arrow_forward_ios),
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const LeaderboardPage(),
-                  ),
-                );
-              },
-            ),
-          ),
-
-          const SizedBox(height: 20),
-        ],
-      ),
-    );
-  }
 }
