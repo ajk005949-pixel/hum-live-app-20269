@@ -607,10 +607,293 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
     setState(() => _ending = true);
     try {
       if (widget.isHost) {
-        await _roomRef.update({
-          'status': 'ended',
-          'endedAt': FieldValue.serverTimestamp(),
-        });
+        final user = FirebaseAuth.instance.currentUser;
+        if (user == null) throw Exception('Please sign in again.');
+        final idToken = await user.getIdToken(true);
+        if (idToken == null) throw Exception('Please sign in again.');
+        final base = _apiBaseUrl.trim().replaceAll(RegExp(r'/+
+
+  @override
+  void dispose() {
+    _liveChatController.dispose();
+    _disposeEngine();
+    super.dispose();
+  }
+
+
+  Future<void> _switchCamera() async {
+    final engine = _engine;
+    if (!(widget.isHost || _isGuestPublisher) || engine == null || !_joined || _ending) return;
+    try {
+      await engine.switchCamera();
+    } catch (error) {
+      debugPrint('Agora camera switch error: $error');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not switch camera.')),
+      );
+    }
+  }
+
+  Widget _videoSurface() {
+    final engine = _engine;
+    if (!_joined && !(widget.isHost || _isGuestPublisher)) return const Center(child: Icon(Icons.videocam_off, color: Colors.white70, size: 64));
+    if (engine == null) return const Center(child: CircularProgressIndicator(color: humPink));
+    Widget localTile() => AgoraVideoView(controller: VideoViewController(rtcEngine: engine, canvas: const VideoCanvas(uid: 0)));
+    Widget remoteTile(int uid) => AgoraVideoView(controller: VideoViewController.remote(rtcEngine: engine, canvas: VideoCanvas(uid: uid), connection: RtcConnection(channelId: widget.roomId, localUid: _localUid!)));
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: _roomRef.snapshots(),
+      builder: (context, snapshot) {
+        final room = snapshot.data?.data() ?? {};
+        if (room['isMultiGuest'] != true) {
+          if (widget.isHost || _isGuestPublisher) return localTile();
+          final remoteUid = _hostRemoteUid;
+          if (remoteUid == null) return const Center(child: Text('Waiting for the host video…', style: TextStyle(color: Colors.white70)));
+          return remoteTile(remoteUid);
+        }
+        final tiles = <Widget>[];
+        if (widget.isHost || _isGuestPublisher) tiles.add(localTile());
+        for (final uid in _remoteUids.toList()..sort()) { tiles.add(remoteTile(uid)); }
+        if (tiles.isEmpty) return const Center(child: Text('Waiting for live participants…', style: TextStyle(color: Colors.white70)));
+        return GridView.count(crossAxisCount: 2, mainAxisSpacing: 3, crossAxisSpacing: 3, childAspectRatio: 0.82, children: tiles.take(6).toList());
+      },
+    );
+  }
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(
+        backgroundColor: Colors.black,
+        foregroundColor: Colors.white,
+        title: Text(widget.isHost ? 'Your Live Room' : 'Live Room'),
+        actions: [
+          if (widget.isHost || _isGuestPublisher)
+            IconButton(
+              tooltip: 'Switch front/rear camera',
+              onPressed: _joined && !_ending ? _switchCamera : null,
+              icon: const Icon(Icons.flip_camera_android, color: Colors.white),
+            ),
+          if (widget.isHost)
+            IconButton(
+              tooltip: 'End live',
+              onPressed: _ending ? null : _endRoom,
+              icon: const Icon(Icons.call_end, color: Colors.redAccent),
+            ),
+        ],
+      ),
+      body: SafeArea(
+        child: Column(
+          children: [
+            Expanded(
+              flex: 6,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  _videoSurface(),
+                  _liveChatOverlay(),
+                  Positioned(
+                    right: 10,
+                    top: 10,
+                    child: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+                      stream: _roomRef.snapshots(),
+                      builder: (context, snapshot) {
+                        final enabled = snapshot.data?.data()?['chatEnabled'] != false;
+                        return Material(
+                          color: const Color(0x99000000),
+                          shape: const CircleBorder(),
+                          child: IconButton(
+                            tooltip: widget.isHost
+                                ? (enabled ? 'Turn chat off for everyone' : 'Turn chat on for everyone')
+                                : (_viewerChatVisible ? 'Hide chat on my screen' : 'Show chat on my screen'),
+                            onPressed: _chatUpdating ? null : () {
+                              if (widget.isHost) {
+                                _toggleRoomChat(enabled);
+                              } else {
+                                setState(() => _viewerChatVisible = !_viewerChatVisible);
+                              }
+                            },
+                            icon: _chatUpdating
+                              ? const SizedBox(width: 18, height: 18,
+                                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                              : Icon(
+                                  widget.isHost
+                                    ? (enabled ? Icons.chat_bubble_outline : Icons.comments_disabled)
+                                    : (_viewerChatVisible ? Icons.visibility_off : Icons.visibility),
+                                  color: Colors.white,
+                                ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  if (_connecting)
+                    const Center(
+                      child: CircularProgressIndicator(color: humPink),
+                    ),
+                  if (_premiumEntryRequired)
+                    Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.lock, color: humGold, size: 58),
+                            const SizedBox(height: 14),
+                            const Text('Premium Room', style: TextStyle(color: Colors.white, fontSize: 23, fontWeight: FontWeight.bold)),
+                            const SizedBox(height: 8),
+                            Text('Entry price: $_premiumCoinPrice Coins', style: const TextStyle(color: Colors.white, fontSize: 18)),
+                            const SizedBox(height: 18),
+                            FilledButton.icon(
+                              onPressed: _purchasingEntry ? null : _purchasePremiumEntry,
+                              icon: _purchasingEntry ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.lock_open),
+                              label: Text(_purchasingEntry ? 'Processing…' : 'Unlock for $_premiumCoinPrice Coins'),
+                              style: FilledButton.styleFrom(backgroundColor: humPink, foregroundColor: Colors.white),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  if (_error != null)
+                    Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.error_outline,
+                                color: Colors.white, size: 42),
+                            const SizedBox(height: 12),
+                            Text(
+                              _error!,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(color: Colors.white),
+                            ),
+                            const SizedBox(height: 16),
+                            ElevatedButton(
+                              onPressed: () {
+                                setState(() {
+                                  _error = null;
+                                  _connecting = true;
+                                });
+                                _connect();
+                              },
+                              child: const Text('Reconnect'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  Positioned(
+                    left: 16,
+                    top: 16,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: Colors.red,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: const Padding(
+                        padding:
+                            EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        child: Text(
+                          'LIVE',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (widget.isHost)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 18),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    IconButton.filled(
+                      onPressed: _toggleMicrophone,
+                      icon: Icon(_muted ? Icons.mic_off : Icons.mic),
+                    ),
+                    const SizedBox(width: 24),
+                    IconButton.filled(
+                      onPressed: _toggleCamera,
+                      icon: Icon(
+                        _cameraOff ? Icons.videocam_off : Icons.videocam,
+                      ),
+                    ),
+                    const SizedBox(width: 24),
+                    IconButton.filled(
+                      onPressed: _ending ? null : _endRoom,
+                      style: IconButton.styleFrom(
+                        backgroundColor: Colors.red,
+                      ),
+                      icon: const Icon(Icons.call_end),
+                    ),
+                  ],
+                ),
+              )
+            else
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'You are watching live',
+                      style: TextStyle(color: Colors.white70),
+                    ),
+                    FilledButton.icon(
+                      onPressed: !_joined || _ending
+                          ? null
+                          : () {
+                              showModalBottomSheet<void>(
+                                context: context,
+                                isScrollControlled: true,
+                                backgroundColor: Colors.transparent,
+                                builder: (sheetContext) => FractionallySizedBox(
+                                  heightFactor: 0.88,
+                                  child: ClipRRect(
+                                    borderRadius: const BorderRadius.vertical(
+                                      top: Radius.circular(20),
+                                    ),
+                                    child: GiftPage(roomId: widget.roomId),
+                                  ),
+                                ),
+                              );
+                            },
+                      icon: const Icon(Icons.card_giftcard),
+                      label: const Text('Send Gift'),
+                      style: FilledButton.styleFrom(backgroundColor: humPink),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+), '');
+        if (base.isEmpty) throw Exception('Live streaming server is not configured.');
+        final response = await http.post(
+          Uri.parse('$base/api/live-room/end'),
+          headers: {
+            'Authorization': 'Bearer $idToken',
+            'Content-Type': 'application/json',
+          },
+          body: jsonEncode({'roomId': widget.roomId}),
+        ).timeout(const Duration(seconds: 30));
+        final decoded = jsonDecode(response.body);
+        if (decoded is! Map<String, dynamic> ||
+            response.statusCode != 200 || decoded['ok'] != true) {
+          final message = decoded is Map ? decoded['error'] : null;
+          throw Exception((message ?? 'Could not end the live room.').toString());
+        }
       }
       await _disposeEngine();
       if (mounted) Navigator.of(context).pop();
@@ -618,7 +901,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
       if (mounted) {
         setState(() => _ending = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not end the live room.')),
+          SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
         );
       }
     }
