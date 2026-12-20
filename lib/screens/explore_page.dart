@@ -29,6 +29,8 @@ class _ExplorePageState extends State<ExplorePage> {
       .collection('discover_posts')
       .where('isPublished', isEqualTo: true)
       .where('moderationStatus', isEqualTo: 'approved')
+      .where('category', isEqualTo: _selectedCategory.toLowerCase())
+      .where('mediaType', whereIn: ['image', 'video'])
       .limit(100);
 
   int _number(Map<String, dynamic> data, String key) {
