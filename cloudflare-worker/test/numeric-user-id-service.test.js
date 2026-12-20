@@ -50,7 +50,9 @@ test("legacy short User ID is upgraded once to a unique nine-digit ID", async ()
       candidateFactory: () => 684291735,
     });
     assert.deepEqual(result, { userId: 684291735, alreadyAssigned: false });
-    assert.deepEqual(h.batches[0], [doc("users/alice"), doc("user_id_counters/global")]);
+    assert.deepEqual(h.batches[0], [
+      doc("users/alice"), doc("public_profiles/alice"), doc("user_id_counters/global"),
+    ]);
     assert.deepEqual(h.batches[1], [doc("user_ids/684291735"), h.oldReverse]);
     assert.equal(h.writes.find((write) => write.update?.name === doc("users/alice"))
       .update.fields.userId.integerValue, "684291735");
@@ -61,5 +63,50 @@ test("legacy short User ID is upgraded once to a unique nine-digit ID", async ()
     assert.ok(h.writes.some((write) => write.update?.name === doc("user_id_counters/global")));
   } finally {
     h.restore();
+  }
+});
+
+
+test("existing nine-digit ID repairs a missing public profile and reverse index", async () => {
+  const originalFetch = globalThis.fetch;
+  const root = "projects/hum-live-id-test/databases/(default)/documents/";
+  const userName = root + "users/bob";
+  const publicName = root + "public_profiles/bob";
+  const reverseName = root + "user_ids/234567891";
+  const docs = new Map([[userName, {
+    name: userName,
+    updateTime: "2026-12-20T00:00:00.000000Z",
+    fields: {
+      userId: { integerValue: "234567891" },
+      name: { stringValue: "Bob" },
+      country: { stringValue: "Pakistan" },
+    },
+  }]]);
+  let committed = [];
+  globalThis.fetch = async (url, options = {}) => {
+    if (String(url).endsWith(":beginTransaction")) {
+      return Response.json({ transaction: "tx-existing" });
+    }
+    if (String(url).endsWith("/documents:batchGet")) {
+      const requested = JSON.parse(options.body).documents;
+      return Response.json(requested.map((name) =>
+        docs.has(name) ? { found: docs.get(name) } : { missing: name }
+      ));
+    }
+    if (String(url).endsWith(":commit")) {
+      committed = JSON.parse(options.body).writes;
+      return Response.json({ writeResults: committed.map(() => ({})) });
+    }
+    if (String(url).endsWith(":rollback")) return Response.json({});
+    throw new Error("Unexpected Firestore request: " + url);
+  };
+  try {
+    const result = await ensureNumericUserId({ uid: "bob", env, accessToken: "test" });
+    assert.deepEqual(result, { userId: 234567891, alreadyAssigned: true });
+    assert.ok(committed.some((write) => write.update?.name === publicName &&
+      write.update.fields?.userId?.integerValue === "234567891"));
+    assert.ok(committed.some((write) => write.update?.name === reverseName));
+  } finally {
+    globalThis.fetch = originalFetch;
   }
 });
