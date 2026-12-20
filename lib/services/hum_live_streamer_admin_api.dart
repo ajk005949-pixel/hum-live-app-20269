@@ -39,7 +39,33 @@ class HumLiveStreamerAdminApi {
   }
 
   Future<HumLiveStreamerAdminUser> lookupById(String numericId) async {
-    if (!RegExp(r'^\\d{9}$').hasMatch(numericId)) throw const FormatException('Enter a valid 9-digit User ID.');
+    if (!RegExp(r'^\d{9}.hasMatch(numericId)) throw const FormatException('Enter a valid 9-digit User ID.');
+    final response = await _client.get(Uri.parse('$_baseUrl/api/super-owner/users/by-id/$numericId'), headers: await _headers());
+    if (response.statusCode == 403) throw StateError('Super Owner access is required.');
+    if (response.statusCode == 404) throw StateError('No user found with this ID.');
+    if (response.statusCode != 200) throw StateError('Could not look up this User ID.');
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map<String, dynamic> || decoded['ok'] != true || decoded['user'] is! Map<String, dynamic>) throw const FormatException('Invalid User ID lookup response.');
+    return HumLiveStreamerAdminUser.fromJson(decoded['user'] as Map<String, dynamic>);
+  }
+
+  Future<bool> setStreamerCapability({required String targetUid, required bool approved}) async {
+    final response = await _client.post(
+      Uri.parse('$_baseUrl/api/super-owner/streamers/approval'),
+      headers: await _headers(),
+      body: jsonEncode({'targetUid': targetUid, 'approved': approved}),
+    );
+    if (response.statusCode == 403) throw StateError('Super Owner access is required.');
+    if (response.statusCode == 404) throw StateError('User account was not found.');
+    if (response.statusCode == 409) throw StateError('This account cannot receive streamer capability.');
+    if (response.statusCode != 200) throw StateError('Could not update streamer approval.');
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map<String, dynamic> || decoded['ok'] != true || decoded['isStreamer'] is! bool) throw const FormatException('Invalid streamer approval response.');
+    return decoded['isStreamer'] as bool;
+  }
+
+  void close() => _client.close();
+}).hasMatch(numericId)) throw const FormatException('Enter a valid 9-digit User ID.');
     final response = await _client.get(Uri.parse('$_baseUrl/api/super-owner/users/by-id/$numericId'), headers: await _headers());
     if (response.statusCode == 403) throw StateError('Super Owner access is required.');
     if (response.statusCode == 404) throw StateError('No user found with this ID.');
