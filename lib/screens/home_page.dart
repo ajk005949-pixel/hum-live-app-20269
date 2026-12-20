@@ -8,6 +8,9 @@ import 'chat_page.dart';
 import 'wallet_page.dart';
 import 'profile_page.dart';
 import 'live_room_page.dart';
+import 'streamer_dashboard_page.dart';
+import 'agency_dashboard_page.dart';
+import 'super_owner_dashboard_page.dart';
 import '../services/hum_live_numeric_id_api.dart';
 
 const Color humPink = Color(0xFFD94391);
@@ -193,10 +196,8 @@ class _HomePageState extends State<HomePage> {
       case 2:
         return const LivePage();
       case 3:
-        return const ChatPage();
-      case 4:
         return const WalletPage();
-      case 5:
+      case 4:
         return ProfilePage(
           name: userName,
           role: currentRole,
@@ -206,6 +207,38 @@ class _HomePageState extends State<HomePage> {
       default:
         return _buildHomeContent();
     }
+  }
+
+  void _openMessages() {
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(builder: (_) => const ChatPage()),
+    );
+  }
+
+  void _openDashboard() {
+    if (isLoadingProfile) return;
+    final Widget dashboard;
+    switch (currentRole) {
+      case 'Super Owner':
+        dashboard = const SuperOwnerDashboardPage();
+        break;
+      case 'Agency Owner':
+        dashboard = const AgencyDashboardPage();
+        break;
+      case 'Streamer':
+        dashboard = const StreamerDashboardPage();
+        break;
+      default:
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Dashboard access is not enabled for this account.')),
+        );
+        return;
+    }
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(builder: (_) => dashboard),
+    );
   }
 
   Future<Set<String>> _loadFollowingIds() async {
@@ -607,7 +640,6 @@ class _HomePageState extends State<HomePage> {
       'HUM LIVE',
       'Discover',
       'Go Live',
-      'Messages',
       'Wallet',
       'Profile',
     ];
@@ -622,7 +654,21 @@ class _HomePageState extends State<HomePage> {
             style: const TextStyle(
                 color: Colors.black, fontWeight: FontWeight.bold)),
         iconTheme: const IconThemeData(color: humPink),
-
+        actions: [
+          IconButton(
+            tooltip: 'Messages',
+            onPressed: _openMessages,
+            icon: const Icon(Icons.chat_bubble_outline, color: humPink),
+          ),
+          if (currentRole == 'Super Owner' ||
+              currentRole == 'Agency Owner' ||
+              currentRole == 'Streamer')
+            IconButton(
+              tooltip: 'Dashboard',
+              onPressed: isLoadingProfile ? null : _openDashboard,
+              icon: const Icon(Icons.dashboard_outlined, color: humPink),
+            ),
+        ],
       ),
       body: _selectedPage(),
       bottomNavigationBar: BottomNavigationBar(
@@ -647,10 +693,6 @@ class _HomePageState extends State<HomePage> {
               icon: Icon(Icons.video_call_outlined),
               activeIcon: Icon(Icons.video_call),
               label: 'Go Live'),
-          BottomNavigationBarItem(
-              icon: Icon(Icons.chat_bubble_outline),
-              activeIcon: Icon(Icons.chat),
-              label: 'Messages'),
           BottomNavigationBarItem(
               icon: Icon(Icons.account_balance_wallet_outlined),
               activeIcon: Icon(Icons.account_balance_wallet),
