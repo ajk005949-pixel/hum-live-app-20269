@@ -239,18 +239,9 @@ service cloud.firestore {
     }
 
     match /withdrawal_requests/{requestId} {
-      allow create: if signedIn()
-        && request.resource.data.userId == request.auth.uid
-        && request.resource.data.status == 'pending'
-        && request.resource.data.amount is number
-        && request.resource.data.amount > 0
-        && request.resource.data.paymentMethod in [
-          'JazzCash', 'Easypaisa', 'Bank Account', 'Visa Debit Card'
-        ]
-        && request.resource.data.keys().hasOnly([
-          'userId', 'amount', 'currency', 'paymentMethod', 'status',
-          'adminNote', 'requestedAt'
-        ]);
+      // Trusted backend only: clients cannot create withdrawal requests or
+      // mutate payout state. The server must reserve funds and audit settlement.
+      allow create: if false;
 
       allow read: if signedIn()
         && (resource.data.userId == request.auth.uid || isSuperOwner());
@@ -268,5 +259,13 @@ service cloud.firestore {
 
       allow delete: if false;
     }
+
+    // Published creator media used by the Discover visual feed.
+    // Only trusted backend publishing may create or modify feed documents.
+    match /discover_posts/{postId} {
+      allow get, list: if signedIn() && resource.data.isPublished == true;
+      allow create, update, delete: if false;
+    }
+
   }
 }
