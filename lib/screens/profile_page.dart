@@ -57,7 +57,6 @@ class ProfilePage extends StatelessWidget {
 
     final nameController = TextEditingController(text: (data['name'] ?? name).toString());
     final aboutController = TextEditingController(text: (data['aboutMe'] ?? '').toString());
-    final photoController = TextEditingController(text: (data['photoUrl'] ?? '').toString());
 
     await showDialog<void>(
       context: context,
@@ -72,9 +71,6 @@ class ProfilePage extends StatelessWidget {
                 decoration: const InputDecoration(labelText: 'Display name')),
               TextField(controller: aboutController, maxLength: 160, maxLines: 3,
                 decoration: const InputDecoration(labelText: 'About me')),
-              TextField(controller: photoController, maxLength: 2048,
-                keyboardType: TextInputType.url,
-                decoration: const InputDecoration(labelText: 'Profile photo URL (HTTPS)')),
             ],
           ),
         ),
@@ -85,34 +81,24 @@ class ProfilePage extends StatelessWidget {
             onPressed: () async {
               final newName = nameController.text.trim();
               final newAbout = aboutController.text.trim();
-              final newPhotoUrl = photoController.text.trim();
-              final photoUri = Uri.tryParse(newPhotoUrl);
 
               if (newName.isEmpty) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(content: Text('Display name is required.')));
                 return;
               }
-              if (newPhotoUrl.isNotEmpty &&
-                  (photoUri == null || photoUri.scheme != 'https' || photoUri.host.isEmpty)) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Please enter a valid HTTPS photo URL.')));
-                return;
-              }
-
               try {
                 final firestore = FirebaseFirestore.instance;
                 await firestore.collection('users').doc(user.uid).update({
                   'name': newName,
                   'aboutMe': newAbout,
-                  'photoUrl': newPhotoUrl,
                   'updatedAt': FieldValue.serverTimestamp(),
                 });
                 await firestore.collection('public_profiles').doc(user.uid).set({
                   'uid': user.uid,
                   'name': newName,
                   'country': country,
-                  'photoUrl': newPhotoUrl,
+                  'photoUrl': (data['photoUrl'] ?? '').toString(),
                   'aboutMe': newAbout,
                   'isPrivate': data['isPrivate'] == true,
                   'updatedAt': FieldValue.serverTimestamp(),
@@ -144,7 +130,6 @@ class ProfilePage extends StatelessWidget {
 
     nameController.dispose();
     aboutController.dispose();
-    photoController.dispose();
   }
 
   Widget _buildProfile(BuildContext context, Map<String, dynamic> data) {
@@ -159,7 +144,12 @@ class ProfilePage extends StatelessWidget {
         (data['callingCode'] ?? callingCode).toString();
 
     final photoUrl = (data['photoUrl'] ?? '').toString();
-    final userId = user?.uid ?? 'Not Available';
+    final rawUserId = data['userId'];
+    final userId = rawUserId is int &&
+            rawUserId >= 100000001 &&
+            rawUserId <= 999999999
+        ? rawUserId.toString()
+        : 'Being assigned';
 
     final followers = data['followersCount'] ?? 0;
     final following = data['followingCount'] ?? 0;
@@ -305,7 +295,7 @@ class ProfilePage extends StatelessWidget {
           _profileTile(
             Icons.flag,
             'Country',
-            '$displayCountry ($displayCallingCode)',
+            displayCountry,
           ),
 
           const SizedBox(height: 15),
