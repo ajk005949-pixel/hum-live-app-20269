@@ -1,8 +1,11 @@
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:country_picker/country_picker.dart';
 import '../services/hum_live_account_api.dart';
 
 import 'home_page.dart';
@@ -35,18 +38,6 @@ class _LoginPageState extends State<LoginPage> {
   String signupCountry = 'Pakistan';
   String signupCallingCode = '+92';
 
-  static const Map<String, String> signupCountries = {
-    'Pakistan': '+92',
-    'India': '+91',
-    'United Arab Emirates': '+971',
-    'Saudi Arabia': '+966',
-    'United Kingdom': '+44',
-    'United States': '+1',
-    'Bangladesh': '+880',
-    'Afghanistan': '+93',
-    'Turkey': '+90',
-    'Canada': '+1',
-  };
 
   @override
   void initState() {
@@ -295,48 +286,32 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   Future<Map<String, String>?> _chooseCountryForGoogleSignup() async {
-    String selectedCountry = signupCountry;
-    return showDialog<Map<String, String>>(
+    final completer = Completer<Map<String, String>?>();
+    showCountryPicker(
       context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Select your country'),
-          content: DropdownButtonFormField<String>(
-            value: selectedCountry,
-            isExpanded: true,
-            decoration: const InputDecoration(
-              labelText: 'Country',
-              prefixIcon: Icon(Icons.flag_outlined),
-            ),
-            items: signupCountries.entries.map((entry) {
-              return DropdownMenuItem<String>(
-                value: entry.key,
-                child: Text('${entry.key} (${entry.value})'),
-              );
-            }).toList(),
-            onChanged: (value) {
-              if (value != null) {
-                setDialogState(() => selectedCountry = value);
-              }
-            },
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, {
-                'country': selectedCountry,
-                'callingCode': signupCountries[selectedCountry]!,
-              }),
-              child: const Text('Continue'),
-            ),
-          ],
+      showPhoneCode: true,
+      favorite: const ['PK'],
+      countryListTheme: CountryListThemeData(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+        inputDecoration: const InputDecoration(
+          labelText: 'Search country',
+          prefixIcon: Icon(Icons.search),
+          border: OutlineInputBorder(),
         ),
       ),
+      onSelect: (country) {
+        if (!completer.isCompleted) {
+          completer.complete({
+            'country': country.name,
+            'callingCode': '+${country.phoneCode}',
+          });
+        }
+      },
+      onClosed: () {
+        if (!completer.isCompleted) completer.complete(null);
+      },
     );
+    return completer.future;
   }
 
   Future<void> googleAuthentication() async {
@@ -535,36 +510,51 @@ class _LoginPageState extends State<LoginPage> {
         ),
         if (registering) ...[
           const SizedBox(height: 16),
-          DropdownButtonFormField<String>(
-            value: signupCountry,
-            isExpanded: true,
-            decoration: InputDecoration(
-              labelText: 'Country (cannot be changed later)',
-              prefixIcon: const Icon(Icons.flag_outlined, color: humPink),
-              filled: true,
-              fillColor: Colors.white,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(15),
-                borderSide: BorderSide.none,
+          InkWell(
+            onTap: loading
+                ? null
+                : () {
+                    showCountryPicker(
+                      context: context,
+                      showPhoneCode: true,
+                      favorite: const ['PK'],
+                      countryListTheme: CountryListThemeData(
+                        borderRadius: const BorderRadius.vertical(
+                          top: Radius.circular(20),
+                        ),
+                        inputDecoration: const InputDecoration(
+                          labelText: 'Search country',
+                          prefixIcon: Icon(Icons.search),
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                      onSelect: (selected) {
+                        setState(() {
+                          signupCountry = selected.name;
+                          signupCallingCode = '+${selected.phoneCode}';
+                        });
+                      },
+                    );
+                  },
+            borderRadius: BorderRadius.circular(15),
+            child: InputDecorator(
+              decoration: InputDecoration(
+                labelText: 'Country (cannot be changed later)',
+                prefixIcon: const Icon(Icons.flag_outlined, color: humPink),
+                suffixIcon: const Icon(Icons.arrow_drop_down, color: humPink),
+                filled: true,
+                fillColor: Colors.white,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(15),
+                  borderSide: BorderSide.none,
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(15),
+                  borderSide: BorderSide(color: humPink.withOpacity(0.2)),
+                ),
               ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(15),
-                borderSide: BorderSide(color: humPink.withOpacity(0.2)),
-              ),
+              child: Text('$signupCountry ($signupCallingCode)'),
             ),
-            items: signupCountries.entries.map((entry) {
-              return DropdownMenuItem<String>(
-                value: entry.key,
-                child: Text('${entry.key} (${entry.value})'),
-              );
-            }).toList(),
-            onChanged: loading ? null : (value) {
-              if (value == null) return;
-              setState(() {
-                signupCountry = value;
-                signupCallingCode = signupCountries[value]!;
-              });
-            },
           ),
         ],
         const SizedBox(height: 16),
