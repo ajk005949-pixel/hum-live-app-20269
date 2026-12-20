@@ -59,9 +59,9 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
     _roomPolicySubscription = _roomRef.snapshots().listen(
       (snapshot) {
         final data = snapshot.data();
-        final createdAt = data?['createdAt'];
-        if (data?['premiumEntryEnabled'] == true && createdAt is Timestamp) {
-          final startedAt = createdAt.toDate();
+        final premiumStartedAt = data?['premiumStartedAt'];
+        if (data?['premiumEntryEnabled'] == true && premiumStartedAt is Timestamp) {
+          final startedAt = premiumStartedAt.toDate();
           if (_premiumStartedAt == null) {
             _premiumStartedAt = startedAt;
             _isPremiumRoom = true;
@@ -166,9 +166,9 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
       }
       final roomData = room.data() ?? <String, dynamic>{};
       final premiumEnabled = roomData['premiumEntryEnabled'] == true;
-      final createdAt = roomData['createdAt'];
-      if (premiumEnabled && createdAt is Timestamp) {
-        _premiumStartedAt = createdAt.toDate();
+      final premiumStartedAt = roomData['premiumStartedAt'];
+      if (premiumEnabled && premiumStartedAt is Timestamp) {
+        _premiumStartedAt = premiumStartedAt.toDate();
         _isPremiumRoom = true;
         _updatePremiumElapsed();
         _premiumTimer ??= Timer.periodic(
@@ -425,9 +425,9 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
         final roomSnapshot = await _roomRef.get();
         final roomData = roomSnapshot.data() ?? <String, dynamic>{};
         final isPremium = roomData['premiumEntryEnabled'] == true;
-        final createdAt = roomData['createdAt'];
-        if (isPremium && createdAt is Timestamp) {
-          final elapsed = DateTime.now().difference(createdAt.toDate());
+        final premiumStartedAt = roomData['premiumStartedAt'];
+        if (isPremium && premiumStartedAt is Timestamp) {
+          final elapsed = DateTime.now().difference(premiumStartedAt.toDate());
           final remaining = const Duration(minutes: 15) - elapsed;
           if (remaining > Duration.zero) {
             if (mounted) {
