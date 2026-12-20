@@ -34,6 +34,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
   DateTime? _premiumStartedAt;
   Duration _premiumElapsed = Duration.zero;
   Timer? _premiumTimer;
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _roomPolicySubscription;
   bool _isPremiumRoom = false;
   bool _connecting = true;
   bool _joined = false;
@@ -55,6 +56,27 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
   @override
   void initState() {
     super.initState();
+    _roomPolicySubscription = _roomRef.snapshots().listen(
+      (snapshot) {
+        final data = snapshot.data();
+        final createdAt = data?['createdAt'];
+        if (data?['premiumEntryEnabled'] == true && createdAt is Timestamp) {
+          final startedAt = createdAt.toDate();
+          if (_premiumStartedAt == null) {
+            _premiumStartedAt = startedAt;
+            _isPremiumRoom = true;
+            _updatePremiumElapsed();
+            _premiumTimer ??= Timer.periodic(
+              const Duration(seconds: 1),
+              (_) => _updatePremiumElapsed(),
+            );
+          }
+        }
+      },
+      onError: (Object error) {
+        debugPrint('Live room policy listener error: $error');
+      },
+    );
     _connect();
   }
 
@@ -445,6 +467,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
   @override
   void dispose() {
     _premiumTimer?.cancel();
+    _roomPolicySubscription?.cancel();
     _disposeEngine();
     super.dispose();
   }
