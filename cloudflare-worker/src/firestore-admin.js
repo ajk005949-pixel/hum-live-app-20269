@@ -22,13 +22,11 @@ function serviceAccountFromEnv(env) {
   return account;
 }
 
-export async function getFirestoreAccessToken(env, fetchImpl = fetch, nowSeconds = () => Math.floor(Date.now() / 1000)) {
+async function getGoogleAccessToken(env, scope, fetchImpl, nowSeconds) {
   const account = serviceAccountFromEnv(env);
   const privateKey = await importPKCS8(account.private_key, "RS256");
   const now = nowSeconds();
-  const assertion = await new SignJWT({
-    scope: FIRESTORE_SCOPE,
-  })
+  const assertion = await new SignJWT({ scope })
     .setProtectedHeader({ alg: "RS256", typ: "JWT" })
     .setIssuer(account.client_email)
     .setAudience(TOKEN_ENDPOINT)
@@ -53,6 +51,23 @@ export async function getFirestoreAccessToken(env, fetchImpl = fetch, nowSeconds
     throw new Error("Google OAuth did not return an access token.");
   }
   return token.access_token;
+}
+
+export function getFirestoreAccessToken(
+  env, fetchImpl = fetch, nowSeconds = () => Math.floor(Date.now() / 1000),
+) {
+  return getGoogleAccessToken(env, FIRESTORE_SCOPE, fetchImpl, nowSeconds);
+}
+
+export function getFirebaseMessagingAccessToken(
+  env, fetchImpl = fetch, nowSeconds = () => Math.floor(Date.now() / 1000),
+) {
+  return getGoogleAccessToken(
+    env,
+    "https://www.googleapis.com/auth/firebase.messaging",
+    fetchImpl,
+    nowSeconds,
+  );
 }
 
 function databaseRoot(env) {

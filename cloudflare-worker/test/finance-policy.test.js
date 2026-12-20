@@ -55,6 +55,7 @@ test("gift intent rejects inactive rooms, self-gifts, unknown gifts and bad keys
     ...base, room: { ...base.room, hostUid: "sender-1" },
   }), /yourself/);
   assert.throws(() => validateGiftIntent({ ...base, giftId: "unapproved" }), /not found/);
+  assert.throws(() => validateGiftIntent({ ...base, giftId: "helicopter" }), /not found/);
   assert.throws(() => validateGiftIntent({ ...base, idempotencyKey: "short" }), /16 to 128/);
 });
 

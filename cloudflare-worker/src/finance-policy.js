@@ -39,6 +39,38 @@ export const APPROVED_GIFT_CATALOG = Object.freeze({
   world_crown: Object.freeze({ name: "World Crown", coinPrice: 10000 }),
   eternal_love: Object.freeze({ name: "Eternal Love", coinPrice: 15000 }),
   hum_royal_universe: Object.freeze({ name: "HUM Royal Universe", coinPrice: 20000 }),
+  // Planned category expansion. These remain server-disabled until prices are finalized.
+  kiss: Object.freeze({ name: "Kiss", coinPrice: 20, active: false }),
+  coffee: Object.freeze({ name: "Coffee", coinPrice: 20, active: false }),
+  ice_cream: Object.freeze({ name: "Ice Cream", coinPrice: 30, active: false }),
+  chocolate: Object.freeze({ name: "Chocolate", coinPrice: 30, active: false }),
+  balloon: Object.freeze({ name: "Balloon", coinPrice: 50, active: false }),
+  love_gift: Object.freeze({ name: "Love Gift", coinPrice: 100, active: false }),
+  gift_box: Object.freeze({ name: "Gift Box", coinPrice: 200, active: false }),
+  lucky_star: Object.freeze({ name: "Lucky Star", coinPrice: 300, active: false }),
+  four_leaf_clover: Object.freeze({ name: "Four Leaf Clover", coinPrice: 300, active: false }),
+  magic_ball: Object.freeze({ name: "Magic Ball", coinPrice: 500, active: false }),
+  mystery_box: Object.freeze({ name: "Mystery Box", coinPrice: 500, active: false }),
+  lucky_wheel: Object.freeze({ name: "Lucky Wheel", coinPrice: 1000, active: false }),
+  treasure_chest: Object.freeze({ name: "Treasure Chest", coinPrice: 1000, active: false }),
+  golden_fortune: Object.freeze({ name: "Golden Fortune", coinPrice: 2000, active: false }),
+  jackpot_gift: Object.freeze({ name: "Jackpot Gift", coinPrice: 2000, active: false }),
+  cute_bracelet: Object.freeze({ name: "Cute Bracelet", coinPrice: 300, active: false }),
+  heart_bracelet: Object.freeze({ name: "Heart Bracelet", coinPrice: 500, active: false }),
+  diamond_bracelet: Object.freeze({ name: "Diamond Bracelet", coinPrice: 3000, active: false }),
+  royal_bracelet: Object.freeze({ name: "Royal Bracelet", coinPrice: 10000, active: false }),
+  luxury_watch: Object.freeze({ name: "Luxury Watch", coinPrice: 3000, active: false }),
+  handbag: Object.freeze({ name: "Luxury Handbag", coinPrice: 10000, active: false }),
+  sports_car: Object.freeze({ name: "Sports Car", coinPrice: 5000, active: false }),
+  helicopter: Object.freeze({ name: "Helicopter", coinPrice: 10000, active: false }),
+  luxury_mansion: Object.freeze({ name: "Luxury Mansion", coinPrice: 30000, active: false }),
+  golden_throne: Object.freeze({ name: "Golden Throne", coinPrice: 50000, active: false }),
+  royal_tiara: Object.freeze({ name: "Royal Tiara", coinPrice: 10, active: false }),
+  luxury_perfume: Object.freeze({ name: "Luxury Perfume", coinPrice: 10, active: false }),
+  golden_dragon: Object.freeze({ name: "Golden Dragon", coinPrice: 100000, active: false }),
+  royal_phoenix: Object.freeze({ name: "Royal Phoenix", coinPrice: 100000, active: false }),
+  diamond_castle: Object.freeze({ name: "Diamond Castle", coinPrice: 200000, active: false }),
+  king_of_hum_live: Object.freeze({ name: "King of HUM LIVE", coinPrice: 500000, active: false }),
 });
 
 const DEFAULT_REVENUE_SHARES = Object.freeze({
@@ -83,7 +115,7 @@ export function validateGiftIntent({
   }
 
   const gift = APPROVED_GIFT_CATALOG[giftKey];
-  if (!gift) throw new Error("Gift not found or inactive.");
+  if (!gift || gift.active === false) throw new Error("Gift not found or inactive.");
 
   return Object.freeze({
     senderUid: sender,

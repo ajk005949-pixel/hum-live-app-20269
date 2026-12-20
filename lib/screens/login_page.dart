@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import '../services/hum_live_account_api.dart';
 
 import 'home_page.dart';
 
@@ -30,6 +31,7 @@ class _LoginPageState extends State<LoginPage> {
   bool registering = false;
   bool hidePassword = true;
   bool hideConfirm = true;
+  bool _restoringSession = false;
   String signupCountry = 'Pakistan';
   String signupCallingCode = '+92';
 
@@ -45,6 +47,25 @@ class _LoginPageState extends State<LoginPage> {
     'Turkey': '+90',
     'Canada': '+1',
   };
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _restoreExistingSession());
+  }
+
+  Future<void> _restoreExistingSession() async {
+    final user = auth.currentUser;
+    if (user == null || _restoringSession || loading || !mounted) return;
+    _restoringSession = true;
+    setState(() => loading = true);
+    try {
+      await completeAuthentication(user);
+    } finally {
+      _restoringSession = false;
+      if (mounted) setState(() => loading = false);
+    }
+  }
 
   @override
   void dispose() {
@@ -91,16 +112,23 @@ class _LoginPageState extends State<LoginPage> {
         'updatedAt': FieldValue.serverTimestamp(),
       };
 
+      // The authenticated private profile is required for app access.
+      // The email-free public directory is a secondary projection: a temporary
+      // directory write failure must not strand a valid Firebase login.
       await userRef.set(newProfile);
-      await firestore.collection('public_profiles').doc(user.uid).set({
-        'uid': user.uid,
-        'name': newProfile['name'],
-        'country': newProfile['country'],
-        'photoUrl': newProfile['photoUrl'],
-        'aboutMe': newProfile['aboutMe'],
-        'isPrivate': false,
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
+      try {
+        await firestore.collection('public_profiles').doc(user.uid).set({
+          'uid': user.uid,
+          'name': newProfile['name'],
+          'country': newProfile['country'],
+          'photoUrl': newProfile['photoUrl'],
+          'aboutMe': newProfile['aboutMe'],
+          'isPrivate': false,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      } catch (error) {
+        debugPrint('HUM LIVE public profile creation pending: $error');
+      }
       return newProfile;
     }
 
@@ -113,16 +141,21 @@ class _LoginPageState extends State<LoginPage> {
       if (user.photoURL != null) 'photoUrl': user.photoURL,
     });
 
-    // Keep a separate, email-free public profile for Explore.
-    await firestore.collection('public_profiles').doc(user.uid).set({
-      'uid': user.uid,
-      'name': user.displayName ?? existingData['name'] ?? name,
-      'country': existingData['country'] ?? 'Not set',
-      'photoUrl': user.photoURL ?? existingData['photoUrl'] ?? '',
-      'aboutMe': existingData['aboutMe'] ?? '',
-      'isPrivate': existingData['isPrivate'] == true,
-      'updatedAt': FieldValue.serverTimestamp(),
-    });
+    // Keep a separate, email-free public profile for Explore. This is a
+    // secondary projection and must not turn a valid sign-in into a login error.
+    try {
+      await firestore.collection('public_profiles').doc(user.uid).set({
+        'uid': user.uid,
+        'name': user.displayName ?? existingData['name'] ?? name,
+        'country': existingData['country'] ?? 'Not set',
+        'photoUrl': user.photoURL ?? existingData['photoUrl'] ?? '',
+        'aboutMe': existingData['aboutMe'] ?? '',
+        'isPrivate': existingData['isPrivate'] == true,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+    } catch (error) {
+      debugPrint('HUM LIVE public profile sync pending: $error');
+    }
 
     return existingData;
   }
@@ -138,6 +171,17 @@ class _LoginPageState extends State<LoginPage> {
         signupCountry: signupCountry,
         signupCallingCode: signupCallingCode,
       );
+
+      // Numeric ID assignment is retried on every successful login, but it
+      // must never block authentication or create a second Firebase account.
+      final accountApi = HumLiveAccountApi();
+      try {
+        await accountApi.ensureNumericUserId();
+      } catch (error) {
+        debugPrint('HUM LIVE numeric User ID assignment pending: $error');
+      } finally {
+        accountApi.close();
+      }
 
       if (!mounted) return;
 

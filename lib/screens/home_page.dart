@@ -8,6 +8,7 @@ import 'chat_page.dart';
 import 'wallet_page.dart';
 import 'profile_page.dart';
 import 'live_room_page.dart';
+import '../services/hum_live_numeric_id_api.dart';
 
 const Color humPink = Color(0xFFD94391);
 const Color humLightPink = Color(0xFFFFF5FA);
@@ -43,6 +44,52 @@ class _HomePageState extends State<HomePage> {
   String selectedHomeCategory = 'HOT';
   final TextEditingController _hostIdSearchController = TextEditingController();
   static const List<String> countryOptions = ['All Countries','Pakistan','India','United Arab Emirates','Saudi Arabia','United Kingdom','United States','Bangladesh','Afghanistan','Turkey','Canada'];
+
+  Future<void> _searchNumericUser() async {
+    final id = _hostIdSearchController.text.trim();
+    if (id.isEmpty) return;
+    try {
+      final profile = await HumLiveNumericIdApi().lookupById(id);
+      if (!mounted) return;
+      final photo = (profile['photoUrl'] ?? '').toString();
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('User Profile'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              CircleAvatar(
+                radius: 36,
+                backgroundImage: photo.isNotEmpty ? NetworkImage(photo) : null,
+                child: photo.isEmpty ? const Icon(Icons.person, size: 38) : null,
+              ),
+              const SizedBox(height: 12),
+              Text((profile['name'] ?? 'HUM LIVE User').toString(),
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+              Text('User ID: ${profile['userId'] ?? id}'),
+              Text((profile['country'] ?? '').toString()),
+              if ((profile['aboutMe'] ?? '').toString().isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text((profile['aboutMe'] ?? '').toString(), textAlign: TextAlign.center),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Close'),
+            ),
+          ],
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.toString().replaceFirst('Bad state: ', ''))),
+      );
+    }
+  }
 
   Future<void> _chooseCountry() async {
     final controller = TextEditingController();
@@ -121,6 +168,14 @@ class _HomePageState extends State<HomePage> {
         currentRole = verifiedRole;
         isLoadingProfile = false;
       });
+
+      // Assign the immutable numeric ID through the trusted Worker.
+      // Login remains usable if the Worker has not yet been deployed/configured.
+      try {
+        await HumLiveNumericIdApi().ensureAssigned();
+      } catch (error) {
+        debugPrint('HUM LIVE numeric User ID assignment pending: $error');
+      }
     } catch (e) {
       debugPrint('HUM LIVE profile loading error: $e');
       if (!mounted) return;
@@ -259,6 +314,9 @@ class _HomePageState extends State<HomePage> {
                   child: TextField(
                     controller: _hostIdSearchController,
                     keyboardType: TextInputType.number,
+                    maxLength: 9,
+                    textInputAction: TextInputAction.search,
+                    onSubmitted: (_) => _searchNumericUser(),
                     onChanged: (_) => setState(() {}),
                     decoration: const InputDecoration(
                       hintText: 'Search numeric User ID',

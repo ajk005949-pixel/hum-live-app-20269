@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../services/hum_live_account_api.dart';
 import '../main.dart';
 import 'streamer_dashboard_page.dart';
 import 'agency_dashboard_page.dart';
@@ -10,6 +11,7 @@ import 'settings_page.dart';
 import 'privacy_security_page.dart';
 
 class ProfilePage extends StatelessWidget {
+  static final Set<String> _idAssignmentStarted = <String>{};
   final String name;
   final String role;
   final String country;
@@ -38,6 +40,21 @@ class ProfilePage extends StatelessWidget {
           .snapshots(),
       builder: (context, snapshot) {
         final data = snapshot.data?.data() ?? {};
+        final rawId = data['userId'];
+        final validId = rawId is int && rawId >= 100000001 && rawId <= 999999999;
+        if (!validId && _idAssignmentStarted.add(user.uid)) {
+          Future.microtask(() async {
+            final accountApi = HumLiveAccountApi();
+            try {
+              await accountApi.ensureNumericUserId();
+            } catch (error) {
+              debugPrint('HUM LIVE numeric User ID assignment pending: $error');
+            } finally {
+              accountApi.close();
+              _idAssignmentStarted.remove(user.uid);
+            }
+          });
+        }
         return _buildProfile(context, data);
       },
     );
@@ -57,7 +74,6 @@ class ProfilePage extends StatelessWidget {
 
     final nameController = TextEditingController(text: (data['name'] ?? name).toString());
     final aboutController = TextEditingController(text: (data['aboutMe'] ?? '').toString());
-    final photoController = TextEditingController(text: (data['photoUrl'] ?? '').toString());
 
     await showDialog<void>(
       context: context,
@@ -72,9 +88,6 @@ class ProfilePage extends StatelessWidget {
                 decoration: const InputDecoration(labelText: 'Display name')),
               TextField(controller: aboutController, maxLength: 160, maxLines: 3,
                 decoration: const InputDecoration(labelText: 'About me')),
-              TextField(controller: photoController, maxLength: 2048,
-                keyboardType: TextInputType.url,
-                decoration: const InputDecoration(labelText: 'Profile photo URL (HTTPS)')),
             ],
           ),
         ),
@@ -85,38 +98,29 @@ class ProfilePage extends StatelessWidget {
             onPressed: () async {
               final newName = nameController.text.trim();
               final newAbout = aboutController.text.trim();
-              final newPhotoUrl = photoController.text.trim();
-              final photoUri = Uri.tryParse(newPhotoUrl);
 
               if (newName.isEmpty) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(content: Text('Display name is required.')));
                 return;
               }
-              if (newPhotoUrl.isNotEmpty &&
-                  (photoUri == null || photoUri.scheme != 'https' || photoUri.host.isEmpty)) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Please enter a valid HTTPS photo URL.')));
-                return;
-              }
-
               try {
                 final firestore = FirebaseFirestore.instance;
                 await firestore.collection('users').doc(user.uid).update({
                   'name': newName,
                   'aboutMe': newAbout,
-                  'photoUrl': newPhotoUrl,
                   'updatedAt': FieldValue.serverTimestamp(),
                 });
                 await firestore.collection('public_profiles').doc(user.uid).set({
                   'uid': user.uid,
+                  'userId': data['userId'],
                   'name': newName,
                   'country': country,
-                  'photoUrl': newPhotoUrl,
+                  'photoUrl': (data['photoUrl'] ?? '').toString(),
                   'aboutMe': newAbout,
                   'isPrivate': data['isPrivate'] == true,
                   'updatedAt': FieldValue.serverTimestamp(),
-                });
+                }, SetOptions(merge: true));
                 if (dialogContext.mounted) Navigator.pop(dialogContext);
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
@@ -144,7 +148,6 @@ class ProfilePage extends StatelessWidget {
 
     nameController.dispose();
     aboutController.dispose();
-    photoController.dispose();
   }
 
   Widget _buildProfile(BuildContext context, Map<String, dynamic> data) {
@@ -159,7 +162,12 @@ class ProfilePage extends StatelessWidget {
         (data['callingCode'] ?? callingCode).toString();
 
     final photoUrl = (data['photoUrl'] ?? '').toString();
-    final userId = user?.uid ?? 'Not Available';
+    final rawUserId = data['userId'];
+    final userId = rawUserId is int &&
+            rawUserId >= 100000001 &&
+            rawUserId <= 999999999
+        ? rawUserId.toString()
+        : 'Being assigned';
 
     final followers = data['followersCount'] ?? 0;
     final following = data['followingCount'] ?? 0;
@@ -305,7 +313,7 @@ class ProfilePage extends StatelessWidget {
           _profileTile(
             Icons.flag,
             'Country',
-            '$displayCountry ($displayCallingCode)',
+            displayCountry,
           ),
 
           const SizedBox(height: 15),

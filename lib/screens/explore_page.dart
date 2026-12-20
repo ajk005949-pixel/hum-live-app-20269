@@ -91,7 +91,10 @@ class _ExplorePageState extends State<ExplorePage> {
     final country =
         (user['country'] ?? '').toString().toLowerCase();
 
-    return name.contains(query) || country.contains(query);
+    final numericUserId = (user['userId'] ?? '').toString();
+    return numericUserId == query ||
+        name.contains(query) ||
+        country.contains(query);
   }
 
   Future<void> _toggleFollow({
@@ -319,12 +322,18 @@ class _ExplorePageState extends State<ExplorePage> {
     }
 
     // Only email-free public profiles are queried by Explore.
-    final usersStream = _firestore
+    // A nine-digit numeric search uses the immutable User ID index.
+    final searchTerm = searchController.text.trim();
+    final numericId = int.tryParse(searchTerm);
+    final isNumericIdSearch = searchTerm.length == 9 &&
+        numericId != null && numericId >= 100000001 && numericId <= 999999999;
+    final publicProfiles = _firestore
         .collection('public_profiles')
-        .where('isPrivate', isEqualTo: false)
-        .limit(100)
+        .where('isPrivate', isEqualTo: false);
+    final usersStream = (isNumericIdSearch
+            ? publicProfiles.where('userId', isEqualTo: numericId).limit(10)
+            : publicProfiles.limit(100))
         .snapshots();
-
     final followingStream = _firestore
         .collection('follows')
         .where('followerUid', isEqualTo: currentUser.uid)

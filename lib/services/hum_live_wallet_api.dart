@@ -32,6 +32,88 @@ class HumLiveWalletBalance {
   }
 }
 
+class HumLiveWalletTransaction {
+  final String transactionId;
+  final String type;
+  final String status;
+  final String direction;
+  final int coinAmount;
+  final int amountMinor;
+  final String currency;
+  final DateTime createdAt;
+
+  const HumLiveWalletTransaction({
+    required this.transactionId,
+    required this.type,
+    required this.status,
+    required this.direction,
+    required this.coinAmount,
+    required this.amountMinor,
+    required this.currency,
+    required this.createdAt,
+  });
+
+  factory HumLiveWalletTransaction.fromJson(Map<String, dynamic> json) {
+    int readAmount(String key) {
+      final value = json[key];
+      if (value is! num || !value.isFinite || value < 0 ||
+          value != value.roundToDouble()) {
+        throw FormatException('Invalid wallet transaction field: $key');
+      }
+      return value.toInt();
+    }
+
+    final id = json['transactionId'];
+    final type = json['type'];
+    final status = json['status'];
+    final direction = json['direction'];
+    final currency = json['currency'];
+    final date = DateTime.tryParse(json['createdAt']?.toString() ?? '');
+    if (id is! String || id.isEmpty || type is! String || type.isEmpty ||
+        status is! String || status.isEmpty ||
+        !['debit', 'credit'].contains(direction) ||
+        currency != 'PKR' || date == null) {
+      throw const FormatException('Invalid wallet transaction record.');
+    }
+    return HumLiveWalletTransaction(
+      transactionId: id,
+      type: type,
+      status: status,
+      direction: direction as String,
+      coinAmount: readAmount('coinAmount'),
+      amountMinor: readAmount('amountMinor'),
+      currency: currency as String,
+      createdAt: date,
+    );
+  }
+}
+
+class HumLiveWalletHistory {
+  final List<HumLiveWalletTransaction> transactions;
+  final bool hasMore;
+
+  const HumLiveWalletHistory({
+    required this.transactions,
+    required this.hasMore,
+  });
+
+  factory HumLiveWalletHistory.fromJson(Map<String, dynamic> json) {
+    final raw = json['transactions'];
+    if (raw is! List || raw.length > 50) {
+      throw const FormatException('Invalid wallet history response.');
+    }
+    return HumLiveWalletHistory(
+      transactions: raw.map((item) {
+        if (item is! Map<String, dynamic>) {
+          throw const FormatException('Invalid wallet transaction item.');
+        }
+        return HumLiveWalletTransaction.fromJson(item);
+      }).toList(growable: false),
+      hasMore: json['hasMore'] == true,
+    );
+  }
+}
+
 class HumLiveGiftReceipt {
   final String transactionId;
   final String giftId;
@@ -157,6 +239,44 @@ class HumLiveWalletApi {
       throw const HumLiveApiException('Wallet server returned an invalid response.');
     }
     return HumLiveWalletBalance.fromJson(decoded);
+  }
+
+  Future<HumLiveWalletHistory> fetchTransactions({int limit = 50}) async {
+    if (!isConfigured) {
+      throw const HumLiveApiException('Wallet server URL is not configured.');
+    }
+    if (limit < 1 || limit > 50) {
+      throw const HumLiveApiException('Wallet history limit is invalid.');
+    }
+    final user = _auth.currentUser;
+    if (user == null) {
+      throw const HumLiveApiException('Please sign in again.', statusCode: 401);
+    }
+    final token = await user.getIdToken();
+    if (token == null || token.isEmpty) {
+      throw const HumLiveApiException('Please sign in again.', statusCode: 401);
+    }
+    final response = await _client.get(
+      Uri.parse('$_baseUrl/api/wallet/transactions?limit=$limit'),
+      headers: {
+        'authorization': 'Bearer $token',
+        'accept': 'application/json',
+      },
+    );
+    if (response.statusCode != 200) {
+      final message = switch (response.statusCode) {
+        400 => 'Wallet history request is invalid.',
+        401 => 'Please sign in again.',
+        503 => 'Wallet history server is not configured yet.',
+        _ => 'Could not load wallet transaction history.',
+      };
+      throw HumLiveApiException(message, statusCode: response.statusCode);
+    }
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map<String, dynamic> || decoded['ok'] != true) {
+      throw const HumLiveApiException('Wallet server returned invalid history.');
+    }
+    return HumLiveWalletHistory.fromJson(decoded);
   }
 
   /// Sends one gift through the trusted Worker.

@@ -85,7 +85,7 @@ class _AgencyDashboardPageState extends State<AgencyDashboardPage> {
       appBar: AppBar(
         title: const Text('Agency Dashboard',
             style: TextStyle(fontWeight: FontWeight.bold)),
-        backgroundColor: humPink,
+        backgroundColor: const Color(0xFF241426),
         foregroundColor: Colors.white,
         actions: [
           IconButton(
@@ -140,7 +140,7 @@ class _AgencyDashboardPageState extends State<AgencyDashboardPage> {
         Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            gradient: const LinearGradient(colors: [humPink, humGold]),
+            gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF241426), humPink, Color(0xFFE98DBB)]),
             borderRadius: BorderRadius.circular(18),
           ),
           child: const Column(
@@ -363,21 +363,25 @@ class _StatusCard extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        boxShadow: [
-          BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 6),
-        ],
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: humPink.withOpacity(0.12)),
+        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.045), blurRadius: 9, offset: const Offset(0, 3))],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(icon, color: humPink, size: 26),
-          const SizedBox(height: 8),
-          Text(value,
-              style:
-                  const TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
-          Text(title, style: const TextStyle(fontSize: 12)),
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(color: humLightPink, borderRadius: BorderRadius.circular(11)),
+            child: Icon(icon, color: humPink, size: 22),
+          ),
+          const SizedBox(height: 9),
+          Text(value, maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.black87)),
+          const SizedBox(height: 3),
+          Text(title, maxLines: 2, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 11, color: Colors.black54)),
         ],
       ),
     );

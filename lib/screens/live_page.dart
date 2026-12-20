@@ -2,9 +2,12 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../main.dart';
 import 'live_room_page.dart';
 import '../services/premium_entry_page.dart';
+
+enum _LiveMode { normal, pkBattle, multiGuest }
 
 class LivePage extends StatefulWidget {
   const LivePage({super.key});
@@ -22,11 +25,36 @@ class _LivePageState extends State<LivePage> {
   bool isStarting = false;
   bool isEnding = false;
   String? activeRoomId;
+  _LiveMode _liveMode = _LiveMode.normal;
+  String _savedTitleKey(String uid) => 'hum_live_last_title_$uid';
 
   @override
   void initState() {
     super.initState();
+    _loadSavedTitle();
     _findMyActiveRoom();
+  }
+
+
+  Future<void> _loadSavedTitle() async {
+    final user = _auth.currentUser;
+    if (user == null) return;
+    try {
+      final userDoc = await _firestore.collection('users').doc(user.uid).get();
+      final cloudSaved = userDoc.data()?['liveTitlePreference']?.toString();
+      final prefs = await SharedPreferences.getInstance();
+      final saved = (cloudSaved != null && cloudSaved.trim().isNotEmpty)
+          ? cloudSaved
+          : prefs.getString(_savedTitleKey(user.uid));
+      if (!mounted || titleController.text.trim().isNotEmpty || saved == null) return;
+      setState(() => titleController.text = saved);
+    } catch (error) {
+      debugPrint('HUM LIVE saved title load pending: $error');
+    }
+  }
+
+  void _selectLiveMode(_LiveMode mode) {
+    setState(() => _liveMode = mode);
   }
 
   Future<void> _findMyActiveRoom() async {
@@ -46,8 +74,13 @@ class _LivePageState extends State<LivePage> {
       if (result.docs.isNotEmpty) {
         setState(() {
           activeRoomId = result.docs.first.id;
-          titleController.text =
-              result.docs.first.data()['title']?.toString() ?? '';
+          final room = result.docs.first.data();
+          titleController.text = room['title']?.toString() ?? '';
+          _liveMode = room['isPkBattle'] == true || room['liveType'] == 'PK'
+              ? _LiveMode.pkBattle
+              : room['isMultiGuest'] == true
+                  ? _LiveMode.multiGuest
+                  : _LiveMode.normal;
         });
       } else {
         setState(() {
@@ -104,8 +137,13 @@ class _LivePageState extends State<LivePage> {
 
         setState(() {
           activeRoomId = existing.docs.first.id;
-          titleController.text =
-              existing.docs.first.data()['title']?.toString() ?? title;
+          final room = existing.docs.first.data();
+          titleController.text = room['title']?.toString() ?? title;
+          _liveMode = room['isPkBattle'] == true || room['liveType'] == 'PK'
+              ? _LiveMode.pkBattle
+              : room['isMultiGuest'] == true
+                  ? _LiveMode.multiGuest
+                  : _LiveMode.normal;
         });
 
         _showMessage('You already have an active live room.');
@@ -127,18 +165,26 @@ class _LivePageState extends State<LivePage> {
 
       final roomRef = _firestore.collection('live_rooms').doc();
 
+      // Six total people means one host plus exactly five guest seats.
       final seats = <String, dynamic>{};
-
-      for (int i = 1; i <= 6; i++) {
-        seats['seat$i'] = {
-          'uid': null,
-          'name': null,
-        };
+      if (_liveMode == _LiveMode.multiGuest) {
+        for (int i = 1; i <= 5; i++) {
+          seats['seat$i'] = {'uid': null, 'name': null};
+        }
       }
 
       await roomRef.set({
         'roomId': roomRef.id,
         'title': title,
+        'isPkBattle': _liveMode == _LiveMode.pkBattle,
+        'liveType': _liveMode == _LiveMode.pkBattle ? 'PK' : 'Normal',
+        'roomType': _liveMode == _LiveMode.pkBattle
+            ? 'PK'
+            : _liveMode == _LiveMode.multiGuest
+                ? 'Multiple Guest'
+                : 'Normal',
+        'isMultiGuest': _liveMode == _LiveMode.multiGuest,
+        'maxGuests': _liveMode == _LiveMode.multiGuest ? 6 : 1,
         'hostUid': user.uid,
         'hostName': hostName,
         'country': country,
@@ -146,6 +192,23 @@ class _LivePageState extends State<LivePage> {
         'createdAt': FieldValue.serverTimestamp(),
         'seats': seats,
       });
+
+      // Keep the title on this device and in the user's own Firestore profile
+      // so it follows the account when the user changes phones.
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(_savedTitleKey(user.uid), title);
+      } catch (error) {
+        debugPrint('HUM LIVE local title cache update pending: $error');
+      }
+      try {
+        await _firestore.collection('users').doc(user.uid).update({
+          'liveTitlePreference': title,
+        });
+      } catch (error) {
+        // Room creation remains successful even if cloud preference sync is unavailable.
+        debugPrint('HUM LIVE cloud title preference sync pending: $error');
+      }
 
       if (!mounted) return;
 
@@ -241,6 +304,36 @@ class _LivePageState extends State<LivePage> {
                     ),
                   ),
                 ),
+
+                const SizedBox(height: 12),
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text('Live Type',
+                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    ChoiceChip(
+                      label: const Text('Normal Live'),
+                      selected: _liveMode == _LiveMode.normal,
+                      onSelected: isLive || isStarting ? null : (_) => _selectLiveMode(_LiveMode.normal),
+                    ),
+                    ChoiceChip(
+                      label: const Text('PK Battle'),
+                      selected: _liveMode == _LiveMode.pkBattle,
+                      onSelected: isLive || isStarting ? null : (_) => _selectLiveMode(_LiveMode.pkBattle),
+                    ),
+                    ChoiceChip(
+                      label: const Text('Multiple Guest'),
+                      selected: _liveMode == _LiveMode.multiGuest,
+                      onSelected: isLive || isStarting ? null : (_) => _selectLiveMode(_LiveMode.multiGuest),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 15),
                 SizedBox(
                   width: double.infinity,
@@ -262,7 +355,7 @@ class _LivePageState extends State<LivePage> {
                             ),
                           )
                         : Text(
-                            isLive ? 'End Live Room' : 'Start Live',
+                            isLive ? 'End Live Room' : _liveMode == _LiveMode.pkBattle ? 'Start PK Battle' : _liveMode == _LiveMode.multiGuest ? 'Start Multiple Guest Live' : 'Start Live',
                             style: const TextStyle(
                               fontWeight: FontWeight.bold,
                             ),
@@ -337,7 +430,7 @@ class _LivePageState extends State<LivePage> {
           const SizedBox(height: 20),
 
           const Text(
-            'Multi Guest Live',
+            'Live Room Features',
             style: TextStyle(
               fontSize: 20,
               fontWeight: FontWeight.bold,
@@ -347,9 +440,9 @@ class _LivePageState extends State<LivePage> {
           const Card(
             child: ListTile(
               leading: Icon(Icons.groups, color: humPink, size: 32),
-              title: Text('Up to 6 Guests'),
+              title: Text('Host + 5 Guest Seats'),
               subtitle: Text(
-                'Guest seats are stored with the live room in Firebase.',
+                'Multiple Guest mode supports six people total: one host and five guests.',
               ),
             ),
           ),

@@ -25,6 +25,11 @@ class _GiftPageState extends State<GiftPage> {
   String? _sendingGiftId;
   String? _message;
   bool _loadingBalance = true;
+  String _selectedCategory = 'Popular';
+
+  static const List<String> _giftCategories = [
+    'Popular', 'Lucky', 'Luxury', 'Royal',
+  ];
 
   @override
   void initState() {
@@ -107,7 +112,9 @@ class _GiftPageState extends State<GiftPage> {
 
   @override
   Widget build(BuildContext context) {
-    final gifts = HumLiveGiftCatalog.sorted;
+    final gifts = HumLiveGiftCatalog.sorted
+        .where((gift) => gift.category == _selectedCategory)
+        .toList(growable: false);
     return Scaffold(
       backgroundColor: humLightPink,
       appBar: AppBar(
@@ -173,8 +180,39 @@ class _GiftPageState extends State<GiftPage> {
               child: Text('Choose a Gift', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
             ),
           ),
+          SizedBox(
+            height: 48,
+            child: ListView.separated(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+              scrollDirection: Axis.horizontal,
+              itemCount: _giftCategories.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 8),
+              itemBuilder: (context, index) {
+                final category = _giftCategories[index];
+                final selected = _selectedCategory == category;
+                return ChoiceChip(
+                  label: Text(category),
+                  selected: selected,
+                  showCheckmark: false,
+                  selectedColor: humPink.withOpacity(0.16),
+                  backgroundColor: Colors.white,
+                  side: BorderSide(color: selected ? humPink : Colors.black12),
+                  labelStyle: TextStyle(
+                    color: selected ? humPink : Colors.black87,
+                    fontWeight: selected ? FontWeight.bold : FontWeight.normal,
+                  ),
+                  onSelected: (_) => setState(() => _selectedCategory = category),
+                );
+              },
+            ),
+          ),
           Expanded(
-            child: GridView.builder(
+            child: gifts.isEmpty
+                ? Center(
+                    child: Text('More $_selectedCategory gifts coming soon.',
+                        style: const TextStyle(color: Colors.black54)),
+                  )
+                : GridView.builder(
               padding: const EdgeInsets.all(10),
               itemCount: gifts.length,
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
@@ -188,6 +226,7 @@ class _GiftPageState extends State<GiftPage> {
                 final sending = _sendingGiftId == gift.id;
                 final canSend = !_loadingBalance &&
                     _balance != null &&
+                    gift.available &&
                     _balance!.coinBalance >= gift.coinPrice &&
                     _sendingGiftId == null;
                 return Card(
@@ -207,7 +246,11 @@ class _GiftPageState extends State<GiftPage> {
                           textAlign: TextAlign.center,
                           style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11),
                         ),
-                        Text('${gift.coinPrice} Coins', style: const TextStyle(fontSize: 11)),
+                        Text(gift.category, style: const TextStyle(fontSize: 9, color: Colors.black54)),
+                        Text(
+                          gift.available ? '${gift.coinPrice} Coins' : 'Price pending',
+                          style: TextStyle(fontSize: 11, color: gift.available ? Colors.black87 : Colors.black54),
+                        ),
                         const SizedBox(height: 4),
                         SizedBox(
                           width: double.infinity,
@@ -224,7 +267,7 @@ class _GiftPageState extends State<GiftPage> {
                                     height: 15,
                                     child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                                   )
-                                : const Text('Send', style: TextStyle(fontSize: 11)),
+                                : Text(gift.available ? 'Send' : 'Coming Soon', style: const TextStyle(fontSize: 10)),
                           ),
                         ),
                       ],

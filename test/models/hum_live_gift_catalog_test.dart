@@ -5,13 +5,13 @@ void main() {
   group('HUM LIVE gift catalogue', () {
     test('starts at ten coins and never contains a cheaper gift', () {
       expect(HumLiveGiftCatalog.gifts, isNotEmpty);
-      expect(HumLiveGiftCatalog.gifts.map((gift) => gift.coinPrice).reduce((a, b) => a < b ? a : b), 10);
-      expect(HumLiveGiftCatalog.gifts.every((gift) => gift.coinPrice >= 10), isTrue);
+      expect(HumLiveGiftCatalog.gifts.where((gift) => gift.available).map((gift) => gift.coinPrice).reduce((a, b) => a < b ? a : b), 10);
+      expect(HumLiveGiftCatalog.gifts.where((gift) => gift.available).every((gift) => gift.coinPrice >= 10), isTrue);
     });
 
     test('has two distinct gifts at ten and twenty coins', () {
-      final ten = HumLiveGiftCatalog.gifts.where((gift) => gift.coinPrice == 10).toList();
-      final twenty = HumLiveGiftCatalog.gifts.where((gift) => gift.coinPrice == 20).toList();
+      final ten = HumLiveGiftCatalog.gifts.where((gift) => gift.available && gift.coinPrice == 10).toList();
+      final twenty = HumLiveGiftCatalog.gifts.where((gift) => gift.available && gift.coinPrice == 20).toList();
       expect(ten, hasLength(2));
       expect(twenty, hasLength(2));
       expect(ten.map((gift) => gift.id).toSet(), hasLength(2));
@@ -19,7 +19,7 @@ void main() {
     });
 
     test('includes one or two gifts at thirty coins', () {
-      final thirty = HumLiveGiftCatalog.gifts.where((gift) => gift.coinPrice == 30);
+      final thirty = HumLiveGiftCatalog.gifts.where((gift) => gift.available && gift.coinPrice == 30);
       expect(thirty.length, inInclusiveRange(1, 2));
     });
 

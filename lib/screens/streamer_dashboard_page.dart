@@ -16,7 +16,7 @@ class StreamerDashboardPage extends StatelessWidget {
       appBar: AppBar(
         title: const Text('Streamer Dashboard',
             style: TextStyle(fontWeight: FontWeight.bold)),
-        backgroundColor: humPink,
+        backgroundColor: const Color(0xFF241426),
         foregroundColor: Colors.white,
       ),
       body: user == null
@@ -65,7 +65,9 @@ class StreamerDashboardPage extends StatelessWidget {
                       padding: const EdgeInsets.all(20),
                       decoration: BoxDecoration(
                         gradient: const LinearGradient(
-                          colors: [humPink, humGold],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [const Color(0xFF241426), humPink, const Color(0xFFE98DBB)],
                         ),
                         borderRadius: BorderRadius.circular(18),
                       ),
@@ -192,17 +194,23 @@ class StreamerDashboardPage extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: humPink.withOpacity(0.12)),
+        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.045), blurRadius: 9, offset: const Offset(0, 3))],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: humPink, size: 23),
-          const SizedBox(height: 8),
-          Text(value,
-              style:
-                  const TextStyle(fontSize: 21, fontWeight: FontWeight.bold)),
-          Text(title, style: const TextStyle(fontSize: 11)),
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(color: humLightPink, borderRadius: BorderRadius.circular(11)),
+            child: Icon(icon, color: humPink, size: 21),
+          ),
+          const SizedBox(height: 9),
+          Text(value, maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold, color: Colors.black87)),
+          Text(title, maxLines: 2, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 11, color: Colors.black54)),
         ],
       ),
     );
