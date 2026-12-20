@@ -12,6 +12,7 @@ import 'agency_dashboard_page.dart';
 import 'streamer_dashboard_page.dart';
 import 'live_room_page.dart';
 import '../services/hum_live_numeric_id_api.dart';
+import '../services/dashboard_access_policy.dart';
 
 const Color humPink = Color(0xFFD94391);
 const Color humLightPink = Color(0xFFFFF5FA);
@@ -197,9 +198,10 @@ class _HomePageState extends State<HomePage> {
   bool get _canOpenDashboard =>
       _auth.currentUser != null &&
       !isLoadingProfile &&
-      (currentRole == 'Super Owner' ||
-          currentRole == 'Agency Owner' ||
-          (currentRole == 'User' && isStreamerAccount));
+      canOpenHumLiveDashboard(
+        role: currentRole,
+        isStreamerAccount: isStreamerAccount,
+      );
 
   Future<void> _openDashboard() async {
     if (!_canOpenDashboard) return;
