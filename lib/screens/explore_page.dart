@@ -1,5 +1,10 @@
+import 'dart:io';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../main.dart';
 import 'leaderboard_page.dart';
@@ -24,6 +29,8 @@ class ExplorePage extends StatefulWidget {
 class _ExplorePageState extends State<ExplorePage> {
   static const List<String> _categories = ['Hot', 'Popular', 'Gaming'];
   String _selectedCategory = 'Hot';
+  bool _isUploading = false;
+  double _uploadProgress = 0;
 
   Query<Map<String, dynamic>> get _publishedPosts => FirebaseFirestore.instance
       .collection('discover_posts')
@@ -32,6 +39,211 @@ class _ExplorePageState extends State<ExplorePage> {
       .where('category', isEqualTo: _selectedCategory.toLowerCase())
       .where('mediaType', whereIn: ['image', 'video'])
       .limit(100);
+
+  Future<void> _showUploadSheet() async {
+    final captionController = TextEditingController();
+    String category = _selectedCategory.toLowerCase();
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheetState) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            18, 20, 18, MediaQuery.of(context).viewInsets.bottom + 22,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text('Share to Discover',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                value: category,
+                decoration: const InputDecoration(labelText: 'Category'),
+                items: const [
+                  DropdownMenuItem(value: 'hot', child: Text('Hot')),
+                  DropdownMenuItem(value: 'popular', child: Text('Popular')),
+                  DropdownMenuItem(value: 'gaming', child: Text('Gaming')),
+                ],
+                onChanged: _isUploading ? null : (value) {
+                  if (value != null) setSheetState(() => category = value);
+                },
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: captionController,
+                maxLength: 500,
+                maxLines: 3,
+                enabled: !_isUploading,
+                decoration: const InputDecoration(
+                  labelText: 'Caption (optional)',
+                  alignLabelWithHint: true,
+                ),
+              ),
+              if (_isUploading) ...[
+                LinearProgressIndicator(value: _uploadProgress),
+                const SizedBox(height: 8),
+                const Text('Uploading privately for review…',
+                    textAlign: TextAlign.center),
+              ] else ...[
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => _uploadDiscoverMedia(
+                          video: false,
+                          category: category,
+                          caption: captionController.text,
+                        ),
+                        icon: const Icon(Icons.photo_outlined),
+                        label: const Text('Choose Photo'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: () => _uploadDiscoverMedia(
+                          video: true,
+                          category: category,
+                          caption: captionController.text,
+                        ),
+                        icon: const Icon(Icons.video_library_outlined),
+                        label: const Text('Choose Video'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 8),
+              Text(
+                'Your upload stays private until it is reviewed and approved.',
+                style: TextStyle(color: Colors.black54, fontSize: 12),
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    captionController.dispose();
+  }
+
+  Future<void> _uploadDiscoverMedia({
+    required bool video,
+    required String category,
+    required String caption,
+  }) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please sign in to upload.')),
+      );
+      return;
+    }
+
+    final picker = ImagePicker();
+    final picked = video
+        ? await picker.pickVideo(source: ImageSource.gallery)
+        : await picker.pickImage(source: ImageSource.gallery, imageQuality: 88);
+    if (picked == null || !mounted) return;
+
+    final file = File(picked.path);
+    final size = await file.length();
+    if (size <= 0 || size > 100 * 1024 * 1024) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Media must be smaller than 100 MB.')),
+      );
+      return;
+    }
+
+    final extension = picked.name.contains('.')
+        ? picked.name.split('.').last.toLowerCase()
+        : '';
+    const imageTypes = {
+      'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'png': 'image/png',
+      'webp': 'image/webp', 'gif': 'image/gif',
+    };
+    const videoTypes = {
+      'mp4': 'video/mp4', 'mov': 'video/quicktime', 'webm': 'video/webm',
+    };
+    final contentType = video ? videoTypes[extension] : imageTypes[extension];
+    if (contentType == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('This image or video format is not supported.')),
+      );
+      return;
+    }
+
+    final requestRef = FirebaseFirestore.instance
+        .collection('discover_upload_requests').doc();
+    final storagePath = 'discover_uploads/${user.uid}/${requestRef.id}';
+    final storageRef = FirebaseStorage.instance.ref(storagePath);
+
+    setState(() {
+      _isUploading = true;
+      _uploadProgress = 0;
+    });
+
+    try {
+      final task = storageRef.putFile(
+        file,
+        SettableMetadata(contentType: contentType),
+      );
+      task.snapshotEvents.listen((snapshot) {
+        if (mounted && snapshot.totalBytes > 0) {
+          setState(() => _uploadProgress =
+              snapshot.bytesTransferred / snapshot.totalBytes);
+        }
+      });
+      await task;
+
+      final profile = await FirebaseFirestore.instance
+          .collection('users').doc(user.uid).get();
+      final country = (profile.data()?['country'] ?? '').toString();
+      await requestRef.set({
+        'creatorUid': user.uid,
+        'storagePath': storagePath,
+        'mediaType': video ? 'video' : 'image',
+        'category': category,
+        'caption': caption.trim(),
+        'country': country,
+        'moderationStatus': 'pending',
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Upload received. It will appear after review and approval.'),
+        ),
+      );
+    } catch (error) {
+      debugPrint('Discover upload failed: $error');
+      try {
+        await storageRef.delete();
+      } catch (_) {
+        // A failed cleanup leaves a private, unlisted object; it is never published.
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Upload failed. Please try again.')),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isUploading = false;
+          _uploadProgress = 0;
+        });
+      }
+    }
+  }
 
   int _number(Map<String, dynamic> data, String key) {
     final value = data[key];
@@ -282,6 +494,11 @@ class _ExplorePageState extends State<ExplorePage> {
           foregroundColor: Colors.black,
           elevation: 0,
           actions: [
+            IconButton(
+              tooltip: 'Upload to Discover',
+              onPressed: _isUploading ? null : _showUploadSheet,
+              icon: const Icon(Icons.add_photo_alternate_outlined, color: humPink),
+            ),
             IconButton(
               tooltip: 'Top Rankings',
               onPressed: () => Navigator.push(context,
