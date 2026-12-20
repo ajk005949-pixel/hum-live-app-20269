@@ -343,9 +343,9 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
     if (_isGuestPublisher) return Padding(padding: const EdgeInsets.all(12), child: FilledButton.icon(onPressed: _guestActionBusy ? null : _leaveGuestSeat, icon: const Icon(Icons.exit_to_app), label: const Text('Leave guest seat')));
     if (widget.isHost) {
       return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-        stream: FirebaseFirestore.instance.collection('guest_requests').where('roomId', isEqualTo: widget.roomId).where('status', isEqualTo: 'pending').snapshots(),
+        stream: FirebaseFirestore.instance.collection('guest_requests').where('roomId', isEqualTo: widget.roomId).snapshots(),
         builder: (context, snapshot) {
-          final requests = snapshot.data?.docs ?? [];
+          final requests = (snapshot.data?.docs ?? []).where((doc) => doc.data()['status'] == 'pending').toList();
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             const Padding(padding: EdgeInsets.fromLTRB(16, 8, 16, 4), child: Text('Guest requests', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold))),
             if (snapshot.hasError) const Padding(padding: EdgeInsets.all(12), child: Text('Guest requests are temporarily unavailable.', style: TextStyle(color: Colors.white70))),
