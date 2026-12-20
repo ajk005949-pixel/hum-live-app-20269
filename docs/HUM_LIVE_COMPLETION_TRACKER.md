@@ -91,3 +91,17 @@ Branch: `integrate/premium-appeals-latest` (stacked on the Premium settlement in
 - [ ] Run full Worker tests and Android APK build for the combined branch.
 - [ ] Add trusted platform incident evidence and separate financial reconciliation before applying technical exemptions.
 - [ ] Deploy and end-to-end test only after server secrets and production configuration are verified.
+
+
+## Premium appeal financial reconciliation batch
+
+Branch: `feature/premium-appeal-financial-reconciliation` (stacked on `integrate/premium-appeals-latest`).
+
+- [x] Add Super Owner-only reconciliation endpoint; require an already-approved financial review.
+- [x] Require a verified `platform_incidents` record with `source=platform_monitor` matching the exact room and host; host-submitted appeal text is never accepted as proof.
+- [x] Calculate refund only from server-recorded penalty already deducted and release only the matching outstanding penalty; never accept a client-supplied amount.
+- [x] Atomically update revenue account, settlement, appeal, and create one adjustment record; duplicate adjustments are rejected.
+- [x] Add Worker tests for verified incident refund, unverified incident rejection, Super Owner restriction, and duplicate protection.
+- [ ] Connect a trusted platform monitor/operations process that writes verified incident records using a protected server identity. Do not create these records from the public app or host appeal endpoint.
+- [ ] Run Cloudflare tests and combined Android APK build; merge only after checks pass.
+- [ ] Deploy only after production bindings and trusted incident ingestion are configured; perform end-to-end financial audit before release.
