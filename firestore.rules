@@ -268,5 +268,13 @@ service cloud.firestore {
 
       allow delete: if false;
     }
+
+    // Published creator media used by the Discover visual feed.
+    // Only trusted backend publishing may create or modify feed documents.
+    match /discover_posts/{postId} {
+      allow get, list: if signedIn() && resource.data.isPublished == true;
+      allow create, update, delete: if false;
+    }
+
   }
 }
