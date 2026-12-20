@@ -13,8 +13,8 @@ import 'super_owner_dashboard_page.dart';
 import 'agency_dashboard_page.dart';
 import 'streamer_dashboard_page.dart';
 
-const Color humPink = Color(0xFFD94391);
-const Color humLightPink = Color(0xFFFFF5FA);
+const Color humPink = Color(0xFFC21870);
+const Color humLightPink = Color(0xFFFFF0F6);
 
 class HomePage extends StatefulWidget {
   final String name;
@@ -643,11 +643,11 @@ class _HomePageState extends State<HomePage> {
           BottomNavigationBarItem(
               icon: Icon(Icons.video_call_outlined),
               activeIcon: Icon(Icons.video_call),
-              label: 'On Live'),
+              label: 'Go Live'),
           BottomNavigationBarItem(
               icon: Icon(Icons.chat_bubble_outline),
               activeIcon: Icon(Icons.chat),
-              label: 'Message'),
+              label: 'Messages'),
           BottomNavigationBarItem(
               icon: Icon(Icons.person_outline),
               activeIcon: Icon(Icons.person),
