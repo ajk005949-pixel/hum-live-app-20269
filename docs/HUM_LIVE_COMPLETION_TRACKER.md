@@ -20,7 +20,7 @@ Pull request: https://github.com/ajk005949-pixel/hum-live-app-20269/pull/57
 
 ## Approved requirements — do not regress
 
-- Roles are Super Owner, Agency Owner, and User. Streamer is a user-facing account type/role only where already specified in the approved implementation; do not invent Main Admin, Finance, Moderator, or Agency Manager app roles.
+- App roles are exactly Super Owner, Agency Owner, and User. A streamer dashboard/account capability does not introduce a fourth app role. Do not invent Main Admin, Finance, Moderator, or Agency Manager roles.
 - Agency Owners can access only their own agency and its streamers. Super Owner can access platform-wide dashboards. Streamers see only their own dashboard.
 - Revenue split: Streamer 50%, Agency Owner 10%, Super Owner 20%, HUM LIVE Application Fund 20%. Changes to the split affect future transactions only and must be audited.
 - Coin conversion: 1 PKR = 5 coins. Approved recharge presets: PKR 100, 300, 500, 750, 1,000, 2,000, 5,000, and 10,000; larger custom amounts only within provider limits.
