@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:country_picker/country_picker.dart';
 
 import 'explore_page.dart';
 import 'live_page.dart';
@@ -47,6 +48,7 @@ class _HomePageState extends State<HomePage> {
   String country = 'Not set';
   bool isLoadingProfile = true;
   String selectedCountry = 'All Countries';
+  String selectedCountryFlag = '🌐';
   String selectedHomeCategory = 'HOT';
   final TextEditingController _hostIdSearchController = TextEditingController();
   static final List<String> countryOptions = ['All Countries', ...humLiveCountries];
@@ -98,31 +100,67 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _chooseCountry() async {
-    final controller = TextEditingController();
-    String query = '';
     await showModalBottomSheet<void>(
-      context: context, isScrollControlled: true, backgroundColor: Colors.white,
-      builder: (sheetContext) => StatefulBuilder(builder: (context, setSheetState) {
-        final matches = countryOptions.where((v) => v.toLowerCase().contains(query.toLowerCase())).toList();
-        return SafeArea(child: Padding(
-          padding: EdgeInsets.fromLTRB(18,18,18,MediaQuery.of(context).viewInsets.bottom+18),
-          child: SizedBox(height: MediaQuery.of(context).size.height*.65, child: Column(children: [
-            const Text('WORLD • Choose Country',style: TextStyle(fontSize:20,fontWeight:FontWeight.bold)),
-            const SizedBox(height:12),
-            TextField(controller:controller,onChanged:(v)=>setSheetState(()=>query=v),
-              decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'Search country')),
-            Expanded(child:ListView(children:matches.map((v)=>ListTile(
-              leading:Icon(v=='All Countries'?Icons.public:Icons.flag_outlined,color:humPink),
-              title:Text(v),trailing:selectedCountry==v?const Icon(Icons.check,color:humPink):null,
-              onTap:(){setState(()=>selectedCountry=v);Navigator.pop(sheetContext);},
-            )).toList())),
-          ])),
-        ));
-      }),
+      context: context,
+      backgroundColor: Colors.white,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Choose Live Streaming Country',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 12),
+              ListTile(
+                leading: const Text('🌐', style: TextStyle(fontSize: 26)),
+                title: const Text('All Countries'),
+                trailing: selectedCountry == 'All Countries'
+                    ? const Icon(Icons.check, color: humPink)
+                    : null,
+                onTap: () {
+                  setState(() {
+                    selectedCountry = 'All Countries';
+                    selectedCountryFlag = '🌐';
+                  });
+                  Navigator.pop(sheetContext);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.flag_outlined, color: humPink),
+                title: const Text('Choose a country'),
+                subtitle: const Text('Search worldwide by flag and country name'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  showCountryPicker(
+                    context: context,
+                    showPhoneCode: false,
+                    favorite: const ['PK'],
+                    countryListTheme: const CountryListThemeData(
+                      bottomSheetHeight: 520,
+                      inputDecoration: InputDecoration(
+                        labelText: 'Search country',
+                        prefixIcon: Icon(Icons.search),
+                      ),
+                    ),
+                    onSelect: (Country selected) {
+                      if (!mounted) return;
+                      setState(() {
+                        selectedCountry = selected.name;
+                        selectedCountryFlag = selected.flagEmoji;
+                      });
+                    },
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
     );
-    controller.dispose();
   }
-
 
   static const Set<String> allowedRoles = {
     'Super Owner',
@@ -226,7 +264,11 @@ class _HomePageState extends State<HomePage> {
   Widget _selectedPage() {
     switch (selectedIndex) {
       case 1:
-        return ExplorePage(selectedCountry: selectedCountry);
+        return ExplorePage(
+          selectedCountry: selectedCountry,
+          selectedCountryFlag: selectedCountryFlag,
+          onChooseCountry: _chooseCountry,
+        );
       case 2:
         return const LivePage();
       case 3:
@@ -376,7 +418,7 @@ class _HomePageState extends State<HomePage> {
                 Container(width: 1, height: 28, color: Colors.black12),
                 TextButton.icon(
                   onPressed: _chooseCountry,
-                  icon: const Icon(Icons.public, size: 18),
+                  icon: Text(selectedCountryFlag, style: const TextStyle(fontSize: 20)),
                   label: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 92),
                     child: Text(
