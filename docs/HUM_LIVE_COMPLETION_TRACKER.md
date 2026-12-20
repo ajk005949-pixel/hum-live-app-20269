@@ -150,6 +150,7 @@ Branch: `feature/secure-withdrawal-workflow` (stacked on `feature/wallet-earning
 - [x] Route Flutter Wallet withdrawal submission and Super Owner review through the Worker instead of direct client-side Firestore writes.
 - [x] Deny client-side create/update/delete of withdrawal requests and all client access to withdrawal audit records.
 - [x] Add Worker tests for request encryption, reservation limits, role authorization, audit creation, and pending request projection.
-- [ ] Run Cloudflare Worker tests and bundle validation; fix any failures.
+- [x] Cloudflare Worker tests and bundle validation passed on the PR branch (latest check run 50594227283).
 - [ ] Run the combined Android APK build and inspect artifacts.
+- [ ] Configure `WITHDRAWAL_ENCRYPTION_KEY` and `SUPER_OWNER_UID` as Cloudflare secrets/bindings before enabling requests in production.
 - [ ] Add payout-provider execution only after merchant onboarding, key management, reconciliation, and verified webhook processing; approval must not be confused with payment.
