@@ -170,3 +170,8 @@ Branch: `feature/super-owner-streamer-approval` (stacked on the dashboard role c
 - [ ] Run Worker tests, Cloudflare validation, and combined Android build.
 - [ ] Configure `SUPER_OWNER_UID` and Firebase service-account secrets securely in Cloudflare.
 - [ ] Test with separate Super Owner, Agency Owner, streamer, and ordinary User accounts.
+
+
+## Latest build repair
+- Repaired `lib/services/hum_live_streamer_admin_api.dart` after Flutter analysis exposed duplicated methods and malformed class structure.
+- Numeric User ID validation uses a strict nine-digit pattern; rerun Flutter tests and Android APK build before considering this work validated.
