@@ -139,6 +139,7 @@ export async function listPendingDiscoverUploads({ env, limit = 50 }) {
     const id = document.name?.split("/").pop();
     return {
       requestId: id,
+      previewPath: `/api/super-owner/discover-uploads/${id}/preview`,
       creatorUid: data.creatorUid,
       mediaType: data.mediaType,
       category: data.category,
@@ -262,4 +263,45 @@ export async function decideDiscoverUpload({ env, adminUid, requestId, decision,
     } catch (_) {}
     throw error;
   }
+}
+
+
+/** Streams a pending upload to an authenticated Super Owner without making it public. */
+export async function streamPendingDiscoverPreview({ env, requestId }) {
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(requestId || "")) throw new TypeError("Invalid Discover upload ID.");
+  if (!env.FIREBASE_STORAGE_BUCKET) {
+    const error = new Error("Discover media storage bucket is not configured.");
+    error.status = 503;
+    throw error;
+  }
+  const { getFirestoreAccessToken } = await import("./firestore-admin.js");
+  const accessToken = await getFirestoreAccessToken(env);
+  const document = await getFirestoreDocument(env, accessToken, `discover_upload_requests/${requestId}`);
+  const data = decodedFields(document);
+  if (data.moderationStatus !== "pending" ||
+      !/^[A-Za-z0-9_-]{1,128}$/.test(data.creatorUid || "") ||
+      data.storagePath !== `discover_uploads/${data.creatorUid}/${requestId}` ||
+      !["image", "video"].includes(data.mediaType)) {
+    const error = new Error("Pending Discover media was not found.");
+    error.status = 404;
+    throw error;
+  }
+  const token = await storageAccessToken(env);
+  const url = `https://storage.googleapis.com/download/storage/v1/b/${encodeURIComponent(env.FIREBASE_STORAGE_BUCKET)}/o/${encodeURIComponent(data.storagePath)}?alt=media`;
+  const response = await fetch(url, { headers: { authorization: `Bearer ${token}` } });
+  if (!response.ok) {
+    const error = new Error("Private Discover preview could not be loaded.");
+    error.status = response.status === 404 ? 404 : 502;
+    throw error;
+  }
+  const contentType = response.headers.get("content-type") || "";
+  const allowed = data.mediaType === "image"
+    ? ["image/jpeg", "image/png", "image/webp", "image/gif"]
+    : ["video/mp4", "video/quicktime", "video/webm"];
+  if (!allowed.includes(contentType)) {
+    const error = new Error("Private Discover preview has an unsupported media type.");
+    error.status = 422;
+    throw error;
+  }
+  return { body: response.body, contentType };
 }
