@@ -1,10 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../main.dart';
 import 'leaderboard_page.dart';
-import 'live_room_page.dart';
 
 /// Discover is a visual feed, not a people or agency directory.
 class ExplorePage extends StatefulWidget {
@@ -33,16 +31,6 @@ class _ExplorePageState extends State<ExplorePage> {
             selected.trim().toLowerCase();
   }
 
-  void _openRoom(QueryDocumentSnapshot<Map<String, dynamic>> room) {
-    final uid = FirebaseAuth.instance.currentUser?.uid;
-    Navigator.push(context, MaterialPageRoute(
-      builder: (_) => LiveRoomPage(
-        roomId: room.id,
-        isHost: uid == room.data()['hostUid'],
-      ),
-    ));
-  }
-
   Widget _categoryTabs() => SizedBox(
     height: 44,
     child: ListView.separated(
@@ -65,79 +53,6 @@ class _ExplorePageState extends State<ExplorePage> {
         );
       },
     ),
-  );
-
-  Widget _liveNow() => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-    stream: FirebaseFirestore.instance
-        .collection('live_rooms')
-        .where('status', isEqualTo: 'live')
-        .limit(40)
-        .snapshots(),
-    builder: (context, snapshot) {
-      if (snapshot.hasError) {
-        return const _FeedState(
-          icon: Icons.error_outline,
-          title: 'Live streams could not be loaded',
-          subtitle: 'Please try again later.',
-        );
-      }
-      if (snapshot.connectionState == ConnectionState.waiting) {
-        return const SizedBox(
-          height: 105,
-          child: Center(child: CircularProgressIndicator(color: humPink)),
-        );
-      }
-      final rooms = (snapshot.data?.docs ?? [])
-          .where((room) => _matchesCountry(room.data()))
-          .toList();
-      if (rooms.isEmpty) return const SizedBox.shrink();
-
-      return SizedBox(
-        height: 122,
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
-          itemCount: rooms.length,
-          separatorBuilder: (_, __) => const SizedBox(width: 10),
-          itemBuilder: (context, index) {
-            final room = rooms[index];
-            final data = room.data();
-            return InkWell(
-              borderRadius: BorderRadius.circular(14),
-              onTap: () => _openRoom(room),
-              child: Container(
-                width: 205,
-                padding: const EdgeInsets.all(13),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: humPink.withOpacity(.16)),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Row(children: [
-                      Icon(Icons.circle, color: Colors.red, size: 9),
-                      SizedBox(width: 6),
-                      Text('LIVE', style: TextStyle(
-                        color: Colors.red, fontWeight: FontWeight.bold,
-                        fontSize: 11,
-                      )),
-                    ]),
-                    Text((data['title'] ?? 'Live now').toString(),
-                      maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.bold)),
-                    Text((data['hostName'] ?? 'HUM LIVE Host').toString(),
-                      maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Colors.black54, fontSize: 12)),
-                  ],
-                ),
-              ),
-            );
-          },
-        ),
-      );
-    },
   );
 
   Widget _postCard(QueryDocumentSnapshot<Map<String, dynamic>> post) {
@@ -278,11 +193,6 @@ class _ExplorePageState extends State<ExplorePage> {
       children: [
         _categoryTabs(),
         const SizedBox(height: 18),
-        const Text('Live Now', style: TextStyle(
-          fontSize: 18, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 10),
-        _liveNow(),
-        const SizedBox(height: 20),
         Text(_category, style: const TextStyle(
           fontSize: 19, fontWeight: FontWeight.bold)),
         const SizedBox(height: 11),
