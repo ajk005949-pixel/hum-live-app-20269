@@ -91,16 +91,23 @@ class _LoginPageState extends State<LoginPage> {
         'updatedAt': FieldValue.serverTimestamp(),
       };
 
+      // The authenticated private profile is required for app access.
+      // The email-free public directory is a secondary projection: a temporary
+      // directory write failure must not strand a valid Firebase login.
       await userRef.set(newProfile);
-      await firestore.collection('public_profiles').doc(user.uid).set({
-        'uid': user.uid,
-        'name': newProfile['name'],
-        'country': newProfile['country'],
-        'photoUrl': newProfile['photoUrl'],
-        'aboutMe': newProfile['aboutMe'],
-        'isPrivate': false,
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
+      try {
+        await firestore.collection('public_profiles').doc(user.uid).set({
+          'uid': user.uid,
+          'name': newProfile['name'],
+          'country': newProfile['country'],
+          'photoUrl': newProfile['photoUrl'],
+          'aboutMe': newProfile['aboutMe'],
+          'isPrivate': false,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      } catch (error) {
+        debugPrint('HUM LIVE public profile creation pending: $error');
+      }
       return newProfile;
     }
 
@@ -113,16 +120,21 @@ class _LoginPageState extends State<LoginPage> {
       if (user.photoURL != null) 'photoUrl': user.photoURL,
     });
 
-    // Keep a separate, email-free public profile for Explore.
-    await firestore.collection('public_profiles').doc(user.uid).set({
-      'uid': user.uid,
-      'name': user.displayName ?? existingData['name'] ?? name,
-      'country': existingData['country'] ?? 'Not set',
-      'photoUrl': user.photoURL ?? existingData['photoUrl'] ?? '',
-      'aboutMe': existingData['aboutMe'] ?? '',
-      'isPrivate': existingData['isPrivate'] == true,
-      'updatedAt': FieldValue.serverTimestamp(),
-    });
+    // Keep a separate, email-free public profile for Explore. This is a
+    // secondary projection and must not turn a valid sign-in into a login error.
+    try {
+      await firestore.collection('public_profiles').doc(user.uid).set({
+        'uid': user.uid,
+        'name': user.displayName ?? existingData['name'] ?? name,
+        'country': existingData['country'] ?? 'Not set',
+        'photoUrl': user.photoURL ?? existingData['photoUrl'] ?? '',
+        'aboutMe': existingData['aboutMe'] ?? '',
+        'isPrivate': existingData['isPrivate'] == true,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    } catch (error) {
+      debugPrint('HUM LIVE public profile sync pending: $error');
+    }
 
     return existingData;
   }
