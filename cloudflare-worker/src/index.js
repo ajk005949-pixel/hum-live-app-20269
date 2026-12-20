@@ -21,6 +21,7 @@ import { ensureNumericUserId } from "./numeric-user-id-service.js";
 import { sendPrivateTextMessage, markPrivateChatRead } from "./private-chat-service.js";
 import { registerPushToken, disablePushToken, sendPrivateChatPush } from "./push-notification-service.js";
 import { listWalletTransactions } from "./wallet-history-service.js";
+import { getWalletEarnings } from "./wallet-earnings-service.js";
 import { requestGuestSeat, decideGuestSeat, leaveGuestSeat } from "./guest-seat-service.js";
 import {
   countFirestoreCollection,
@@ -491,6 +492,26 @@ export default {
           error: status === 401 ? "Authentication required." :
             status === 503 ? "Wallet backend is not configured." :
             "Could not load wallet balance.",
+        }, status);
+      }
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/wallet/earnings") {
+      try {
+        if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+          return json({ error: "Wallet earnings service is not configured." }, 503);
+        }
+        const { uid } = await verifyFirebaseToken(request, env);
+        const earnings = await getWalletEarnings({ uid, env });
+        return json({ ok: true, ...earnings });
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 :
+          error.status || (error.message?.includes("not configured") ? 503 : 500);
+        return json({
+          error: status === 401 ? "Authentication required." :
+            status === 409 ? "Earnings or withdrawal records require review." :
+            status === 503 ? "Wallet earnings service is not configured." :
+            "Could not load earnings balance.",
         }, status);
       }
     }
