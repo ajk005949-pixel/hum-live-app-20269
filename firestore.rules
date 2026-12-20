@@ -309,6 +309,15 @@ service cloud.firestore {
         )
         && request.resource.data.participantNames[request.auth.uid]
           == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.name
+        && request.resource.data.participantNames[request.resource.data.participants[0] == request.auth.uid
+            ? request.resource.data.participants[1]
+            : request.resource.data.participants[0]]
+          == get(/databases/$(database)/documents/public_profiles/$(request.resource.data.participants[0] == request.auth.uid
+            ? request.resource.data.participants[1]
+            : request.resource.data.participants[0]) ).data.name
+        && get(/databases/$(database)/documents/public_profiles/$(request.resource.data.participants[0] == request.auth.uid
+            ? request.resource.data.participants[1]
+            : request.resource.data.participants[0]) ).data.isPrivate == false
         && request.resource.data.updatedAt == request.time;
 
       allow update: if isParticipant()
