@@ -140,8 +140,6 @@ class _HomePageState extends State<HomePage> {
       case 3:
         return const ChatPage();
       case 4:
-        return const WalletPage();
-      case 5:
         return ProfilePage(
           name: userName,
           role: currentRole,
@@ -158,6 +156,25 @@ class _HomePageState extends State<HomePage> {
       context,
       MaterialPageRoute(builder: (_) => const SettingsPage()),
     );
+  }
+
+  void _openWallet() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const WalletPage()),
+    );
+  }
+
+  void _openRoleDashboard() {
+    final Widget page;
+    if (currentRole == 'Super Owner') {
+      page = const SuperOwnerDashboardPage();
+    } else if (currentRole == 'Agency Owner') {
+      page = const AgencyDashboardPage();
+    } else {
+      page = const StreamerDashboardPage();
+    }
+    Navigator.push(context, MaterialPageRoute(builder: (_) => page));
   }
 
   void _openStreamerDashboard() {
@@ -412,7 +429,6 @@ class _HomePageState extends State<HomePage> {
       'Discover',
       'Go Live',
       'Messages',
-      'Wallet',
       'My Profile',
     ];
 
@@ -427,6 +443,15 @@ class _HomePageState extends State<HomePage> {
                 color: Colors.black, fontWeight: FontWeight.bold)),
         iconTheme: const IconThemeData(color: humPink),
         actions: [
+          IconButton(
+              onPressed: _openWallet,
+              icon: const Icon(Icons.account_balance_wallet_outlined),
+              tooltip: 'Wallet'),
+          if (!isLoadingProfile && currentRole != 'User')
+            IconButton(
+                onPressed: _openRoleDashboard,
+                icon: const Icon(Icons.dashboard_outlined),
+                tooltip: 'Dashboard'),
           IconButton(
               onPressed: _openSettings,
               icon: const Icon(Icons.settings_outlined),
@@ -460,10 +485,6 @@ class _HomePageState extends State<HomePage> {
               icon: Icon(Icons.chat_bubble_outline),
               activeIcon: Icon(Icons.chat),
               label: 'Message'),
-          BottomNavigationBarItem(
-              icon: Icon(Icons.account_balance_wallet_outlined),
-              activeIcon: Icon(Icons.account_balance_wallet),
-              label: 'Wallet'),
           BottomNavigationBarItem(
               icon: Icon(Icons.person_outline),
               activeIcon: Icon(Icons.person),
