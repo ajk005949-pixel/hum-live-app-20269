@@ -208,6 +208,7 @@ class _GiftPageState extends State<GiftPage> {
                           textAlign: TextAlign.center,
                           style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11),
                         ),
+                        Text(gift.category, style: const TextStyle(fontSize: 9, color: Colors.black54)),
                         Text(
                           gift.available ? '${gift.coinPrice} Coins' : 'Price pending',
                           style: TextStyle(fontSize: 11, color: gift.available ? Colors.black87 : Colors.black54),
