@@ -140,7 +140,9 @@ export default {
         if (fields.isPrivate === true && targetUid !== uid) return json({ error: "This profile is private." }, 403);
         return json({ ok: true, user: {
           userId: numericId,
-          ...(targetUid === uid ? { uid: targetUid } : {}),
+          // Public profile UIDs are already exposed as public_profiles document IDs.
+          // Return the document key so the client can open the deterministic private chat.
+          uid: targetUid,
           name: typeof fields.name === "string" ? fields.name : "",
           country: typeof fields.country === "string" ? fields.country : "",
           photoUrl: typeof fields.photoUrl === "string" ? fields.photoUrl : "",

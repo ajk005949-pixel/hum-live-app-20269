@@ -4,9 +4,13 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../main.dart';
 import '../services/hum_live_chat_api.dart';
+import '../services/hum_live_numeric_id_api.dart';
 
 class ChatPage extends StatefulWidget {
-  const ChatPage({super.key});
+  final String? initialOtherUid;
+  final String? initialOtherName;
+
+  const ChatPage({super.key, this.initialOtherUid, this.initialOtherName});
 
   @override
   State<ChatPage> createState() => _ChatPageState();
@@ -16,6 +20,7 @@ class _ChatPageState extends State<ChatPage> {
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final HumLiveChatApi _chatApi = HumLiveChatApi();
+  final HumLiveNumericIdApi _numericIdApi = HumLiveNumericIdApi();
   static const bool _trustedChatEnabled = bool.fromEnvironment(
     'HUM_LIVE_TRUSTED_CHAT_ENABLED',
     defaultValue: false,
@@ -36,6 +41,17 @@ class _ChatPageState extends State<ChatPage> {
   bool _markReadInFlight = false;
   bool _pendingReadAgain = false;
   int _lastObservedMessageCount = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    final targetUid = widget.initialOtherUid;
+    if (targetUid != null && targetUid.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) openChat(targetUid, widget.initialOtherName ?? 'HUM LIVE User');
+      });
+    }
+  }
 
   String get currentUid => _auth.currentUser!.uid;
 
@@ -309,6 +325,7 @@ class _ChatPageState extends State<ChatPage> {
     messageController.dispose();
     searchController.dispose();
     _chatApi.close();
+    _numericIdApi.close();
     super.dispose();
   }
 
@@ -617,6 +634,274 @@ class _ChatPageState extends State<ChatPage> {
 
     if (query.isEmpty) {
       return const Center(child: Text('Search HUM LIVE users.'));
+    }
+
+    if (RegExp(r'^\\d+
+          .where('isPrivate', isEqualTo: false)
+          .limit(100)
+          .snapshots(),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return const Center(
+            child: Text('Could not search users. Please try again.'),
+          );
+        }
+
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(
+            child: CircularProgressIndicator(color: humPink),
+          );
+        }
+
+        final matches = (snapshot.data?.docs ?? []).where((doc) {
+          if (doc.id == currentUid) return false;
+
+          final data = doc.data();
+          final name = (data['name'] ?? '').toString().toLowerCase();
+          final country = (data['country'] ?? '').toString().toLowerCase();
+
+          return name.contains(query) || country.contains(query);
+        }).toList();
+
+        if (matches.isEmpty) {
+          return const Center(
+            child: Text('No HUM LIVE users found.'),
+          );
+        }
+
+        return ListView.builder(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          itemCount: matches.length,
+          itemBuilder: (context, index) {
+            final doc = matches[index];
+            final data = doc.data();
+            final name = (data['name'] ?? 'HUM LIVE User').toString();
+            final photo = (data['photoUrl'] ??
+                    data['profileImage'] ??
+                    '')
+                .toString();
+
+            return Card(
+              color: Colors.white,
+              margin: const EdgeInsets.only(bottom: 8),
+              child: ListTile(
+                leading: CircleAvatar(
+                  backgroundColor: humLightPink,
+                  backgroundImage:
+                      photo.isNotEmpty ? NetworkImage(photo) : null,
+                  child: photo.isEmpty
+                      ? const Icon(Icons.person, color: humPink)
+                      : null,
+                ),
+                title: Text(
+                  name,
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                subtitle: Text(
+                  (data['country'] ?? 'HUM LIVE Member').toString(),
+                ),
+                trailing: const Icon(Icons.chat_bubble_outline, color: humPink),
+                onTap: isOpeningChat
+                    ? null
+                    : () => openChat(doc.id, name),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget conversationPage() {
+    final chatId = selectedChatId!;
+
+    return Column(
+      children: [
+        Expanded(
+          child: StreamBuilder<
+              QuerySnapshot<Map<String, dynamic>>>(
+            stream: _firestore
+                .collection('chats')
+                .doc(chatId)
+                .collection('messages')
+                .orderBy('createdAt')
+                .snapshots(),
+            builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return const Center(
+                  child: Text('Could not load messages.'),
+                );
+              }
+
+              if (snapshot.connectionState ==
+                  ConnectionState.waiting) {
+                return const Center(
+                  child: CircularProgressIndicator(),
+                );
+              }
+
+              final messages = snapshot.data?.docs ?? [];
+              _markIncomingMessagesRead(messages.length, messages);
+
+              if (messages.isEmpty) {
+                return const Center(
+                  child: Text(
+                    'Say hello and start your conversation!',
+                    style: TextStyle(color: Colors.black54),
+                  ),
+                );
+              }
+
+              return ListView.builder(
+                reverse: false,
+                padding: const EdgeInsets.all(16),
+                itemCount: messages.length,
+                itemBuilder: (context, index) {
+                  final message = messages[index].data();
+
+                  final isMe =
+                      message['senderId'] == currentUid;
+
+                  final text =
+                      (message['text'] ?? '').toString();
+
+                  final time =
+                      _formatTime(message['createdAt']);
+
+                  return Align(
+                    alignment: isMe
+                        ? Alignment.centerRight
+                        : Alignment.centerLeft,
+                    child: Container(
+                      margin: const EdgeInsets.symmetric(vertical: 5),
+                      padding: const EdgeInsets.all(12),
+                      constraints: BoxConstraints(
+                        maxWidth:
+                            MediaQuery.of(context).size.width * 0.75,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isMe ? humPink : Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(
+                            text,
+                            style: TextStyle(
+                              color:
+                                  isMe ? Colors.white : Colors.black,
+                              fontSize: 15,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            time,
+                            style: TextStyle(
+                              color: isMe
+                                  ? Colors.white70
+                                  : Colors.black45,
+                              fontSize: 10,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              );
+            },
+          ),
+        ),
+        SafeArea(
+          child: Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 8,
+              vertical: 8,
+            ),
+            color: Colors.white,
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: messageController,
+                    minLines: 1,
+                    maxLines: 4,
+                    textCapitalization: TextCapitalization.sentences,
+                    decoration: InputDecoration(
+                      hintText: 'Type a message...',
+                      filled: true,
+                      fillColor: humLightPink,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 12,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(25),
+                        borderSide: BorderSide.none,
+                      ),
+                    ),
+                    onSubmitted: (_) => sendMessage(),
+                  ),
+                ),
+                const SizedBox(width: 5),
+                IconButton(
+                  onPressed: isSending ? null : sendMessage,
+                  icon: isSending
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                          ),
+                        )
+                      : const Icon(
+                          Icons.send,
+                          color: humPink,
+                          size: 27,
+                        ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+).hasMatch(query)) {
+      if (query.length != 9) {
+        return const Center(child: Text('Enter the complete 9-digit User ID.'));
+      }
+      return FutureBuilder<Map<String, dynamic>>(
+        future: _numericIdApi.lookupById(query),
+        builder: (context, result) {
+          if (result.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator(color: humPink));
+          }
+          if (result.hasError || !result.hasData) {
+            return Center(child: Text(result.hasError
+              ? result.error.toString().replaceFirst('Bad state: ', '')
+              : 'No HUM LIVE user found.'));
+          }
+          final profile = result.data!;
+          final uid = (profile['uid'] ?? '').toString();
+          final name = (profile['name'] ?? 'HUM LIVE User').toString();
+          final photo = (profile['photoUrl'] ?? '').toString();
+          if (uid.isEmpty || uid == currentUid) {
+            return const Center(child: Text('No other HUM LIVE user found.'));
+          }
+          return ListTile(
+            leading: CircleAvatar(backgroundColor: humLightPink,
+              backgroundImage: photo.startsWith('https://') ? NetworkImage(photo) : null,
+              child: photo.isEmpty ? const Icon(Icons.person, color: humPink) : null),
+            title: Text(name, style: const TextStyle(fontWeight: FontWeight.bold)),
+            subtitle: Text('User ID: $query'),
+            trailing: const Icon(Icons.chat_bubble_outline, color: humPink),
+            onTap: isOpeningChat ? null : () => openChat(uid, name),
+          );
+        },
+      );
     }
 
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
