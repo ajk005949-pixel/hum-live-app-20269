@@ -91,7 +91,7 @@ class _ExplorePageState extends State<ExplorePage> {
     final country =
         (user['country'] ?? '').toString().toLowerCase();
 
-    return name.contains(query) || country.contains(query);
+    final numericUserId = (user['userId'] ?? '').toString();\n\n    // Numeric ID lookup is exact; names and countries remain text-searchable.\n    return numericUserId == query || name.contains(query) || country.contains(query);
   }
 
   Future<void> _toggleFollow({
@@ -560,7 +560,7 @@ class _ExplorePageState extends State<ExplorePage> {
             controller: searchController,
             onChanged: (_) => setState(() {}),
             decoration: InputDecoration(
-              hintText: 'Search users and countries...',
+              hintText: 'Search by User ID, name or country...',
               prefixIcon: const Icon(Icons.search, color: humPink),
               filled: true,
               fillColor: Colors.white,
