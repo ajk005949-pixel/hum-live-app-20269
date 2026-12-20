@@ -315,6 +315,24 @@ export async function sendGiftTransaction({
     const revenueDocuments = await getDocuments(
       env, accessToken, revenueAccountNames, transactionToken,
     );
+    // Load the host's per-room penalty settlements in the same transaction so
+    // every recovered amount can be attributed and audited to its source room.
+    const hostAccountName = documentName(projectId, "revenue_accounts", intent.receiverUid);
+    const hostAccountFields = decodeDocument(revenueDocuments.get(hostAccountName));
+    const hostObligations = hostAccountFields?.penaltyObligations ?? {};
+    if (!hostObligations || typeof hostObligations !== "object" || Array.isArray(hostObligations) ||
+        Object.entries(hostObligations).some(([id, amount]) =>
+          !/^[A-Za-z0-9_-]{1,128}$/.test(id) ||
+          !Number.isSafeInteger(amount) || amount < 0)) {
+      throw new Error("Host penalty obligation ledger is invalid.");
+    }
+    const obligationRoomIds = Object.keys(hostObligations).filter((id) => hostObligations[id] > 0);
+    const obligationSettlementNames = obligationRoomIds.map((id) =>
+      documentName(projectId, "premium_session_settlements", id),
+    );
+    const obligationSettlements = obligationSettlementNames.length
+      ? await getDocuments(env, accessToken, obligationSettlementNames, transactionToken)
+      : new Map();
 
     const writes = [];
     // Accumulate the host's Premium-session share atomically with each gift.
@@ -353,21 +371,71 @@ export async function sendGiftTransaction({
       )) {
         throw new Error("Revenue account contains invalid balance data.");
       }
-      // Recover an uncovered Premium early-end penalty from the host's later credits.
-      const recoverable = accountId === intent.receiverUid
-        ? Math.min(creditMinor, penaltyOutstandingMinor)
-        : 0;
-      const nextBalance = balanceMinor + creditMinor - recoverable;
-      const nextOutstanding = penaltyOutstandingMinor - recoverable;
-      if (!Number.isSafeInteger(nextBalance) || !Number.isSafeInteger(nextOutstanding)) {
-        throw new Error("Revenue account totals exceed the safe integer limit.");
-      }
+      // Legacy aggregate debt is recovered first because it has no reliable
+      // room attribution. New per-session obligations are then recovered in a
+      // deterministic order and their settlement documents are updated atomically.
+      let recoverable = 0;
       const fields = {
-        balanceMinor: nextBalance,
-        penaltyOutstandingMinor: nextOutstanding,
+        balanceMinor: balanceMinor + creditMinor,
+        penaltyOutstandingMinor,
         currency: "PKR",
         updatedAt: new Date().toISOString(),
       };
+      if (accountId === intent.receiverUid) {
+        const obligations = { ...hostObligations };
+        const obligationTotal = Object.values(obligations).reduce((sum, amount) => sum + amount, 0);
+        const legacyOutstanding = existingFields?.legacyPenaltyOutstandingMinor ??
+          Math.max(0, penaltyOutstandingMinor - obligationTotal);
+        if (!Number.isSafeInteger(legacyOutstanding) || legacyOutstanding < 0 ||
+            legacyOutstanding + obligationTotal !== penaltyOutstandingMinor) {
+          throw new Error("Host penalty ledger does not reconcile to the aggregate outstanding amount.");
+        }
+        let remainingCredit = creditMinor;
+        const legacyRecovery = Math.min(remainingCredit, legacyOutstanding);
+        remainingCredit -= legacyRecovery;
+        recoverable += legacyRecovery;
+        let nextLegacyOutstanding = legacyOutstanding - legacyRecovery;
+        for (const obligationRoomId of obligationRoomIds.sort()) {
+          if (remainingCredit <= 0) break;
+          const currentObligation = obligations[obligationRoomId] ?? 0;
+          if (currentObligation <= 0) continue;
+          const settlementName = documentName(projectId, "premium_session_settlements", obligationRoomId);
+          const settlement = decodeDocument(obligationSettlements.get(settlementName));
+          if (!settlement || settlement.hostUid !== intent.receiverUid ||
+              settlement.roomId !== obligationRoomId ||
+              settlement.penaltyOutstandingMinor !== currentObligation) {
+            throw new Error("A per-session penalty obligation has no matching settlement record.");
+          }
+          const recoveredForRoom = Math.min(remainingCredit, currentObligation);
+          const nextRoomOutstanding = currentObligation - recoveredForRoom;
+          remainingCredit -= recoveredForRoom;
+          recoverable += recoveredForRoom;
+          if (nextRoomOutstanding === 0) delete obligations[obligationRoomId];
+          else obligations[obligationRoomId] = nextRoomOutstanding;
+          writes.push(updateWrite(
+            settlementName,
+            {
+              penaltyOutstandingMinor: nextRoomOutstanding,
+              penaltyRecoveredMinor: (settlement.penaltyRecoveredMinor ?? 0) + recoveredForRoom,
+              penaltyLastRecoveredAt: new Date().toISOString(),
+            },
+            true,
+            ["penaltyOutstandingMinor", "penaltyRecoveredMinor", "penaltyLastRecoveredAt"],
+          ));
+        }
+        fields.balanceMinor = balanceMinor + creditMinor - recoverable;
+        fields.penaltyOutstandingMinor = penaltyOutstandingMinor - recoverable;
+        fields.penaltyObligations = obligations;
+        fields.legacyPenaltyOutstandingMinor = nextLegacyOutstanding;
+      } else {
+        fields.balanceMinor = balanceMinor + creditMinor;
+      }
+      const nextBalance = fields.balanceMinor;
+      const nextOutstanding = fields.penaltyOutstandingMinor;
+      if (!Number.isSafeInteger(nextBalance) || !Number.isSafeInteger(nextOutstanding) ||
+          nextBalance < 0 || nextOutstanding < 0) {
+        throw new Error("Revenue account totals exceed the safe integer limit.");
+      }
       if (existing) {
         writes.push(updateWrite(accountName, fields, true));
       } else {
