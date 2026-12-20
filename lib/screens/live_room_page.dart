@@ -37,6 +37,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
   bool _ending = false;
   bool _premiumEntryRequired = false;
   bool _purchasingEntry = false;
+  bool _permissionSettingsRequired = false;
   int? _premiumCoinPrice;
   String? _error;
   int? _localUid;
@@ -160,8 +161,13 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
         final microphoneGranted =
             permissions[Permission.microphone]?.isGranted ?? false;
         if (!cameraGranted || !microphoneGranted) {
+          _permissionSettingsRequired =
+              permissions[Permission.camera]?.isPermanentlyDenied == true ||
+              permissions[Permission.microphone]?.isPermanentlyDenied == true;
           throw Exception(
-            'Camera and microphone permissions are required to host a live stream.',
+            _permissionSettingsRequired
+                ? 'Camera or microphone permission is blocked. Open Android App Settings and allow both permissions.'
+                : 'Camera and microphone permissions are required to host a live stream. Please allow both permissions and retry.',
           );
         }
       }
@@ -461,8 +467,22 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
                                 });
                                 _connect();
                               },
-                              child: const Text('Reconnect'),
+                              child: const Text('Retry connection'),
                             ),
+                            if (_permissionSettingsRequired) ...[
+                              const SizedBox(height: 10),
+                              OutlinedButton.icon(
+                                onPressed: () async {
+                                  await openAppSettings();
+                                },
+                                icon: const Icon(Icons.settings),
+                                label: const Text('Open Android App Settings'),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: Colors.white,
+                                  side: const BorderSide(color: Colors.white70),
+                                ),
+                              ),
+                            ],
                           ],
                         ),
                       ),
