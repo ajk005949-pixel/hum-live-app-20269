@@ -1,11 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { webcrypto } from "node:crypto";
 import {
   createWithdrawalRequest,
   decideWithdrawalRequest,
   listPendingWithdrawals,
 } from "../src/withdrawal-service.js";
 
+const cryptoApi = globalThis.crypto || webcrypto;
 const env = {
   FIREBASE_PROJECT_ID: "hum-live-test",
   FIREBASE_SERVICE_ACCOUNT_JSON: "configured",
@@ -45,6 +47,20 @@ function harness({ account, request } = {}) {
   };
 }
 const payout = { accountHolderName: "Test Person", mobileNumber: "03001234567" };
+async function encryptedPayout(details) {
+  const raw = Uint8Array.from(atob(env.WITHDRAWAL_ENCRYPTION_KEY), (char) => char.charCodeAt(0));
+  const key = await cryptoApi.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt"]);
+  const iv = cryptoApi.getRandomValues(new Uint8Array(12));
+  const ciphertext = await cryptoApi.subtle.encrypt(
+    { name: "AES-GCM", iv }, key, new TextEncoder().encode(JSON.stringify(details)),
+  );
+  const encode = (bytes) => btoa(String.fromCharCode(...bytes));
+  return {
+    payoutDetailsCiphertext: encode(new Uint8Array(ciphertext)),
+    payoutDetailsIv: encode(iv),
+    payoutDetailsKeyVersion: "v1",
+  };
+}
 
 test("withdrawal request encrypts payout details and atomically reserves earnings", async () => {
   const h = harness({ account: { balanceMinor: 50000, reservedWithdrawalMinor: 0 } });
@@ -111,17 +127,20 @@ test("rejection releases reserved earnings and creates an audit event", async ()
   assert.equal(accountWrite.update.fields.reservedWithdrawalMinor.integerValue, "0");
 });
 
-test("only approved payout request statuses are listed, without encrypted details", async () => {
+test("Super Owner pending list decrypts payout details without returning ciphertext", async () => {
+  const encrypted = await encryptedPayout(payout);
   const result = await listPendingWithdrawals({
     uid: "super-owner", role: "Super Owner", env,
     getAccessToken: async () => "token",
     queryCollection: async () => [doc("withdrawal_requests/request-1", {
       userId: "user-1", amountMinor: 12000, currency: "PKR",
-      paymentMethod: "JazzCash", status: "pending", requestedAt: "2026-12-20T10:00:00.000Z",
-      payoutDetailsCiphertext: "secret",
+      paymentMethod: "JazzCash", status: "pending",
+      requestedAt: "2026-12-20T10:00:00.000Z",
+      ...encrypted,
     })],
   });
   assert.equal(result.length, 1);
   assert.equal(result[0].amountMinor, 12000);
+  assert.equal(result[0].payoutDetails.mobileNumber, "03001234567");
   assert.equal("payoutDetailsCiphertext" in result[0], false);
 });
