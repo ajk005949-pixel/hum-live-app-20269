@@ -325,9 +325,15 @@ class _ExplorePageState extends State<ExplorePage> {
     // A nine-digit numeric search uses the immutable User ID index.
     final searchTerm = searchController.text.trim();
     final numericId = int.tryParse(searchTerm);
-    final isNumericIdSearch =
-        RegExp(r'^\d{9}
-
+    final isNumericIdSearch = searchTerm.length == 9 &&
+        numericId != null && numericId >= 100000001 && numericId <= 999999999;
+    final publicProfiles = _firestore
+        .collection('public_profiles')
+        .where('isPrivate', isEqualTo: false);
+    final usersStream = (isNumericIdSearch
+            ? publicProfiles.where('userId', isEqualTo: numericId).limit(10)
+            : publicProfiles.limit(100))
+        .snapshots();
     final followingStream = _firestore
         .collection('follows')
         .where('followerUid', isEqualTo: currentUser.uid)
