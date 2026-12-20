@@ -113,6 +113,7 @@ class ProfilePage extends StatelessWidget {
                 });
                 await firestore.collection('public_profiles').doc(user.uid).set({
                   'uid': user.uid,
+                  'userId': data['userId'],
                   'name': newName,
                   'country': country,
                   'photoUrl': (data['photoUrl'] ?? '').toString(),
