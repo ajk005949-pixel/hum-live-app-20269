@@ -188,6 +188,7 @@ class _GiftPageState extends State<GiftPage> {
                 final sending = _sendingGiftId == gift.id;
                 final canSend = !_loadingBalance &&
                     _balance != null &&
+                    gift.available &&
                     _balance!.coinBalance >= gift.coinPrice &&
                     _sendingGiftId == null;
                 return Card(
@@ -207,7 +208,10 @@ class _GiftPageState extends State<GiftPage> {
                           textAlign: TextAlign.center,
                           style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11),
                         ),
-                        Text('${gift.coinPrice} Coins', style: const TextStyle(fontSize: 11)),
+                        Text(
+                          gift.available ? '${gift.coinPrice} Coins' : 'Price pending',
+                          style: TextStyle(fontSize: 11, color: gift.available ? Colors.black87 : Colors.black54),
+                        ),
                         const SizedBox(height: 4),
                         SizedBox(
                           width: double.infinity,
@@ -224,7 +228,7 @@ class _GiftPageState extends State<GiftPage> {
                                     height: 15,
                                     child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                                   )
-                                : const Text('Send', style: TextStyle(fontSize: 11)),
+                                : Text(gift.available ? 'Send' : 'Coming Soon', style: const TextStyle(fontSize: 10)),
                           ),
                         ),
                       ],
