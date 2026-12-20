@@ -11,6 +11,7 @@ import {
 import {
   endPremiumLiveRoom,
 } from "./premium-session-transaction-service.js";
+import { reconcilePremiumAppeal } from "./premium-appeal-reconciliation-service.js";
 import {
   submitPremiumSessionAppeal,
   listPremiumSessionAppeals,
@@ -696,6 +697,38 @@ export default {
           status === 409 ? "Appeal has already been reviewed or records do not match." :
           status === 503 ? "Super Owner appeal review is not configured." :
           "Could not save Premium appeal decision." }, status);
+      }
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/super-owner/premium-session-appeals/reconcile") {
+      try {
+        if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON || !env.SUPER_OWNER_UID) {
+          return json({ error: "Premium financial reconciliation is not configured." }, 503);
+        }
+        const { uid, role } = await verifyFirebaseToken(request, env);
+        if (uid !== env.SUPER_OWNER_UID || role !== "Super Owner") {
+          return json({ error: "Super Owner access is required." }, 403);
+        }
+        const rawBody = await request.text();
+        if (rawBody.length > 4096) return json({ error: "Request is too large." }, 413);
+        let body;
+        try { body = JSON.parse(rawBody); }
+        catch { return json({ error: "A valid JSON request is required." }, 400); }
+        const result = await reconcilePremiumAppeal({
+          adminUid: uid, appealId: body.appealId, incidentId: body.incidentId,
+          note: body.note, env,
+        });
+        return json({ ok: true, ...result });
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 :
+          error.status || (error instanceof TypeError ? 400 : 500);
+        return json({ error: status === 401 ? "Authentication required." :
+          status === 400 ? "Reconciliation details are invalid." :
+          status === 403 ? "Super Owner access is required." :
+          status === 404 ? "Premium appeal not found." :
+          status === 409 ? "Verified incident or eligible financial records are required." :
+          status === 503 ? "Premium financial reconciliation is not configured." :
+          "Could not safely reconcile Premium finances." }, status);
       }
     }
 
