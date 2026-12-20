@@ -159,7 +159,7 @@ export async function ensureNumericUserId({ uid, env, accessToken }) {
       if (transaction) {
         try { await abortFirestoreTransaction(env, accessToken, transaction); } catch {}
       }
-      if (error.status === 409 || error.status ===  ABORTED_STATUS) {
+      if (error.status === 409 || error.status === ABORTED_STATUS) {
         if (attempt < 4) continue;
       }
       throw error;
