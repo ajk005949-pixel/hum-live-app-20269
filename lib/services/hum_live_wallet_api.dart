@@ -236,6 +236,7 @@ class HumLivePendingWithdrawal {
   final String paymentMethod;
   final String status;
   final DateTime? requestedAt;
+  final Map<String, dynamic> payoutDetails;
 
   const HumLivePendingWithdrawal({
     required this.requestId,
@@ -244,6 +245,7 @@ class HumLivePendingWithdrawal {
     required this.paymentMethod,
     required this.status,
     required this.requestedAt,
+    required this.payoutDetails,
   });
 
   factory HumLivePendingWithdrawal.fromJson(Map<String, dynamic> json) {
@@ -265,6 +267,9 @@ class HumLivePendingWithdrawal {
       paymentMethod: method,
       status: status as String,
       requestedAt: date,
+      payoutDetails: json['payoutDetails'] is Map
+          ? Map<String, dynamic>.from(json['payoutDetails'] as Map)
+          : const <String, dynamic>{},
     );
   }
 }
