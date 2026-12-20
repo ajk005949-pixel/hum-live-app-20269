@@ -71,6 +71,48 @@ class HumLivePremiumAppealsApi {
     return token;
   }
 
+  Future<void> submit({
+    required String roomId,
+    required String category,
+    required String description,
+  }) async {
+    if (roomId.trim().isEmpty ||
+        !{'connection_lost', 'app_crash', 'server_error', 'power_or_network', 'other'}.contains(category) ||
+        description.trim().length < 10 || description.trim().length > 1000) {
+      throw ArgumentError('Please provide a valid issue category and a 10–1000 character description.');
+    }
+    final token = await _token();
+    final response = await _client.post(
+      Uri.parse('$_baseUrl/api/premium-session/appeal'),
+      headers: {
+        'authorization': 'Bearer $token',
+        'content-type': 'application/json',
+        'accept': 'application/json',
+      },
+      body: jsonEncode({
+        'roomId': roomId.trim(),
+        'category': category,
+        'description': description.trim(),
+      }),
+    ).timeout(const Duration(seconds: 20));
+    if (response.statusCode != 201) {
+      final message = switch (response.statusCode) {
+        400 => 'The technical report details are invalid.',
+        401 => 'Please sign in again.',
+        403 => 'Only the host of this Premium session can submit a report.',
+        404 => 'The completed Premium session could not be found.',
+        409 => 'A report already exists or this session is not eligible.',
+        503 => 'Premium technical reports are not configured on the server.',
+        _ => 'Could not submit the technical report.',
+      };
+      throw Exception(message);
+    }
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map<String, dynamic> || decoded['ok'] != true) {
+      throw const FormatException('Invalid Premium technical report response.');
+    }
+  }
+
   Future<List<PremiumSessionAppeal>> fetchPendingAppeals() async {
     final token = await _token();
     final response = await _client.get(
