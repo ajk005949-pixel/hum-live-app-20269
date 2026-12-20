@@ -20,6 +20,19 @@ function decode(document) {
   }));
 }
 
+function publicProfileFields(uid, user, numericUserId) {
+  return {
+    uid: { stringValue: uid },
+    name: { stringValue: typeof user.name === "string" && user.name.trim() ? user.name : "HUM LIVE User" },
+    country: { stringValue: typeof user.country === "string" && user.country.trim() ? user.country : "Pakistan" },
+    photoUrl: { stringValue: typeof user.photoUrl === "string" ? user.photoUrl : "" },
+    aboutMe: { stringValue: typeof user.aboutMe === "string" ? user.aboutMe : "" },
+    isPrivate: { booleanValue: typeof user.isPrivate === "boolean" ? user.isPrivate : false },
+    numericUserId: integer(numericUserId),
+    updatedAt: { timestampValue: new Date().toISOString() },
+  };
+}
+
 function integer(value) {
   return { integerValue: String(value) };
 }
@@ -63,18 +76,37 @@ export async function assignNumericUserId({ uid, env }) {
     const token = tx?.transaction;
     if (!token) throw new Error("Could not start profile ID transaction.");
     try {
+      const publicProfileName = root(projectId, "public_profiles", uid);
       const rows = await batchGetFirestoreDocuments(
-        env, accessToken, [userName, counterName], token,
+        env, accessToken, [userName, counterName, publicProfileName], token,
       );
       const docs = foundDocuments(rows);
       const userDocument = docs.get(userName);
+      const publicProfileDocument = docs.get(publicProfileName);
       if (!userDocument) {
         throw Object.assign(new Error("User profile does not exist."), { status: 404 });
       }
       const user = decode(userDocument);
       if (Number.isSafeInteger(user.numericUserId) && user.numericUserId >= 1000000) {
-        await abortFirestoreTransaction(env, accessToken, token).catch(() => {});
-        return { numericUserId: user.numericUserId, alreadyAssigned: true };
+        const id = user.numericUserId;
+        if (publicProfileDocument) {
+          const publicProfile = decode(publicProfileDocument);
+          if (publicProfile.numericUserId === id) {
+            await abortFirestoreTransaction(env, accessToken, token).catch(() => {});
+            return { numericUserId: id, alreadyAssigned: true };
+          }
+          await commitFirestoreTransaction(env, accessToken, token, [
+            updateWrite(publicProfileName, {
+              numericUserId: integer(id),
+              updatedAt: { timestampValue: new Date().toISOString() },
+            }, true, ["numericUserId", "updatedAt"]),
+          ]);
+        } else {
+          await commitFirestoreTransaction(env, accessToken, token, [
+            createWrite(publicProfileName, publicProfileFields(uid, user, id)),
+          ]);
+        }
+        return { numericUserId: id, alreadyAssigned: true };
       }
 
       const counterDocument = docs.get(counterName);
@@ -97,6 +129,12 @@ export async function assignNumericUserId({ uid, env }) {
           ? updateWrite(counterName, { nextValue: integer(numericUserId) }, true, ["nextValue"])
           : createWrite(counterName, { nextValue: integer(numericUserId) }),
         createWrite(registryName, { uid: { stringValue: uid }, createdAt: { timestampValue: new Date().toISOString() } }),
+        publicProfileDocument
+          ? updateWrite(publicProfileName, {
+              numericUserId: integer(numericUserId),
+              updatedAt: { timestampValue: new Date().toISOString() },
+            }, true, ["numericUserId", "updatedAt"])
+          : createWrite(publicProfileName, publicProfileFields(uid, user, numericUserId)),
       ];
       await commitFirestoreTransaction(env, accessToken, token, writes);
       return { numericUserId, alreadyAssigned: false };
