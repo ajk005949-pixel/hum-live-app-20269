@@ -267,7 +267,6 @@ class _WalletPageState extends State<WalletPage> {
     _PaymentMethod('JazzCash', Icons.account_balance_wallet, Color(0xFFE53935)),
     _PaymentMethod('Easypaisa', Icons.phone_android, Color(0xFF43A047)),
     _PaymentMethod('Bank Account', Icons.account_balance, Color(0xFF8E24AA)),
-    _PaymentMethod('Google Pay', Icons.payment, Color(0xFF34A853)),
     _PaymentMethod('Google Play', Icons.shop, Color(0xFF4285F4)),
     _PaymentMethod('Visa Debit Card', Icons.credit_card, Color(0xFF3949AB)),
     _PaymentMethod('Credit Card', Icons.credit_card, Color(0xFF5C6BC0)),
