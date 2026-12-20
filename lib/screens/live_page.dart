@@ -26,7 +26,21 @@ class _LivePageState extends State<LivePage> {
   @override
   void initState() {
     super.initState();
+    _loadSavedLiveTitle();
     _findMyActiveRoom();
+  }
+
+  Future<void> _loadSavedLiveTitle() async {
+    final user = _auth.currentUser;
+    if (user == null) return;
+    try {
+      final userDoc = await _firestore.collection('users').doc(user.uid).get();
+      final savedTitle = userDoc.data()?['liveRoomTitle']?.toString().trim() ?? '';
+      if (!mounted || savedTitle.isEmpty || titleController.text.trim().isNotEmpty) return;
+      setState(() => titleController.text = savedTitle);
+    } catch (e) {
+      debugPrint('Saved live title load error: $e');
+    }
   }
 
   Future<void> _findMyActiveRoom() async {
@@ -118,6 +132,12 @@ class _LivePageState extends State<LivePage> {
           .get();
 
       final userData = userDoc.data() ?? {};
+
+      // Remember the host's live-room title so it is prefilled next time.
+      await _firestore.collection('users').doc(user.uid).set({
+        'liveRoomTitle': title,
+        'liveRoomTitleUpdatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
 
       final hostName =
           (userData['name'] ?? user.displayName ?? user.email ?? 'HUM LIVE User')
