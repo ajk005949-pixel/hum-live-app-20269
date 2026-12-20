@@ -47,6 +47,8 @@ class _HomePageState extends State<HomePage> {
   String selectedHomeCategory = 'Hot';
   String homeSearchQuery = '';
   final TextEditingController _homeSearchController = TextEditingController();
+  Set<String> _followingHostUids = <String>{};
+  bool _followingLoaded = false;
 
   static const Map<String, String> _countryIsoCodes = {
     'Afghanistan':'AF','Albania':'AL','Algeria':'DZ','Andorra':'AD','Angola':'AO',
@@ -144,6 +146,27 @@ class _HomePageState extends State<HomePage> {
     userName = widget.name;
     country = widget.country;
     _loadUserData();
+    _loadFollowingHostUids();
+  }
+
+  Future<void> _loadFollowingHostUids() async {
+    final user = _auth.currentUser;
+    if (user == null) {
+      if (mounted) setState(() => _followingLoaded = true);
+      return;
+    }
+    try {
+      final snapshot = await _firestore
+          .collection('users').doc(user.uid).collection('following').get();
+      if (!mounted) return;
+      setState(() {
+        _followingHostUids = snapshot.docs.map((doc) => doc.id).toSet();
+        _followingLoaded = true;
+      });
+    } catch (error) {
+      debugPrint('Following list load error: $error');
+      if (mounted) setState(() => _followingLoaded = true);
+    }
   }
 
   Future<void> _loadUserData() async {
@@ -279,6 +302,12 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  @override
+  void dispose() {
+    _homeSearchController.dispose();
+    super.dispose();
+  }
+
   Widget _buildHomeContent() {
     final user = _auth.currentUser;
     if (user == null) {
@@ -384,16 +413,57 @@ class _HomePageState extends State<HomePage> {
                     roomCountry.toLowerCase() == selectedCountry.toLowerCase();
                 final searchMatches = homeSearchQuery.isEmpty ||
                     title.contains(homeSearchQuery) || host.contains(homeSearchQuery);
-                return countryMatches && searchMatches;
+                final premiumMatches = selectedHomeCategory != 'Premium' ||
+                    data['premiumEntryEnabled'] == true;
+                // Multi-Guest rooms are selected only by an explicit room-mode flag.
+                // Ordinary five-seat maps are not sufficient: every standard room may contain them.
+                final multiGuestMatches = selectedHomeCategory != 'Multiple Guest' ||
+                    data['multiGuestEnabled'] == true ||
+                    data['liveMode'] == 'multi_guest';
+                final followingMatches = selectedHomeCategory != 'Following' ||
+                    _followingHostUids.contains((data['hostUid'] ?? '').toString());
+                return countryMatches && searchMatches && premiumMatches &&
+                    multiGuestMatches && followingMatches;
               }).toList();
 
+              // Hot is newest active rooms. Popular uses the room's published viewerCount
+              // when available; it never fabricates engagement values.
+              if (selectedHomeCategory == 'Hot') {
+                rooms.sort((a, b) {
+                  final aTime = a.data()['createdAt'];
+                  final bTime = b.data()['createdAt'];
+                  final aMillis = aTime is Timestamp ? aTime.millisecondsSinceEpoch : 0;
+                  final bMillis = bTime is Timestamp ? bTime.millisecondsSinceEpoch : 0;
+                  return bMillis.compareTo(aMillis);
+                });
+              } else if (selectedHomeCategory == 'Popular') {
+                rooms.sort((a, b) {
+                  final aViews = (a.data()['viewerCount'] as num?)?.toInt() ?? 0;
+                  final bViews = (b.data()['viewerCount'] as num?)?.toInt() ?? 0;
+                  return bViews.compareTo(aViews);
+                });
+              }
+
+              if (selectedHomeCategory == 'Following' && !_followingLoaded) {
+                return const Center(child: CircularProgressIndicator(color: humPink));
+              }
               if (rooms.isEmpty) {
                 return Center(child: Padding(
                   padding: const EdgeInsets.all(24),
                   child: Column(mainAxisSize: MainAxisSize.min, children: const [
                     Icon(Icons.live_tv_outlined, size: 44, color: humPink),
                     SizedBox(height: 10),
-                    Text('No live rooms found.', style: TextStyle(color: Colors.black54)),
+                    Text(
+                      selectedHomeCategory == 'Multiple Guest'
+                          ? 'No Multiple Guest rooms are live right now.'
+                          : selectedHomeCategory == 'Premium'
+                              ? 'No Premium rooms are live right now.'
+                              : selectedHomeCategory == 'Following'
+                                  ? 'No followed creators are live right now.'
+                                  : 'No live rooms found.',
+                      style: TextStyle(color: Colors.black54),
+                      textAlign: TextAlign.center,
+                    ),
                   ]),
                 ));
               }
