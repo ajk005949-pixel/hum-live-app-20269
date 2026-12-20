@@ -64,7 +64,7 @@ export async function ensureNumericUserId({ uid, env, accessToken }) {
 
       const userFields = userDoc.fields || {};
       let userId = stringField(userFields, "userId");
-      const isExistingId = /^\\d{8}$/.test(userId);
+      const isExistingId = /^\d{8}$/.test(userId);
       if (userId && !isExistingId) {
         throw Object.assign(new Error("Existing numeric User ID is invalid."), { status: 409 });
       }
