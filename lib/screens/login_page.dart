@@ -125,12 +125,9 @@ class _LoginPageState extends State<LoginPage> {
 
     final existingData = userDoc.data() ?? <String, dynamic>{};
 
-    await userRef.update({
-      'email': user.email ?? '',
-      'updatedAt': FieldValue.serverTimestamp(),
-      if (user.displayName != null) 'name': user.displayName,
-      if (user.photoURL != null) 'photoUrl': user.photoURL,
-    });
+    // The private profile is the authentication source of truth.
+    // Do not update legacy fields during sign-in: strict Firestore rules may
+    // reject old documents. Profile edits belong in the Profile screen.
 
     // Keep a separate, email-free public profile for Explore. This is a
     // secondary projection and must not turn a valid sign-in into a login error.
@@ -138,7 +135,7 @@ class _LoginPageState extends State<LoginPage> {
       await firestore.collection('public_profiles').doc(user.uid).set({
         'uid': user.uid,
         'name': user.displayName ?? existingData['name'] ?? name,
-        'country': existingData['country'] ?? 'Not set',
+        'country': existingData['country'] ?? 'Pakistan',
         'photoUrl': user.photoURL ?? existingData['photoUrl'] ?? '',
         'aboutMe': existingData['aboutMe'] ?? '',
         'isPrivate': existingData['isPrivate'] == true,
@@ -157,10 +154,30 @@ class _LoginPageState extends State<LoginPage> {
     String? signupCallingCode,
   }) async {
     try {
+      String? resolvedCountry = signupCountry;
+      String? resolvedCallingCode = signupCallingCode;
+
+      // Recover Firebase Auth accounts whose private Firestore profile is
+      // missing. Ask for the required country instead of writing "Not set".
+      if (resolvedCountry == null || resolvedCallingCode == null) {
+        final existingProfile =
+            await firestore.collection('users').doc(user.uid).get();
+        if (!existingProfile.exists) {
+          final selection = await _chooseCountryForGoogleSignup();
+          if (!mounted) return;
+          if (selection == null) {
+            await auth.signOut();
+            return;
+          }
+          resolvedCountry = selection['country'];
+          resolvedCallingCode = selection['callingCode'];
+        }
+      }
+
       final profile = await saveUserProfile(
         user,
-        signupCountry: signupCountry,
-        signupCallingCode: signupCallingCode,
+        signupCountry: resolvedCountry,
+        signupCallingCode: resolvedCallingCode,
       );
 
       // Numeric ID assignment is retried on every successful login, but it
@@ -198,9 +215,11 @@ class _LoginPageState extends State<LoginPage> {
           ),
         ),
       );
-    } catch (e) {
+    } catch (e, stackTrace) {
+      debugPrint('HUM LIVE private profile load/recovery failed: $e');
+      debugPrintStack(stackTrace: stackTrace);
       message(
-        'Login succeeded, but your profile could not be loaded. Please check your connection and try again.',
+        'Your account is signed in, but its private profile needs recovery. Please retry or contact support if this continues.',
       );
     }
   }
