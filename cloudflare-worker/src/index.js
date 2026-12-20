@@ -10,6 +10,7 @@ import {
 } from "./premium-entry-transaction-service.js";
 import { ensureNumericUserId } from "./numeric-user-id-service.js";
 import { sendPrivateTextMessage, markPrivateChatRead } from "./private-chat-service.js";
+import { registerPushToken, disablePushToken, sendPrivateChatPush } from "./push-notification-service.js";
 import {
   countFirestoreCollection,
   getFirestoreAccessToken,
@@ -152,9 +153,16 @@ export default {
       }
     }
 
-    if (request.method === "POST" && (url.pathname === "/api/chat/send" || url.pathname === "/api/chat/mark-read")) {
+    if (request.method === "POST" && (
+      url.pathname === "/api/chat/send" ||
+      url.pathname === "/api/chat/mark-read" ||
+      url.pathname === "/api/push/register" ||
+      url.pathname === "/api/push/unregister"
+    )) {
       try {
-        if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON) return json({ error: "Private chat service is not configured." }, 503);
+        if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+          return json({ error: "Private messaging service is not configured." }, 503);
+        }
         const { uid } = await verifyFirebaseToken(request, env);
         const rawBody = await request.text();
         if (rawBody.length > 4096) return json({ error: "Request is too large." }, 413);
@@ -162,12 +170,43 @@ export default {
         try { body = JSON.parse(rawBody); }
         catch { return json({ error: "A valid JSON request is required." }, 400); }
         const accessToken = await getFirestoreAccessToken(env);
+
+        if (url.pathname === "/api/push/register" || url.pathname === "/api/push/unregister") {
+          const operation = url.pathname.endsWith("/register")
+            ? registerPushToken
+            : disablePushToken;
+          const result = await operation({
+            uid,
+            token: body.token,
+            platform: body.platform,
+            env,
+            accessToken,
+          });
+          return json({ ok: true, ...result });
+        }
+
         if (url.pathname === "/api/chat/send") {
           const result = await sendPrivateTextMessage({
             uid, chatId: body.chatId, text: body.text, env, accessToken,
           });
-          return json({ ok: true, ...result });
+          let push = { sent: 0, skipped: true };
+          try {
+            const profile = await getFirestoreDocument(env, accessToken, "public_profiles/" + uid);
+            const senderName = firestoreValue(profile.fields?.name) || "HUM LIVE User";
+            push = await sendPrivateChatPush({
+              receiverUid: result.receiverUid,
+              chatId: body.chatId,
+              senderUid: uid,
+              senderName,
+              env,
+              accessToken,
+            });
+          } catch (pushError) {
+            console.error("HUM LIVE private chat push delivery failed:", pushError);
+          }
+          return json({ ok: true, ...result, push });
         }
+
         const result = await markPrivateChatRead({
           uid, chatId: body.chatId, env, accessToken,
         });
@@ -177,12 +216,12 @@ export default {
           error.status || (error.message?.includes("not configured") ? 503 : 500);
         return json({
           error: status === 401 ? "Authentication required." :
-            status === 400 ? "Invalid private chat request." :
+            status === 400 ? "Invalid private messaging request." :
             status === 403 ? "Private messaging is blocked or access is denied." :
             status === 404 ? "Conversation not found." :
-            status === 409 ? "Message could not be safely processed. Please retry." :
-            status === 503 ? "Private chat service is not configured." :
-            "Private message could not be processed.",
+            status === 409 ? "Message or device token could not be safely processed. Please retry." :
+            status === 503 ? "Private messaging service is not configured." :
+            "Private messaging request could not be processed.",
         }, status);
       }
     }
