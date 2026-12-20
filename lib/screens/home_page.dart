@@ -166,14 +166,49 @@ class _HomePageState extends State<HomePage> {
   }
 
   void _openRoleDashboard() {
-    final Widget page;
     if (currentRole == 'Super Owner') {
-      page = const SuperOwnerDashboardPage();
-    } else if (currentRole == 'Agency Owner') {
-      page = const AgencyDashboardPage();
-    } else {
-      page = const StreamerDashboardPage();
+      showModalBottomSheet<void>(
+        context: context,
+        builder: (sheetContext) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.admin_panel_settings),
+                title: const Text('Super Owner Dashboard'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  Navigator.push(context, MaterialPageRoute(
+                    builder: (_) => const SuperOwnerDashboardPage()));
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.business),
+                title: const Text('Agency Owner Dashboard'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  Navigator.push(context, MaterialPageRoute(
+                    builder: (_) => const AgencyDashboardPage()));
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.video_camera_front),
+                title: const Text('Streamer Dashboard'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  Navigator.push(context, MaterialPageRoute(
+                    builder: (_) => const StreamerDashboardPage()));
+                },
+              ),
+            ],
+          ),
+        ),
+      );
+      return;
     }
+    final Widget page = currentRole == 'Agency Owner'
+        ? const AgencyDashboardPage()
+        : const StreamerDashboardPage();
     Navigator.push(context, MaterialPageRoute(builder: (_) => page));
   }
 
