@@ -136,3 +136,20 @@ Branch: `feature/wallet-earnings-read-api` (stacked on the Premium per-session p
 - [ ] Run Cloudflare Worker tests and bundle validation; then run the combined Android build.
 - [ ] Build authenticated withdrawal submission, encrypted transaction-time payout details, Super Owner approval, and immutable audit records.
 - [ ] Do not enable live transfers until payout provider onboarding and server verification are complete.
+
+
+## Secure withdrawal request and approval batch
+
+Branch: `feature/secure-withdrawal-workflow` (stacked on `feature/wallet-earnings-read-api`).
+
+- [x] Add authenticated Worker endpoint for withdrawal requests; reject amounts outside PKR 100–1,000,000 and unsupported payout methods.
+- [x] Encrypt transaction-time JazzCash, Easypaisa, and bank payout details with AES-256-GCM; plaintext details are never written to Firestore.
+- [x] Use an idempotent request key and a Firestore transaction to reserve earnings and create the request plus immutable audit event.
+- [x] Add Super Owner-only pending-request listing and decision endpoints; decrypt payout details only for the verified Super Owner review API.
+- [x] Release reserved earnings on rejection; approval keeps the reservation in place pending a separate verified payout process.
+- [x] Route Flutter Wallet withdrawal submission and Super Owner review through the Worker instead of direct client-side Firestore writes.
+- [x] Deny client-side create/update/delete of withdrawal requests and all client access to withdrawal audit records.
+- [x] Add Worker tests for request encryption, reservation limits, role authorization, audit creation, and pending request projection.
+- [ ] Run Cloudflare Worker tests and bundle validation; fix any failures.
+- [ ] Run the combined Android APK build and inspect artifacts.
+- [ ] Add payout-provider execution only after merchant onboarding, key management, reconciliation, and verified webhook processing; approval must not be confused with payment.
