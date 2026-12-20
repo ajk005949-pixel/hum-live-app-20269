@@ -12,6 +12,7 @@ import 'agency_dashboard_page.dart';
 import 'streamer_dashboard_page.dart';
 import 'live_room_page.dart';
 import '../services/hum_live_numeric_id_api.dart';
+import '../services/dashboard_access_policy.dart';
 
 const Color humPink = Color(0xFFD94391);
 const Color humLightPink = Color(0xFFFFF5FA);
@@ -41,6 +42,7 @@ class _HomePageState extends State<HomePage> {
   int selectedIndex = 0;
   String userName = '';
   String currentRole = 'User';
+  bool isStreamerAccount = false;
   String country = 'Not set';
   bool isLoadingProfile = true;
   String selectedCountry = 'All Countries';
@@ -142,6 +144,7 @@ class _HomePageState extends State<HomePage> {
       if (!mounted) return;
       setState(() {
         currentRole = 'User';
+        isStreamerAccount = false;
         isLoadingProfile = false;
       });
       return;
@@ -168,6 +171,9 @@ class _HomePageState extends State<HomePage> {
             (data['name'] ?? user.displayName ?? widget.name).toString();
         country = (data['country'] ?? widget.country).toString();
         currentRole = verifiedRole;
+        // isStreamer is a server-managed capability flag; Firestore rules do not
+        // allow users to set or edit it themselves.
+        isStreamerAccount = verifiedRole == 'User' && data['isStreamer'] == true;
         isLoadingProfile = false;
       });
 
@@ -183,20 +189,34 @@ class _HomePageState extends State<HomePage> {
       if (!mounted) return;
       setState(() {
         currentRole = 'User';
+        isStreamerAccount = false;
         isLoadingProfile = false;
       });
     }
   }
 
-  bool get _canOpenDashboard => _auth.currentUser != null;
+  bool get _canOpenDashboard =>
+      _auth.currentUser != null &&
+      !isLoadingProfile &&
+      canOpenHumLiveDashboard(
+        role: currentRole,
+        isStreamerAccount: isStreamerAccount,
+      );
 
   Future<void> _openDashboard() async {
     if (!_canOpenDashboard) return;
-    final Widget page = switch (currentRole) {
+    final Widget? page = switch (currentRole) {
       'Super Owner' => const SuperOwnerDashboardPage(),
       'Agency Owner' => const AgencyDashboardPage(),
-      _ => const StreamerDashboardPage(),
+      'User' when isStreamerAccount => const StreamerDashboardPage(),
+      _ => null,
     };
+    if (page == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('A verified dashboard account is required.')),
+      );
+      return;
+    }
     await Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => page),
     );
