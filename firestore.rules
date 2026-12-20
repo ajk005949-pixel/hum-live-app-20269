@@ -195,7 +195,9 @@ service cloud.firestore {
     }
 
     match /live_rooms/{roomId} {
-      allow read: if signedIn();
+      // Public active rooms are discoverable; completed sessions are private to their host.
+      allow read: if signedIn()
+        && (resource.data.status == 'live' || resource.data.hostUid == request.auth.uid);
 
       allow create: if signedIn()
         && request.resource.data.hostUid == request.auth.uid
