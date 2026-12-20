@@ -25,6 +25,7 @@ class _PremiumEntryPageState extends State<PremiumEntryPage> {
 
   int selectedPrice = 100;
   bool premiumEnabled = false;
+  bool _persistedPremiumEnabled = false;
   bool isLoading = true;
   bool isSaving = false;
 
@@ -51,6 +52,7 @@ class _PremiumEntryPageState extends State<PremiumEntryPage> {
         final price = data['premiumEntryPrice'];
         setState(() {
           premiumEnabled = data['premiumEntryEnabled'] == true;
+          _persistedPremiumEnabled = premiumEnabled;
           if (price is int && entryPrices.contains(price)) selectedPrice = price;
         });
       }
@@ -76,13 +78,18 @@ class _PremiumEntryPageState extends State<PremiumEntryPage> {
     if (isSaving) return;
     setState(() => isSaving = true);
     try {
-      await _roomRef.update({
+      final updates = <String, dynamic>{
         'premiumEntryEnabled': premiumEnabled,
         'premiumEntryPrice': selectedPrice,
         'premiumRoomName': roomName,
         'premiumRoomDescription': description,
         'premiumEntryUpdatedAt': FieldValue.serverTimestamp(),
-      });
+      };
+      if (premiumEnabled && !_persistedPremiumEnabled) {
+        updates['premiumStartedAt'] = FieldValue.serverTimestamp();
+      }
+      await _roomRef.update(updates);
+      _persistedPremiumEnabled = premiumEnabled;
       _showMessage('Premium Room settings saved successfully.');
     } on FirebaseException catch (error) {
       debugPrint('Premium settings save error: ${error.code} ${error.message}');
