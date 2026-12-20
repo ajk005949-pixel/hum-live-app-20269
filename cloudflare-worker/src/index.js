@@ -252,7 +252,7 @@ export default {
         const { uid, role } = await verifyFirebaseToken(request, env);
         if (uid !== env.SUPER_OWNER_UID || role !== "Super Owner") return json({ error: "Super Owner access is required." }, 403);
         const numericId = url.pathname.split("/").pop();
-        if (!/^\\d{9}$/.test(numericId)) return json({ error: "A valid 9-digit User ID is required." }, 400);
+        if (!/^\d{9}$/.test(numericId)) return json({ error: "A valid 9-digit User ID is required." }, 400);
         const accessToken = await getFirestoreAccessToken(env);
         let reverse;
         try { reverse = await getFirestoreDocument(env, accessToken, "user_ids/" + numericId); }
