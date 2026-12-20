@@ -442,34 +442,15 @@ service cloud.firestore {
     }
 
     match /withdrawal_requests/{requestId} {
-      allow create: if signedIn()
-        && request.resource.data.userId == request.auth.uid
-        && request.resource.data.status == 'pending'
-        && request.resource.data.amount is number
-        && request.resource.data.amount > 0
-        && request.resource.data.paymentMethod in [
-          'JazzCash', 'Easypaisa', 'Bank Account', 'Visa Debit Card'
-        ]
-        && request.resource.data.keys().hasOnly([
-          'userId', 'amount', 'currency', 'paymentMethod', 'status',
-          'adminNote', 'requestedAt'
-        ]);
+      // All financial writes are performed by the authenticated server Worker.
+      // Clients may read only their own request; Super Owner reads use the server API.
+      allow get, list: if signedIn()
+        && resource.data.userId == request.auth.uid;
+      allow create, update, delete: if false;
+    }
 
-      allow read: if signedIn()
-        && (resource.data.userId == request.auth.uid || isSuperOwner());
-
-      allow update: if isSuperOwner()
-        && resource.data.status == 'pending'
-        && request.resource.data.status in ['approved', 'rejected']
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'status', 'adminNote', 'processedAt', 'processedBy'
-        ])
-        && request.resource.data.processedBy == request.auth.uid
-        && (request.resource.data.status != 'rejected'
-          || request.resource.data.adminNote is string
-          && request.resource.data.adminNote.size() > 0);
-
-      allow delete: if false;
+    match /withdrawal_audit/{auditId} {
+      allow read, write: if false;
     }
   }
 }
