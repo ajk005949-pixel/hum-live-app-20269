@@ -219,7 +219,10 @@ class _HomePageState extends State<HomePage> {
   Widget _selectedPage() {
     switch (selectedIndex) {
       case 1:
-        return ExplorePage(selectedCountry: selectedCountry);
+        return ExplorePage(
+          selectedCountry: selectedCountry,
+          onCountryTap: _chooseCountry,
+        );
       case 2:
         return const LivePage();
       case 3:
