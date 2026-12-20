@@ -11,6 +11,7 @@ import {
 import { ensureNumericUserId } from "./numeric-user-id-service.js";
 import { sendPrivateTextMessage, markPrivateChatRead } from "./private-chat-service.js";
 import { registerPushToken, disablePushToken, sendPrivateChatPush } from "./push-notification-service.js";
+import { listWalletTransactions } from "./wallet-history-service.js";
 import {
   countFirestoreCollection,
   getFirestoreAccessToken,
@@ -480,6 +481,29 @@ export default {
           error: status === 401 ? "Authentication required." :
             status === 503 ? "Wallet backend is not configured." :
             "Could not load wallet balance.",
+        }, status);
+      }
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/wallet/transactions") {
+      try {
+        if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+          return json({ error: "Wallet history service is not configured." }, 503);
+        }
+        const { uid } = await verifyFirebaseToken(request, env);
+        const rawLimit = Number(url.searchParams.get("limit") || "50");
+        if (!Number.isSafeInteger(rawLimit) || rawLimit < 1 || rawLimit > 50) {
+          return json({ error: "A valid wallet history limit is required." }, 400);
+        }
+        const history = await listWalletTransactions({ uid, env, limit: rawLimit });
+        return json({ ok: true, ...history });
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 :
+          error.status || (error.message?.includes("not configured") ? 503 : 500);
+        return json({
+          error: status === 401 ? "Authentication required." :
+            status === 503 ? "Wallet history service is not configured." :
+            "Could not load wallet transaction history.",
         }, status);
       }
     }
