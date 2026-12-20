@@ -325,6 +325,7 @@ class _WalletPageState extends State<WalletPage> {
       _selectedMethod = null;
       _showMethods = false;
       _amountController.clear();
+      _pendingWithdrawalIdempotencyKey = null;
     });
   }
 
@@ -449,13 +450,57 @@ class _WalletPageState extends State<WalletPage> {
       _showMessage('Please sign in again before requesting a withdrawal.');
       return;
     }
+    if (!_walletApi.isConfigured) {
+      _showMessage('Secure withdrawal server is not configured. No request was submitted.');
+      return;
+    }
+    final amountMinorDouble = amount * 100;
+    if (!amountMinorDouble.isFinite ||
+        amountMinorDouble != amountMinorDouble.roundToDouble() ||
+        amountMinorDouble < 10000 ||
+        amountMinorDouble > 100000000) {
+      _showMessage('Withdrawal amount must be between PKR 100 and PKR 1,000,000.');
+      return;
+    }
 
-    // Do not let the mobile client create financial requests directly.
-    // This action stays safely blocked until the authenticated Worker endpoint,
-    // server-side balance checks, audit ledger and approval flow are available.
-    _showMessage(
-      'Secure withdrawal service is not connected yet. No request was submitted and no money was transferred.',
-    );
+    final payoutDetails = await _collectPayoutDetails(_selectedMethod!);
+    if (!mounted || payoutDetails == null) return;
+
+    setState(() => _isSubmittingWithdrawal = true);
+    _pendingWithdrawalIdempotencyKey ??= _newWithdrawalIdempotencyKey();
+    try {
+      final receipt = await _walletApi.submitWithdrawal(
+        amountMinor: amountMinorDouble.toInt(),
+        paymentMethod: _selectedMethod!,
+        payoutDetails: payoutDetails,
+        idempotencyKey: _pendingWithdrawalIdempotencyKey!,
+      );
+      if (!mounted) return;
+      setState(() {
+        _pendingWithdrawalIdempotencyKey = null;
+        _amountController.clear();
+        _selectedMethod = null;
+      });
+      _showMessage(
+        receipt.status == 'pending'
+            ? 'Withdrawal request submitted for Super Owner review. No money has been transferred yet.'
+            : 'Withdrawal request status: ${receipt.status}.',
+      );
+      await Future.wait([
+        _loadEarningsBalance(),
+        _loadTransactionHistory(),
+      ]);
+    } on HumLiveApiException catch (error) {
+      if (mounted) _showMessage(error.message);
+      // Keep the same idempotency key after an uncertain result so retrying
+      // cannot create a duplicate withdrawal request.
+    } catch (_) {
+      if (mounted) {
+        _showMessage('Could not confirm the request. Retry safely; the same request key will be reused.');
+      }
+    } finally {
+      if (mounted) setState(() => _isSubmittingWithdrawal = false);
+    }
   }
 
   void _showMessage(String message) {
@@ -721,7 +766,11 @@ class _WalletPageState extends State<WalletPage> {
                   borderSide: BorderSide.none),
             ),
             onChanged: (_) {
-              if (_action == _WalletAction.recharge) setState(() {});
+              setState(() {
+                if (_action == _WalletAction.withdrawal) {
+                  _pendingWithdrawalIdempotencyKey = null;
+                }
+              });
             },
           ),
           if (_action == _WalletAction.recharge) ...[
@@ -789,19 +838,28 @@ class _WalletPageState extends State<WalletPage> {
           SizedBox(
             height: 52,
             child: ElevatedButton(
-              onPressed: _continueTransaction,
+              onPressed: _isSubmittingWithdrawal ? null : _continueTransaction,
               style: ElevatedButton.styleFrom(
                 backgroundColor: humPink,
                 foregroundColor: Colors.white,
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(13)),
               ),
-              child: Text(
-                _action == _WalletAction.recharge
-                    ? 'Continue to Recharge'
-                    : 'Submit Withdrawal Request',
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
+              child: _isSubmittingWithdrawal
+                  ? const SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : Text(
+                      _action == _WalletAction.recharge
+                          ? 'Continue to Recharge'
+                          : 'Submit Withdrawal Request',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
             ),
           ),
           _sectionTitle('Transaction History'),
