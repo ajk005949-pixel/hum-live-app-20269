@@ -973,7 +973,7 @@ export default {
       }
     }
 
-    const discoverPreviewMatch = url.pathname.match(/^\\/api\\/super-owner\\/discover-uploads\\/([A-Za-z0-9_-]{1,128})\\/preview$/);
+    const discoverPreviewMatch = url.pathname.match(/^\/api\/super-owner\/discover-uploads\/([A-Za-z0-9_-]{1,128})\/preview$/);
     if (request.method === "GET" && discoverPreviewMatch) {
       try {
         if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON || !env.SUPER_OWNER_UID) {
