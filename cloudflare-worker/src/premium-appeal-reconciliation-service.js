@@ -105,9 +105,15 @@ export async function reconcilePremiumAppeal({
     const outstandingMinor = settlement.penaltyOutstandingMinor ?? 0;
     const balanceMinor = account.balanceMinor ?? 0;
     const currentOutstanding = account.penaltyOutstandingMinor ?? 0;
-    if (![refundMinor, outstandingMinor, balanceMinor, currentOutstanding].every(v => Number.isSafeInteger(v) && v >= 0) ||
-        currentOutstanding < outstandingMinor) {
+    if (![refundMinor, outstandingMinor, balanceMinor, currentOutstanding].every(v => Number.isSafeInteger(v) && v >= 0)) {
       throw Object.assign(new Error("Financial records failed reconciliation checks."), { status: 409 });
+    }
+    // The current penalty recovery design stores only an aggregate account debt.
+    // It cannot prove which room's unpaid debt remains after later gift credits.
+    // Never reduce that aggregate during an appeal: doing so could erase another
+    // session's debt. A future per-room obligation ledger is required first.
+    if (outstandingMinor > 0) {
+      throw Object.assign(new Error("Unpaid penalty requires per-session debt ledger migration before reconciliation."), { status: 409 });
     }
     const nextBalance = balanceMinor + refundMinor;
     if (!Number.isSafeInteger(nextBalance)) throw new Error("Refund exceeds safe balance limits.");
@@ -120,7 +126,7 @@ export async function reconcilePremiumAppeal({
     const writes = [
       write(accountName, {
         balanceMinor: nextBalance,
-        penaltyOutstandingMinor: currentOutstanding - outstandingMinor,
+        penaltyOutstandingMinor: currentOutstanding,
         updatedAt: timestamp,
       }),
       write(settlementName, {
@@ -128,7 +134,7 @@ export async function reconcilePremiumAppeal({
         premiumReviewIncidentId: incidentKey,
         premiumReviewAdjustedAt: timestamp,
         premiumRefundMinor: refundMinor,
-        premiumOutstandingReleasedMinor: outstandingMinor,
+        premiumOutstandingReleasedMinor: 0,
       }),
       write(appealName, {
         status: "financial_adjustment_completed",
