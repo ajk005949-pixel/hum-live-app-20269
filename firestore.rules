@@ -10,17 +10,11 @@ service cloud.firestore {
     }
 
     function validSignupCountry(country, callingCode) {
-      return
-        (country == 'Pakistan' && callingCode == '+92') ||
-        (country == 'India' && callingCode == '+91') ||
-        (country == 'United Arab Emirates' && callingCode == '+971') ||
-        (country == 'Saudi Arabia' && callingCode == '+966') ||
-        (country == 'United Kingdom' && callingCode == '+44') ||
-        (country == 'United States' && callingCode == '+1') ||
-        (country == 'Bangladesh' && callingCode == '+880') ||
-        (country == 'Afghanistan' && callingCode == '+93') ||
-        (country == 'Turkey' && callingCode == '+90') ||
-        (country == 'Canada' && callingCode == '+1');
+      return country is string
+        && country.size() > 0
+        && country.size() <= 80
+        && callingCode is string
+        && callingCode.matches('^[+][1-9][0-9]{0,2}$');
     }
 
     match /users/{userId} {
