@@ -6,6 +6,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../main.dart';
 import 'leaderboard_page.dart';
 import 'live_room_page.dart';
+import 'public_profile_page.dart';
 
 class ExplorePage extends StatefulWidget {
   final String selectedCountry;
@@ -266,6 +267,11 @@ class _ExplorePageState extends State<ExplorePage> {
             style: const TextStyle(fontSize: 12),
           ),
         ),
+        onTap: isSelf ? null : () {
+          Navigator.push(context, MaterialPageRoute(
+            builder: (_) => PublicProfilePage(userId: targetUid),
+          ));
+        },
         trailing: isSelf
             ? const Text(
                 'You',
