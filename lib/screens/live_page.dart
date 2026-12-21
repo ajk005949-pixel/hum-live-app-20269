@@ -202,7 +202,7 @@ class _LivePageState extends State<LivePage> {
       final userData = userDoc.data() ?? {};
 
       final hostName =
-          (userData['name'] ?? user.displayName ?? user.email ?? 'HUM LIVE User')
+          (userData['name'] ?? user.displayName ?? 'HUM LIVE User')
               .toString();
 
       final country = (userData['country'] ?? 'Not set').toString();
