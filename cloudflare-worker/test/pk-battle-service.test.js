@@ -5,6 +5,7 @@ import {
   invitePkOpponent,
   respondPkInvitation,
   markPkHostReady,
+  settlePkBattle,
 } from "../src/pk-battle-service.js";
 
 const { privateKey } = generateKeyPairSync("rsa", {
@@ -161,5 +162,83 @@ test("20+5 minute Battle clock starts only after both Hosts mark themselves read
     assert.equal(second.status, "live");
     assert.equal(Date.parse(h.get("pk_battles", "pk_room-1").endsAt) -
       Date.parse(h.get("pk_battles", "pk_room-1").startedAt), 25 * 60_000);
+  } finally { h.restore(); }
+});
+
+
+test("PK settlement uses verified gift ledger, excludes self-sent gifts, and persists Winner/Loser", async () => {
+  const h = harness({
+    [key("pk_battles", "pk_room-1")]: {
+      battleId: "pk_room-1", roomAId: "room-a", roomBId: "room-b",
+      hostAUid: "host-a", hostBUid: "host-b", status: "live",
+      endsAt: new Date(1_800_000_000_000).toISOString(),
+    },
+    [key("gift_transactions", "gift-a1")]: {
+      roomId: "room-a", receiverUid: "host-a", senderUid: "viewer-1", coinPrice: 80,
+    },
+    [key("gift_transactions", "gift-a2")]: {
+      roomId: "room-a", receiverUid: "host-a", senderUid: "host-a", coinPrice: 900,
+    },
+    [key("gift_transactions", "gift-b1")]: {
+      roomId: "room-b", receiverUid: "host-b", senderUid: "viewer-2", coinPrice: 30,
+    },
+  });
+  try {
+    const result = await settlePkBattle({
+      battleId: "pk_room-1", env, now: 1_800_000_001_000,
+    });
+    assert.equal(result.status, "settled");
+    assert.equal(result.outcome, "winner");
+    assert.equal(result.winnerUid, "host-a");
+    assert.equal(result.loserUid, "host-b");
+    assert.equal(result.giftCoinsA, 80);
+    assert.equal(result.giftCoinsB, 30);
+    assert.equal(h.get("pk_battles", "pk_room-1").status, "settled");
+    const retry = await settlePkBattle({
+      battleId: "pk_room-1", env, now: 1_800_000_002_000,
+    });
+    assert.equal(retry.alreadySettled, true);
+    assert.equal(retry.winnerUid, "host-a");
+  } finally { h.restore(); }
+});
+
+test("PK settlement fails closed on a gift tie until authoritative live presence exists", async () => {
+  const h = harness({
+    [key("pk_battles", "pk_room-2")]: {
+      battleId: "pk_room-2", roomAId: "room-a", roomBId: "room-b",
+      hostAUid: "host-a", hostBUid: "host-b", status: "live",
+      endsAt: new Date(1_800_000_000_000).toISOString(),
+    },
+    [key("gift_transactions", "gift-a")]: {
+      roomId: "room-a", receiverUid: "host-a", senderUid: "viewer-a", coinPrice: 50,
+    },
+    [key("gift_transactions", "gift-b")]: {
+      roomId: "room-b", receiverUid: "host-b", senderUid: "viewer-b", coinPrice: 50,
+    },
+  });
+  try {
+    const result = await settlePkBattle({
+      battleId: "pk_room-2", env, now: 1_800_000_001_000,
+    });
+    assert.equal(result.status, "settlement_pending");
+    assert.equal(result.reason, "gift_tie_requires_authoritative_presence");
+    assert.equal(h.get("pk_battles", "pk_room-2").status, "settlement_pending");
+    assert.equal(h.get("pk_battles", "pk_room-2").winnerUid, undefined);
+  } finally { h.restore(); }
+});
+
+test("PK settlement rejects calls before the server-owned battle end time", async () => {
+  const h = harness({
+    [key("pk_battles", "pk_room-3")]: {
+      battleId: "pk_room-3", roomAId: "room-a", roomBId: "room-b",
+      hostAUid: "host-a", hostBUid: "host-b", status: "live",
+      endsAt: new Date(1_800_000_000_000).toISOString(),
+    },
+  });
+  try {
+    await assert.rejects(
+      settlePkBattle({ battleId: "pk_room-3", env, now: 1_799_999_999_000 }),
+      (error) => error.status === 409,
+    );
   } finally { h.restore(); }
 });
