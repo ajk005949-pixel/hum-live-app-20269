@@ -438,11 +438,11 @@ class _HomePageState extends State<HomePage> {
           BottomNavigationBarItem(
               icon: Icon(Icons.video_call_outlined),
               activeIcon: Icon(Icons.video_call),
-              label: 'On Live'),
+              label: 'Go Live'),
           BottomNavigationBarItem(
               icon: Icon(Icons.chat_bubble_outline),
               activeIcon: Icon(Icons.chat),
-              label: 'Message'),
+              label: 'Messages'),
           BottomNavigationBarItem(
               icon: Icon(Icons.person_outline),
               activeIcon: Icon(Icons.person),
