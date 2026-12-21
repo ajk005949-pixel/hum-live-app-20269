@@ -605,14 +605,6 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
         backgroundColor: Colors.black,
         foregroundColor: Colors.white,
         title: Text(widget.isHost ? 'Your Live Room' : 'Live Room'),
-        actions: [
-          if (widget.isHost)
-            IconButton(
-              tooltip: 'End live',
-              onPressed: _ending ? null : _endRoom,
-              icon: const Icon(Icons.call_end, color: Colors.redAccent),
-            ),
-        ],
       ),
       body: SafeArea(
         child: Column(
@@ -689,12 +681,6 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
                           ],
                         ),
                       ),
-                    ),
-                  if (_isPremiumRoom && _premiumStartedAt != null)
-                    Positioned(
-                      right: 16,
-                      top: 16,
-                      child: _premiumTimerBadge(),
                     ),
                   if (_joined && widget.isHost)
                     Positioned(right: 16, top: 16, child: _liveElapsedBadge()),
