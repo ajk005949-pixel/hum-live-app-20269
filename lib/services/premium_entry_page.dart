@@ -25,6 +25,7 @@ class _PremiumEntryPageState extends State<PremiumEntryPage> {
 
   int selectedPrice = 100;
   bool premiumEnabled = false;
+  bool _persistedPremiumEnabled = false;
   bool isLoading = true;
   bool isSaving = false;
 
@@ -51,6 +52,7 @@ class _PremiumEntryPageState extends State<PremiumEntryPage> {
         final price = data['premiumEntryPrice'];
         setState(() {
           premiumEnabled = data['premiumEntryEnabled'] == true;
+          _persistedPremiumEnabled = premiumEnabled;
           if (price is int && entryPrices.contains(price)) selectedPrice = price;
         });
       }
@@ -74,20 +76,28 @@ class _PremiumEntryPageState extends State<PremiumEntryPage> {
       return;
     }
     if (isSaving) return;
+    final attemptingEarlyDisable = _persistedPremiumEnabled && !premiumEnabled;
     setState(() => isSaving = true);
     try {
-      await _roomRef.update({
+      final updates = <String, dynamic>{
         'premiumEntryEnabled': premiumEnabled,
         'premiumEntryPrice': selectedPrice,
         'premiumRoomName': roomName,
         'premiumRoomDescription': description,
         'premiumEntryUpdatedAt': FieldValue.serverTimestamp(),
-      });
+      };
+      if (premiumEnabled && !_persistedPremiumEnabled) {
+        updates['premiumStartedAt'] = FieldValue.serverTimestamp();
+      }
+      await _roomRef.update(updates);
+      _persistedPremiumEnabled = premiumEnabled;
       _showMessage('Premium Room settings saved successfully.');
     } on FirebaseException catch (error) {
       debugPrint('Premium settings save error: ${error.code} ${error.message}');
       _showMessage(error.code == 'permission-denied'
-          ? 'Only the host can change these room settings.'
+          ? (attemptingEarlyDisable
+              ? 'Premium entry cannot be disabled before the 15-minute minimum is complete.'
+              : 'Only the host can change these room settings.')
           : 'Could not save settings. Please try again.');
     } catch (error) {
       debugPrint('Premium settings save error: $error');

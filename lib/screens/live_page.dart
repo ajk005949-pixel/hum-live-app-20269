@@ -1,5 +1,7 @@
 
 import 'package:flutter/material.dart';
+import 'package:camera/camera.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../main.dart';
@@ -19,14 +21,81 @@ class _LivePageState extends State<LivePage> {
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
+  CameraController? _previewController;
+  List<CameraDescription> _availableCameras = [];
+  int _previewCameraIndex = 0;
+  bool _previewReady = false;
+  bool _previewLoading = false;
+  bool _microphoneReady = false;
   bool isStarting = false;
   bool isEnding = false;
   String? activeRoomId;
+  String selectedCameraEffect = 'Natural';
+  String selectedLiveMode = 'standard';
 
   @override
   void initState() {
     super.initState();
     _findMyActiveRoom();
+  }
+
+  Future<void> _prepareCameraPreview() async {
+    if (_previewLoading || _previewReady) return;
+    setState(() => _previewLoading = true);
+    try {
+      final permissions = await [Permission.camera, Permission.microphone].request();
+      final cameraGranted = permissions[Permission.camera]?.isGranted ?? false;
+      _microphoneReady = permissions[Permission.microphone]?.isGranted ?? false;
+      if (!cameraGranted || !_microphoneReady) {
+        final blocked = permissions.values.any((p) => p.isPermanentlyDenied);
+        if (blocked) await openAppSettings();
+        throw Exception('Camera and microphone permissions are required. Allow both in Android App Settings, then try again.');
+      }
+      _availableCameras = await availableCameras();
+      if (_availableCameras.isEmpty) throw Exception('No camera was found on this device.');
+      _previewCameraIndex = _availableCameras.indexWhere((c) => c.lensDirection == CameraLensDirection.front);
+      if (_previewCameraIndex < 0) _previewCameraIndex = 0;
+      await _openPreviewCamera();
+    } catch (error) {
+      _showMessage(error.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _previewLoading = false);
+    }
+  }
+
+  Future<void> _openPreviewCamera() async {
+    final previous = _previewController;
+    _previewController = null;
+    if (previous != null) await previous.dispose();
+    final controller = CameraController(
+      _availableCameras[_previewCameraIndex],
+      ResolutionPreset.medium,
+      enableAudio: false,
+    );
+    _previewController = controller;
+    await controller.initialize();
+    if (!mounted) { await controller.dispose(); return; }
+    setState(() => _previewReady = true);
+  }
+
+  Future<void> _switchPreviewCamera() async {
+    if (_availableCameras.length < 2 || _previewLoading) return;
+    setState(() { _previewLoading = true; _previewReady = false; });
+    try {
+      _previewCameraIndex = (_previewCameraIndex + 1) % _availableCameras.length;
+      await _openPreviewCamera();
+    } catch (error) {
+      _showMessage('Could not switch camera. Please try again.');
+    } finally {
+      if (mounted) setState(() => _previewLoading = false);
+    }
+  }
+
+  Future<void> _releasePreviewCamera() async {
+    final controller = _previewController;
+    _previewController = null;
+    _previewReady = false;
+    if (controller != null) await controller.dispose();
   }
 
   Future<void> _findMyActiveRoom() async {
@@ -71,22 +140,22 @@ class _LivePageState extends State<LivePage> {
     await _findMyActiveRoom();
   }
 
-  Future<void> startLive() async {
+  Future<void> startLive({String? mode}) async {
     final user = _auth.currentUser;
+    final effectiveMode = mode ?? selectedLiveMode;
 
     if (user == null) {
       _showMessage('Please sign in first.');
       return;
     }
 
-    final title = titleController.text.trim();
-
-    if (title.isEmpty) {
-      _showMessage('Please enter your live title.');
-      return;
-    }
+    final enteredTitle = titleController.text.trim();
 
     if (isStarting) return;
+    if (!_previewReady || _previewController == null || !_microphoneReady) {
+      await _prepareCameraPreview();
+      if (!_previewReady || !_microphoneReady) return;
+    }
 
     setState(() => isStarting = true);
 
@@ -105,7 +174,7 @@ class _LivePageState extends State<LivePage> {
         setState(() {
           activeRoomId = existing.docs.first.id;
           titleController.text =
-              existing.docs.first.data()['title']?.toString() ?? title;
+              existing.docs.first.data()['title']?.toString() ?? '';
         });
 
         _showMessage('You already have an active live room.');
@@ -124,12 +193,26 @@ class _LivePageState extends State<LivePage> {
               .toString();
 
       final country = (userData['country'] ?? 'Not set').toString();
+      final savedTitle = (userData['liveTitlePreference'] ?? userData['name'] ?? hostName).toString().trim();
+      final effectiveTitle = enteredTitle.isNotEmpty ? enteredTitle : savedTitle;
+      if (effectiveTitle.isEmpty) {
+        _showMessage('Your profile name is missing. Please update your profile once.');
+        return;
+      }
+      if ((userData['liveTitlePreference'] ?? '').toString().trim().isEmpty) {
+        await _firestore.collection('users').doc(user.uid).set({
+          'liveTitlePreference': effectiveTitle,
+          'updatedAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+      }
 
+      // Release the pre-live camera before Agora opens its own camera session.
+      await _releasePreviewCamera();
       final roomRef = _firestore.collection('live_rooms').doc();
 
       final seats = <String, dynamic>{};
 
-      for (int i = 1; i <= 6; i++) {
+      for (int i = 1; i <= 5; i++) {
         seats['seat$i'] = {
           'uid': null,
           'name': null,
@@ -138,11 +221,14 @@ class _LivePageState extends State<LivePage> {
 
       await roomRef.set({
         'roomId': roomRef.id,
-        'title': title,
+        'title': effectiveTitle,
         'hostUid': user.uid,
         'hostName': hostName,
         'country': country,
         'status': 'live',
+        'cameraEffect': selectedCameraEffect,
+        'liveMode': effectiveMode,
+        'multiGuestEnabled': effectiveMode == 'multi_guest',
         'createdAt': FieldValue.serverTimestamp(),
         'seats': seats,
       });
@@ -151,11 +237,13 @@ class _LivePageState extends State<LivePage> {
 
       setState(() {
         activeRoomId = roomRef.id;
+        titleController.text = effectiveTitle;
       });
 
       _showMessage('Your live room has been created. Connecting camera and microphone…');
       await _openActiveRoom();
     } catch (e) {
+      await _releasePreviewCamera();
       _showMessage('Could not start live. Please try again.');
       debugPrint('Start live error: $e');
     } finally {
@@ -165,7 +253,7 @@ class _LivePageState extends State<LivePage> {
     }
   }
 
-  Future<void> stopLive() async {
+  Future<void> returnToLiveRoom() async {
     if (isEnding || activeRoomId == null) return;
     setState(() => isEnding = true);
     try {
@@ -185,6 +273,7 @@ class _LivePageState extends State<LivePage> {
 
   @override
   void dispose() {
+    _previewController?.dispose();
     titleController.dispose();
     super.dispose();
   }
@@ -227,6 +316,59 @@ class _LivePageState extends State<LivePage> {
                   ),
                 ),
                 const SizedBox(height: 15),
+                Container(
+                  height: 230,
+                  width: double.infinity,
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(color: Colors.black, borderRadius: BorderRadius.circular(14)),
+                  child: _previewReady && _previewController != null
+                      ? Stack(fit: StackFit.expand, children: [
+                          CameraPreview(_previewController!),
+                          Positioned(left: 10, top: 10, child: Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(20)), child: const Text('CAMERA PREVIEW', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)))),
+                          Positioned(right: 8, top: 8, child: IconButton.filled(onPressed: _previewLoading ? null : _switchPreviewCamera, icon: const Icon(Icons.flip_camera_android), tooltip: 'Switch front/rear camera')),
+                        ])
+                      : Center(child: _previewLoading ? const CircularProgressIndicator(color: Colors.white) : Column(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.videocam_off, color: Colors.white70, size: 42), const SizedBox(height: 8), const Text('Camera preview is not enabled', style: TextStyle(color: Colors.white)), const SizedBox(height: 8), OutlinedButton.icon(onPressed: _previewLoading ? null : _prepareCameraPreview, icon: const Icon(Icons.camera_alt), label: const Text('Enable Camera Preview'))])),
+                ),
+                const SizedBox(height: 10),
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Live camera effect',
+                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 7,
+                  children: ['Natural', 'Bright', 'Smooth', 'Beauty'].map((effect) {
+                    final selected = selectedCameraEffect == effect;
+                    return ChoiceChip(
+                      label: Text(effect),
+                      selected: selected,
+                      onSelected: isLive || isStarting
+                          ? null
+                          : (_) => setState(() => selectedCameraEffect = effect),
+                      selectedColor: Colors.white,
+                      backgroundColor: Colors.white24,
+                      labelStyle: TextStyle(
+                        color: selected ? humPink : Colors.white,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      showCheckmark: false,
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 4),
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Selected effect is applied to the broadcast when you start streaming.',
+                    style: TextStyle(color: Colors.white70, fontSize: 11),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(_microphoneReady ? 'Microphone permission: Ready' : 'Microphone permission: Not enabled', style: const TextStyle(color: Colors.white, fontSize: 12)),
+                const SizedBox(height: 15),
                 TextField(
                   controller: titleController,
                   enabled: !isLive && !isStarting,
@@ -252,7 +394,7 @@ class _LivePageState extends State<LivePage> {
                     ),
                     onPressed: isStarting || isEnding
                         ? null
-                        : (isLive ? stopLive : startLive),
+                        : (isLive ? returnToLiveRoom : startLive),
                     child: isStarting || isEnding
                         ? const SizedBox(
                             height: 20,
@@ -262,7 +404,7 @@ class _LivePageState extends State<LivePage> {
                             ),
                           )
                         : Text(
-                            isLive ? 'End Live Room' : 'Start Live',
+                            isLive ? 'Return to Live Room' : 'Start Live',
                             style: const TextStyle(
                               fontWeight: FontWeight.bold,
                             ),
@@ -344,13 +486,19 @@ class _LivePageState extends State<LivePage> {
             ),
           ),
           const SizedBox(height: 10),
-          const Card(
+          Card(
             child: ListTile(
-              leading: Icon(Icons.groups, color: humPink, size: 32),
-              title: Text('Up to 6 Guests'),
-              subtitle: Text(
-                'Guest seats are stored with the live room in Firebase.',
+              leading: const Icon(Icons.groups, color: humPink, size: 32),
+              title: const Text('Multiple Guest Live'),
+              subtitle: const Text(
+                'Start a room with exactly 1 host and 5 guest seats.',
               ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: isStarting || isEnding
+                  ? null
+                  : (isLive
+                      ? () => _showMessage('End your current room before starting Multiple Guest Live.')
+                      : () => startLive(mode: 'multi_guest')),
             ),
           ),
 
@@ -373,15 +521,17 @@ class _LivePageState extends State<LivePage> {
               trailing: isLive
                   ? const Icon(Icons.chevron_right)
                   : const Icon(Icons.lock_outline),
-              onTap: isLive
-                  ? () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) =>
-                              PremiumEntryPage(roomId: activeRoomId!),
-                        ),
-                      )
-                  : null,
+              onTap: isStarting || isEnding
+                  ? null
+                  : (isLive
+                      ? () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  PremiumEntryPage(roomId: activeRoomId!),
+                            ),
+                          )
+                      : () => startLive(mode: 'premium')),
             ),
           ),
 

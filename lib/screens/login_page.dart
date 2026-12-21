@@ -1,4 +1,6 @@
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -34,6 +36,50 @@ class _LoginPageState extends State<LoginPage> {
   String signupCallingCode = '+92';
 
   static const Map<String, String> signupCountries = {
+    'Afghanistan':'AF','Albania':'AL','Algeria':'DZ','Andorra':'AD','Angola':'AO',
+    'Antigua and Barbuda':'AG','Argentina':'AR','Armenia':'AM','Australia':'AU','Austria':'AT',
+    'Azerbaijan':'AZ','Bahamas':'BS','Bahrain':'BH','Bangladesh':'BD','Barbados':'BB',
+    'Belarus':'BY','Belgium':'BE','Belize':'BZ','Benin':'BJ','Bhutan':'BT',
+    'Bolivia':'BO','Bosnia and Herzegovina':'BA','Botswana':'BW','Brazil':'BR','Brunei':'BN',
+    'Bulgaria':'BG','Burkina Faso':'BF','Burundi':'BI','Cabo Verde':'CV','Cambodia':'KH',
+    'Cameroon':'CM','Canada':'CA','Central African Republic':'CF','Chad':'TD','Chile':'CL',
+    'China':'CN','Colombia':'CO','Comoros':'KM','Congo':'CG','Costa Rica':'CR',
+    'Croatia':'HR','Cuba':'CU','Cyprus':'CY','Czechia':'CZ','Democratic Republic of the Congo':'CD',
+    'Denmark':'DK','Djibouti':'DJ','Dominica':'DM','Dominican Republic':'DO','Ecuador':'EC',
+    'Egypt':'EG','El Salvador':'SV','Equatorial Guinea':'GQ','Eritrea':'ER','Estonia':'EE',
+    'Eswatini':'SZ','Ethiopia':'ET','Fiji':'FJ','Finland':'FI','France':'FR',
+    'Gabon':'GA','Gambia':'GM','Georgia':'GE','Germany':'DE','Ghana':'GH',
+    'Greece':'GR','Grenada':'GD','Guatemala':'GT','Guinea':'GN','Guinea-Bissau':'GW',
+    'Guyana':'GY','Haiti':'HT','Honduras':'HN','Hungary':'HU','Iceland':'IS',
+    'India':'IN','Indonesia':'ID','Iran':'IR','Iraq':'IQ','Ireland':'IE',
+    'Israel':'IL','Italy':'IT','Jamaica':'JM','Japan':'JP','Jordan':'JO',
+    'Kazakhstan':'KZ','Kenya':'KE','Kiribati':'KI','Kuwait':'KW','Kyrgyzstan':'KG',
+    'Laos':'LA','Latvia':'LV','Lebanon':'LB','Lesotho':'LS','Liberia':'LR',
+    'Libya':'LY','Liechtenstein':'LI','Lithuania':'LT','Luxembourg':'LU','Madagascar':'MG',
+    'Malawi':'MW','Malaysia':'MY','Maldives':'MV','Mali':'ML','Malta':'MT',
+    'Marshall Islands':'MH','Mauritania':'MR','Mauritius':'MU','Mexico':'MX','Micronesia':'FM',
+    'Moldova':'MD','Monaco':'MC','Mongolia':'MN','Montenegro':'ME','Morocco':'MA',
+    'Mozambique':'MZ','Myanmar':'MM','Namibia':'NA','Nauru':'NR','Nepal':'NP',
+    'Netherlands':'NL','New Zealand':'NZ','Nicaragua':'NI','Niger':'NE','Nigeria':'NG',
+    'North Korea':'KP','North Macedonia':'MK','Norway':'NO','Oman':'OM','Pakistan':'PK',
+    'Palau':'PW','Palestine':'PS','Panama':'PA','Papua New Guinea':'PG','Paraguay':'PY',
+    'Peru':'PE','Philippines':'PH','Poland':'PL','Portugal':'PT','Qatar':'QA',
+    'Romania':'RO','Russia':'RU','Rwanda':'RW','Saint Kitts and Nevis':'KN','Saint Lucia':'LC',
+    'Saint Vincent and the Grenadines':'VC','Samoa':'WS','San Marino':'SM','Sao Tome and Principe':'ST','Saudi Arabia':'SA',
+    'Senegal':'SN','Serbia':'RS','Seychelles':'SC','Sierra Leone':'SL','Singapore':'SG',
+    'Slovakia':'SK','Slovenia':'SI','Solomon Islands':'SB','Somalia':'SO','South Africa':'ZA',
+    'South Korea':'KR','South Sudan':'SS','Spain':'ES','Sri Lanka':'LK','Sudan':'SD',
+    'Suriname':'SR','Sweden':'SE','Switzerland':'CH','Syria':'SY','Tajikistan':'TJ',
+    'Tanzania':'TZ','Thailand':'TH','Timor-Leste':'TL','Togo':'TG','Tonga':'TO',
+    'Trinidad and Tobago':'TT','Tunisia':'TN','Turkey':'TR','Turkmenistan':'TM','Tuvalu':'TV',
+    'Uganda':'UG','Ukraine':'UA','United Arab Emirates':'AE','United Kingdom':'GB','United States':'US',
+    'Uruguay':'UY','Uzbekistan':'UZ','Vanuatu':'VU','Vatican City':'VA','Venezuela':'VE',
+    'Vietnam':'VN','Yemen':'YE','Zambia':'ZM','Zimbabwe':'ZW',
+  };
+
+  // Calling codes are optional profile metadata; the country selector itself
+  // stays country-name-only and supports the full worldwide country list.
+  static const Map<String, String> signupDialingCodes = {
     'Pakistan': '+92',
     'India': '+91',
     'United Arab Emirates': '+971',
@@ -92,15 +138,6 @@ class _LoginPageState extends State<LoginPage> {
       };
 
       await userRef.set(newProfile);
-      await firestore.collection('public_profiles').doc(user.uid).set({
-        'uid': user.uid,
-        'name': newProfile['name'],
-        'country': newProfile['country'],
-        'photoUrl': newProfile['photoUrl'],
-        'aboutMe': newProfile['aboutMe'],
-        'isPrivate': false,
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
       return newProfile;
     }
 
@@ -113,18 +150,22 @@ class _LoginPageState extends State<LoginPage> {
       if (user.photoURL != null) 'photoUrl': user.photoURL,
     });
 
-    // Keep a separate, email-free public profile for Explore.
+    return existingData;
+  }
+
+  Future<void> _syncPublicProfile(
+    User user,
+    Map<String, dynamic> profile,
+  ) async {
     await firestore.collection('public_profiles').doc(user.uid).set({
       'uid': user.uid,
-      'name': user.displayName ?? existingData['name'] ?? name,
-      'country': existingData['country'] ?? 'Not set',
-      'photoUrl': user.photoURL ?? existingData['photoUrl'] ?? '',
-      'aboutMe': existingData['aboutMe'] ?? '',
-      'isPrivate': existingData['isPrivate'] == true,
+      'name': profile['name'] ?? user.displayName ?? 'User',
+      'country': profile['country'] ?? 'Not set',
+      'photoUrl': profile['photoUrl'] ?? user.photoURL ?? '',
+      'aboutMe': profile['aboutMe'] ?? '',
+      'isPrivate': profile['isPrivate'] == true,
       'updatedAt': FieldValue.serverTimestamp(),
-    });
-
-    return existingData;
+    }).timeout(const Duration(seconds: 15));
   }
 
   Future<void> completeAuthentication(
@@ -132,42 +173,62 @@ class _LoginPageState extends State<LoginPage> {
     String? signupCountry,
     String? signupCallingCode,
   }) async {
+    Map<String, dynamic> profile;
     try {
-      final profile = await saveUserProfile(
+      profile = await saveUserProfile(
         user,
         signupCountry: signupCountry,
         signupCallingCode: signupCallingCode,
-      );
-
-      if (!mounted) return;
-
-      final name = (profile['name'] ??
-              user.displayName ??
-              user.email?.split('@').first ??
-              'User')
-          .toString();
-
-      final role = (profile['role'] ?? 'User').toString();
-      final country = (profile['country'] ?? 'Not set').toString();
-      final callingCode =
-          (profile['callingCode'] ?? '').toString();
-
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          builder: (_) => HomePage(
-            name: name,
-            role: role,
-            country: country,
-            callingCode: callingCode,
-          ),
-        ),
-      );
-    } catch (e) {
-      message(
-        'Login succeeded, but your profile could not be loaded. Please check your connection and try again.',
-      );
+      ).timeout(const Duration(seconds: 20));
+    } catch (e, stack) {
+      // Firebase Auth has already succeeded. A profile-sync problem must not
+      // trap the user on the login screen. Enter with the least-privileged
+      // role and let the authenticated app retry profile recovery.
+      debugPrint('HUM LIVE private profile sync failed: $e');
+      debugPrintStack(stackTrace: stack);
+      profile = <String, dynamic>{
+        'uid': user.uid,
+        'name': user.displayName ?? user.email?.split('@').first ?? 'User',
+        'role': 'User',
+        'country': signupCountry ?? 'Not set',
+        'callingCode': signupCallingCode ?? '',
+        'photoUrl': user.photoURL ?? '',
+        'aboutMe': '',
+      };
     }
+
+    if (!mounted) return;
+
+    final name = (profile['name'] ??
+            user.displayName ??
+            user.email?.split('@').first ??
+            'User')
+        .toString();
+    final role = (profile['role'] ?? 'User').toString();
+    final country = (profile['country'] ?? signupCountry ?? 'Not set').toString();
+    final callingCode =
+        (profile['callingCode'] ?? signupCallingCode ?? '').toString();
+
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(
+        builder: (_) => HomePage(
+          name: name,
+          role: role,
+          country: country,
+          callingCode: callingCode,
+        ),
+      ),
+    );
+
+    // Public discovery data is non-essential for signing in. Sync it after
+    // navigation so a public-profile write/rules issue cannot block entry.
+    unawaited(
+      _syncPublicProfile(user, profile).catchError((Object e, StackTrace stack) {
+        debugPrint('HUM LIVE public profile sync deferred: $e');
+        debugPrintStack(stackTrace: stack);
+      }),
+    );
   }
 
   Future<void> emailAuthentication() async {
@@ -201,15 +262,13 @@ class _LoginPageState extends State<LoginPage> {
       UserCredential result;
 
       if (isCreatingAccount) {
-        result = await auth.createUserWithEmailAndPassword(
-          email: email,
-          password: password,
-        );
+        result = await auth
+            .createUserWithEmailAndPassword(email: email, password: password)
+            .timeout(const Duration(seconds: 30));
       } else {
-        result = await auth.signInWithEmailAndPassword(
-          email: email,
-          password: password,
-        );
+        result = await auth
+            .signInWithEmailAndPassword(email: email, password: password)
+            .timeout(const Duration(seconds: 30));
       }
 
       if (result.user != null) {
@@ -219,6 +278,8 @@ class _LoginPageState extends State<LoginPage> {
           signupCallingCode: isCreatingAccount ? signupCallingCode : null,
         );
       }
+    } on TimeoutException {
+      message('Email sign-in timed out. Please check your connection and try again.');
     } on FirebaseAuthException catch (e) {
       switch (e.code) {
         case 'user-not-found':
@@ -268,7 +329,7 @@ class _LoginPageState extends State<LoginPage> {
             items: signupCountries.entries.map((entry) {
               return DropdownMenuItem<String>(
                 value: entry.key,
-                child: Text('${entry.key} (${entry.value})'),
+                child: Text(entry.key),
               );
             }).toList(),
             onChanged: (value) {
@@ -285,7 +346,7 @@ class _LoginPageState extends State<LoginPage> {
             FilledButton(
               onPressed: () => Navigator.pop(dialogContext, {
                 'country': selectedCountry,
-                'callingCode': signupCountries[selectedCountry]!,
+                'callingCode': (signupDialingCodes[selectedCountry] ?? ''),
               }),
               child: const Text('Continue'),
             ),
@@ -299,48 +360,82 @@ class _LoginPageState extends State<LoginPage> {
     if (loading) return;
 
     setState(() => loading = true);
+    var stage = 'Google account selection';
 
     try {
-      final GoogleSignInAccount? account =
-          await googleSignIn.signIn();
+      final GoogleSignInAccount? account = await googleSignIn
+          .signIn()
+          .timeout(const Duration(seconds: 45));
 
       if (account == null) return;
 
-      final GoogleSignInAuthentication googleAuth =
-          await account.authentication;
+      stage = 'Google token retrieval';
+      final GoogleSignInAuthentication googleAuth = await account
+          .authentication
+          .timeout(const Duration(seconds: 30));
+
+      if (googleAuth.idToken == null || googleAuth.idToken!.isEmpty) {
+        throw StateError('Google did not return an ID token');
+      }
 
       final credential = GoogleAuthProvider.credential(
         accessToken: googleAuth.accessToken,
         idToken: googleAuth.idToken,
       );
 
-      final result =
-          await auth.signInWithCredential(credential);
+      stage = 'Firebase authentication';
+      final result = await auth
+          .signInWithCredential(credential)
+          .timeout(const Duration(seconds: 30));
 
-      if (result.user != null) {
-        final user = result.user!;
-        final existingProfile =
-            await firestore.collection('users').doc(user.uid).get();
-        if (!existingProfile.exists) {
-          final selection = await _chooseCountryForGoogleSignup();
-          if (!mounted) return;
-          if (selection == null) {
-            await auth.signOut();
-            return;
-          }
-          await completeAuthentication(
-            user,
-            signupCountry: selection['country'],
-            signupCallingCode: selection['callingCode'],
-          );
-        } else {
-          await completeAuthentication(user);
+      if (result.user == null) {
+        throw StateError('Firebase returned no authenticated user');
+      }
+
+      final user = result.user!;
+      // Profile lookup is helpful for first-time country setup, but it must
+      // never prevent an already-authenticated Google user from entering.
+      stage = 'Private profile lookup';
+      DocumentSnapshot<Map<String, dynamic>>? existingProfile;
+      try {
+        existingProfile = await firestore
+            .collection('users')
+            .doc(user.uid)
+            .get()
+            .timeout(const Duration(seconds: 12));
+      } on Object catch (e, stack) {
+        debugPrint('HUM LIVE optional Google profile lookup failed: $e');
+        debugPrintStack(stackTrace: stack);
+      }
+
+      if (existingProfile != null && !existingProfile.exists) {
+        stage = 'New account country selection';
+        final selection = await _chooseCountryForGoogleSignup();
+        if (!mounted) return;
+        if (selection == null) {
+          await auth.signOut().timeout(const Duration(seconds: 15));
+          return;
         }
+        await completeAuthentication(
+          user,
+          signupCountry: selection['country'],
+          signupCallingCode: selection['callingCode'],
+        );
+      } else {
+        // Existing profile OR unavailable profile lookup: completeAuthentication
+        // handles private-profile recovery and always navigates after Auth success.
+        await completeAuthentication(user);
       }
     } on FirebaseAuthException catch (e) {
-      message(e.message ?? 'Google login failed');
-    } catch (e) {
-      message('Google Sign-In failed. Check Firebase configuration.');
+      debugPrint('HUM LIVE Google sign-in failed at $stage: ${e.code} ${e.message}');
+      message('Google login failed at $stage: ${e.code}');
+    } on TimeoutException catch (e) {
+      debugPrint('HUM LIVE Google sign-in timeout at $stage: $e');
+      message('$stage timed out. Please check your connection and try again.');
+    } catch (e, stack) {
+      debugPrint('HUM LIVE Google sign-in failed at $stage: $e');
+      debugPrintStack(stackTrace: stack);
+      message('Google login failed at $stage. Please try again.');
     } finally {
       if (mounted) setState(() => loading = false);
     }
@@ -511,14 +606,14 @@ class _LoginPageState extends State<LoginPage> {
             items: signupCountries.entries.map((entry) {
               return DropdownMenuItem<String>(
                 value: entry.key,
-                child: Text('${entry.key} (${entry.value})'),
+                child: Text(entry.key),
               );
             }).toList(),
             onChanged: loading ? null : (value) {
               if (value == null) return;
               setState(() {
                 signupCountry = value;
-                signupCallingCode = signupCountries[value]!;
+                signupCallingCode = signupDialingCodes[value] ?? '';
               });
             },
           ),
