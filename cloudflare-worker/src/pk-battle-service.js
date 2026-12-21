@@ -289,10 +289,8 @@ export async function updatePkViewerPresence({ viewerUid, battleId: rawBattleId,
 }
 
 /**
- * Settle a PK Battle from server-created gift_transactions only.
- * A tied gift score is deliberately left pending until an authoritative
- * server-side audience-presence source is available; client viewerCount is
- * never accepted as a tie-breaker.
+ * Settle from server-created gift_transactions and Agora-signed RTC presence.
+ * Client-reported viewer counts and client heartbeat records are never used.
  */
 export async function settlePkBattle({ battleId: rawBattleId, env, now = Date.now() }) {
   assertConfigured(env);
