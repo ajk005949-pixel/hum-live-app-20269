@@ -68,6 +68,47 @@ jobs:
       - name: Create Android platform
         run: flutter create --platforms=android .
 
+      - name: Generate approved HUM LIVE pink heart launcher icon
+        run: |
+          python3 -m pip install --quiet pillow
+          python3 - <<'PY'
+          from pathlib import Path
+          from PIL import Image, ImageDraw, ImageFont
+          import math
+
+          size = 512
+          image = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+          draw = ImageDraw.Draw(image)
+          points = []
+          for i in range(721):
+              t = 2 * math.pi * i / 720
+              x = 16 * math.sin(t) ** 3
+              y = 13 * math.cos(t) - 5 * math.cos(2*t) - 2 * math.cos(3*t) - math.cos(4*t)
+              points.append((size/2 + x*13.2, size/2 - y*13.2 + 2))
+          draw.polygon(points, fill=(255, 174, 205, 255))
+          draw.line(points + [points[0]], fill=(244, 119, 166, 255), width=5, joint="curve")
+          font_path = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+          title_font = ImageFont.truetype(font_path, 53)
+          camera_font = ImageFont.truetype(font_path, 20)
+          title = "HUM LIVE"
+          box = draw.textbbox((0, 0), title, font=title_font, stroke_width=0)
+          draw.text(((size-(box[2]-box[0]))/2, 267), title, font=title_font,
+                    fill=(116, 48, 78, 255), stroke_width=1, stroke_fill=(255,255,255,90))
+          # Small camera symbol beneath the brand text.
+          draw.rounded_rectangle((218, 345, 294, 397), radius=10,
+                                 fill=(255, 255, 255, 235), outline=(116,48,78,255), width=5)
+          draw.polygon([(294, 357), (326, 342), (326, 400), (294, 385)],
+                       fill=(255,255,255,235), outline=(116,48,78,255))
+          draw.ellipse((240, 354, 272, 386), fill=(244,119,166,255), outline=(116,48,78,255), width=4)
+
+          sizes = {"mdpi":48, "hdpi":72, "xhdpi":96, "xxhdpi":144, "xxxhdpi":192}
+          for density, dimension in sizes.items():
+              target = Path("android/app/src/main/res") / f"mipmap-{density}"
+              target.mkdir(parents=True, exist_ok=True)
+              image.resize((dimension, dimension), Image.Resampling.LANCZOS).save(target / "ic_launcher.png")
+          print("Generated transparent soft-pink HUM LIVE heart launcher icons.")
+          PY
+
       - name: Add camera and microphone permissions
         run: |
           python3 - <<'PY'
