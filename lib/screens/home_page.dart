@@ -563,14 +563,10 @@ class _HomePageState extends State<HomePage> {
                           child: Stack(fit: StackFit.expand, children: [
                             if (imageUrl.startsWith('https://') || imageUrl.startsWith('http://'))
                               Image.network(imageUrl, fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) => Container(
-                                  color: humLightPink,
-                                  child: const Icon(Icons.videocam, size: 42, color: humPink),
-                                ),
+                                errorBuilder: (_, __, ___) => Container(color: humLightPink),
                               )
                             else
-                              Container(color: humLightPink,
-                                child: const Center(child: Icon(Icons.videocam, size: 42, color: humPink))),
+                              Container(color: humLightPink),
                             Positioned(
                               top: 8, left: 8,
                               child: Container(
