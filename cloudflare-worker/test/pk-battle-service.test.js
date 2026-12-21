@@ -211,28 +211,63 @@ test("PK settlement uses verified gift ledger, excludes self-sent gifts, and per
   } finally { h.restore(); }
 });
 
-test("PK settlement fails closed on a gift tie until authoritative live presence exists", async () => {
+test("PK settlement records Draw when tied gift scores have equal active audience", async () => {
+  const endAt = 1_800_000_000_000;
   const h = harness({
     [key("pk_battles", "pk_room-2")]: {
       battleId: "pk_room-2", roomAId: "room-a", roomBId: "room-b",
       hostAUid: "host-a", hostBUid: "host-b", status: "live",
-      endsAt: new Date(1_800_000_000_000).toISOString(),
+      endsAt: new Date(endAt).toISOString(),
     },
-    [key("gift_transactions", "gift-a")]: {
-      roomId: "room-a", receiverUid: "host-a", senderUid: "viewer-a", coinPrice: 50, createdAt: new Date(1_800_000_000_000 - 1_000).toISOString()
-    },
-    [key("gift_transactions", "gift-b")]: {
-      roomId: "room-b", receiverUid: "host-b", senderUid: "viewer-b", coinPrice: 50, createdAt: new Date(1_800_000_000_000 - 1_000).toISOString()
-    },
+    [key("gift_transactions", "gift-a")]: { roomId: "room-a", receiverUid: "host-a", senderUid: "viewer-a", coinPrice: 50, createdAt: new Date(endAt - 1000).toISOString() },
+    [key("gift_transactions", "gift-b")]: { roomId: "room-b", receiverUid: "host-b", senderUid: "viewer-b", coinPrice: 50, createdAt: new Date(endAt - 1000).toISOString() },
   });
   try {
-    const result = await settlePkBattle({
-      battleId: "pk_room-2", env, now: 1_800_000_001_000,
-    });
-    assert.equal(result.status, "settlement_pending");
-    assert.equal(result.reason, "gift_tie_requires_authoritative_presence");
-    assert.equal(h.get("pk_battles", "pk_room-2").status, "settlement_pending");
-    assert.equal(h.get("pk_battles", "pk_room-2").winnerUid, undefined);
+    const result = await settlePkBattle({ battleId: "pk_room-2", env, now: endAt + 1000 });
+    assert.equal(result.status, "settled");
+    assert.equal(result.outcome, "draw");
+    assert.equal(result.winnerUid, null);
+    assert.equal(result.loserUid, null);
+    assert.equal(result.viewerCountA, 0);
+    assert.equal(result.viewerCountB, 0);
+  } finally { h.restore(); }
+});
+
+test("PK settlement uses active audience presence to break tied gift scores", async () => {
+  const endAt = 1_800_000_000_000;
+  const h = harness({
+    [key("pk_battles", "pk_room-presence")]: {
+      battleId: "pk_room-presence", roomAId: "room-a", roomBId: "room-b",
+      hostAUid: "host-a", hostBUid: "host-b", status: "live", endsAt: new Date(endAt).toISOString(),
+    },
+    [key("gift_transactions", "gift-a")]: { roomId: "room-a", receiverUid: "host-a", senderUid: "v1", coinPrice: 50, createdAt: new Date(endAt - 1000).toISOString() },
+    [key("gift_transactions", "gift-b")]: { roomId: "room-b", receiverUid: "host-b", senderUid: "v2", coinPrice: 50, createdAt: new Date(endAt - 1000).toISOString() },
+    [key("pk_battle_presence", "a1")]: { battleId: "pk_room-presence", roomId: "room-a", viewerUid: "v1", active: true, lastSeenAt: new Date(endAt - 5000).toISOString() },
+    [key("pk_battle_presence", "a2")]: { battleId: "pk_room-presence", roomId: "room-a", viewerUid: "v2", active: true, lastSeenAt: new Date(endAt - 5000).toISOString() },
+    [key("pk_battle_presence", "b1")]: { battleId: "pk_room-presence", roomId: "room-b", viewerUid: "v3", active: true, lastSeenAt: new Date(endAt - 5000).toISOString() },
+  });
+  try {
+    const result = await settlePkBattle({ battleId: "pk_room-presence", env, now: endAt + 1000 });
+    assert.equal(result.outcome, "winner");
+    assert.equal(result.winnerUid, "host-a");
+    assert.equal(result.loserUid, "host-b");
+    assert.equal(result.viewerCountA, 2);
+    assert.equal(result.viewerCountB, 1);
+    assert.equal(result.tieBreakMethod, "active_viewers_at_battle_end");
+  } finally { h.restore(); }
+});
+
+test("PK presence endpoint writes server-time presence and rejects a Host", async () => {
+  const h = harness({
+    [key("pk_battles", "pk_room-presence")]: { battleId: "pk_room-presence", roomAId: "room-a", roomBId: "room-b", hostAUid: "host-a", hostBUid: "host-b", status: "live", endsAt: new Date(1_800_000_100_000).toISOString() },
+    [key("live_rooms", "room-a")]: { roomId: "room-a", pkBattleId: "pk_room-presence", status: "live", hostUid: "host-a" },
+  });
+  try {
+    const result = await updatePkViewerPresence({ viewerUid: "viewer-1", battleId: "pk_room-presence", roomId: "room-a", env, now: 1_800_000_000_000 });
+    assert.equal(result.ok, true);
+    const saved = [...h.docs.entries()].find(([name]) => name.includes("/pk_battle_presence/"))?.[1];
+    assert.equal(saved.viewerUid, "viewer-1");
+    await assert.rejects(updatePkViewerPresence({ viewerUid: "host-a", battleId: "pk_room-presence", roomId: "room-a", env, now: 1_800_000_000_000 }), (error) => error.status === 403);
   } finally { h.restore(); }
 });
 
