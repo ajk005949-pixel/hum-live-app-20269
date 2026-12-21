@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -30,6 +31,11 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
       String.fromEnvironment('HUM_LIVE_API_BASE_URL');
 
   RtcEngine? _engine;
+  DateTime? _premiumStartedAt;
+  Duration _premiumElapsed = Duration.zero;
+  Timer? _premiumTimer;
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _roomPolicySubscription;
+  bool _isPremiumRoom = false;
   bool _connecting = true;
   bool _joined = false;
   bool _muted = false;
@@ -37,6 +43,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
   bool _ending = false;
   bool _premiumEntryRequired = false;
   bool _purchasingEntry = false;
+  bool _permissionSettingsRequired = false;
   int? _premiumCoinPrice;
   String? _error;
   int? _localUid;
@@ -49,6 +56,28 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
   @override
   void initState() {
     super.initState();
+    _roomPolicySubscription = _roomRef.snapshots().listen(
+      (snapshot) {
+        final data = snapshot.data();
+        final premiumStartedAt = data?['premiumStartedAt'];
+        if (data?['premiumEntryEnabled'] == true && premiumStartedAt is Timestamp) {
+          final startedAt = premiumStartedAt.toDate();
+          if (_premiumStartedAt == null ||
+              !_premiumStartedAt!.isAtSameMomentAs(startedAt)) {
+            _premiumStartedAt = startedAt;
+            _isPremiumRoom = true;
+            _updatePremiumElapsed();
+            _premiumTimer ??= Timer.periodic(
+              const Duration(seconds: 1),
+              (_) => _updatePremiumElapsed(),
+            );
+          }
+        }
+      },
+      onError: (Object error) {
+        debugPrint('Live room policy listener error: $error');
+      },
+    );
     _connect();
   }
 
@@ -136,6 +165,18 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
       if (!room.exists || room.data()?['status'] != 'live') {
         throw Exception('This live room has already ended.');
       }
+      final roomData = room.data() ?? <String, dynamic>{};
+      final premiumEnabled = roomData['premiumEntryEnabled'] == true;
+      final premiumStartedAt = roomData['premiumStartedAt'];
+      if (premiumEnabled && premiumStartedAt is Timestamp) {
+        _premiumStartedAt = premiumStartedAt.toDate();
+        _isPremiumRoom = true;
+        _updatePremiumElapsed();
+        _premiumTimer ??= Timer.periodic(
+          const Duration(seconds: 1),
+          (_) => _updatePremiumElapsed(),
+        );
+      }
 
       if (!widget.isHost) {
         final access = await _requestPremiumAccess();
@@ -160,8 +201,13 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
         final microphoneGranted =
             permissions[Permission.microphone]?.isGranted ?? false;
         if (!cameraGranted || !microphoneGranted) {
+          _permissionSettingsRequired =
+              permissions[Permission.camera]?.isPermanentlyDenied == true ||
+              permissions[Permission.microphone]?.isPermanentlyDenied == true;
           throw Exception(
-            'Camera and microphone permissions are required to host a live stream.',
+            _permissionSettingsRequired
+                ? 'Camera or microphone permission is blocked. Open Android App Settings and allow both permissions.'
+                : 'Camera and microphone permissions are required to host a live stream. Please allow both permissions and retry.',
           );
         }
       }
@@ -254,6 +300,64 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
     }
   }
 
+  void _updatePremiumElapsed() {
+    final startedAt = _premiumStartedAt;
+    if (startedAt == null || !mounted) return;
+    final elapsed = DateTime.now().difference(startedAt);
+    setState(() => _premiumElapsed = elapsed.isNegative ? Duration.zero : elapsed);
+  }
+
+  String _formatClock(Duration duration) {
+    final totalSeconds = duration.inSeconds;
+    final hours = totalSeconds ~/ 3600;
+    final minutes = (totalSeconds % 3600) ~/ 60;
+    final seconds = totalSeconds % 60;
+    final mm = minutes.toString().padLeft(2, '0');
+    final ss = seconds.toString().padLeft(2, '0');
+    return hours > 0 ? '${hours.toString().padLeft(2, '0')}:$mm:$ss' : '$mm:$ss';
+  }
+
+  Widget _premiumTimerBadge() {
+    final minimum = const Duration(minutes: 15);
+    final remaining = minimum - _premiumElapsed;
+    final minimumComplete = !_premiumElapsed.isNegative && remaining <= Duration.zero;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.78),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: humGold.withValues(alpha: 0.8)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.workspace_premium, color: humGold, size: 16),
+                SizedBox(width: 5),
+                Text('PREMIUM TIME', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              minimumComplete
+                  ? 'Total: ${_formatClock(_premiumElapsed)}'
+                  : '15-min minimum: ${_formatClock(remaining.isNegative ? Duration.zero : remaining)} left',
+              style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600),
+            ),
+            Text(
+              minimumComplete ? 'Minimum completed • End any time' : 'Early intentional end: 30% penalty',
+              style: TextStyle(color: minimumComplete ? Colors.greenAccent : humGold, fontSize: 10),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _toggleMicrophone() async {
     final engine = _engine;
     if (engine == null || !widget.isHost) return;
@@ -268,6 +372,21 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
     final next = !_cameraOff;
     await engine.muteLocalVideoStream(next);
     if (mounted) setState(() => _cameraOff = next);
+  }
+
+  Future<void> _switchCamera() async {
+    final engine = _engine;
+    if (engine == null || !widget.isHost || !_joined) return;
+    try {
+      await engine.switchCamera();
+    } catch (error) {
+      debugPrint('Camera switch error: $error');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not switch camera. Please try again.')),
+        );
+      }
+    }
   }
 
   Future<void> _disposeEngine() async {
@@ -302,8 +421,32 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
 
   Future<void> _endRoom() async {
     if (_ending) return;
-    setState(() => _ending = true);
     try {
+      if (widget.isHost) {
+        final roomSnapshot = await _roomRef.get();
+        final roomData = roomSnapshot.data() ?? <String, dynamic>{};
+        final isPremium = roomData['premiumEntryEnabled'] == true;
+        final premiumStartedAt = roomData['premiumStartedAt'];
+        if (isPremium && premiumStartedAt is Timestamp) {
+          final elapsed = DateTime.now().difference(premiumStartedAt.toDate());
+          final remaining = const Duration(minutes: 15) - elapsed;
+          if (remaining > Duration.zero) {
+            if (mounted) {
+              final minutes = remaining.inMinutes;
+              final seconds = remaining.inSeconds.remainder(60);
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    'Premium live must run for at least 15 minutes. Please wait ${minutes}m ${seconds}s.',
+                  ),
+                ),
+              );
+            }
+            return;
+          }
+        }
+      }
+      if (mounted) setState(() => _ending = true);
       if (widget.isHost) {
         await _roomRef.update({
           'status': 'ended',
@@ -324,6 +467,8 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
 
   @override
   void dispose() {
+    _premiumTimer?.cancel();
+    _roomPolicySubscription?.cancel();
     _disposeEngine();
     super.dispose();
   }
@@ -446,11 +591,31 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
                                 });
                                 _connect();
                               },
-                              child: const Text('Reconnect'),
+                              child: const Text('Retry connection'),
                             ),
+                            if (_permissionSettingsRequired) ...[
+                              const SizedBox(height: 10),
+                              OutlinedButton.icon(
+                                onPressed: () async {
+                                  await openAppSettings();
+                                },
+                                icon: const Icon(Icons.settings),
+                                label: const Text('Open Android App Settings'),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: Colors.white,
+                                  side: const BorderSide(color: Colors.white70),
+                                ),
+                              ),
+                            ],
                           ],
                         ),
                       ),
+                    ),
+                  if (_isPremiumRoom && _premiumStartedAt != null)
+                    Positioned(
+                      right: 16,
+                      top: 16,
+                      child: _premiumTimerBadge(),
                     ),
                   Positioned(
                     left: 16,
@@ -492,6 +657,12 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
                       icon: Icon(
                         _cameraOff ? Icons.videocam_off : Icons.videocam,
                       ),
+                    ),
+                    const SizedBox(width: 24),
+                    IconButton.filled(
+                      tooltip: 'Switch front/rear camera',
+                      onPressed: _ending || !_joined ? null : _switchCamera,
+                      icon: const Icon(Icons.flip_camera_android),
                     ),
                     const SizedBox(width: 24),
                     IconButton.filled(

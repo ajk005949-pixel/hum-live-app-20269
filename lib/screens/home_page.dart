@@ -43,7 +43,62 @@ class _HomePageState extends State<HomePage> {
   String country = 'Not set';
   bool isLoadingProfile = true;
   String selectedCountry = 'All Countries';
-  static const List<String> countryOptions = ['All Countries','Pakistan','India','United Arab Emirates','Saudi Arabia','United Kingdom','United States','Bangladesh','Afghanistan','Turkey','Canada'];
+
+  static const Map<String, String> _countryIsoCodes = {
+    'Afghanistan':'AF','Albania':'AL','Algeria':'DZ','Andorra':'AD','Angola':'AO',
+    'Antigua and Barbuda':'AG','Argentina':'AR','Armenia':'AM','Australia':'AU','Austria':'AT',
+    'Azerbaijan':'AZ','Bahamas':'BS','Bahrain':'BH','Bangladesh':'BD','Barbados':'BB',
+    'Belarus':'BY','Belgium':'BE','Belize':'BZ','Benin':'BJ','Bhutan':'BT',
+    'Bolivia':'BO','Bosnia and Herzegovina':'BA','Botswana':'BW','Brazil':'BR','Brunei':'BN',
+    'Bulgaria':'BG','Burkina Faso':'BF','Burundi':'BI','Cabo Verde':'CV','Cambodia':'KH',
+    'Cameroon':'CM','Canada':'CA','Central African Republic':'CF','Chad':'TD','Chile':'CL',
+    'China':'CN','Colombia':'CO','Comoros':'KM','Congo':'CG','Costa Rica':'CR',
+    'Croatia':'HR','Cuba':'CU','Cyprus':'CY','Czechia':'CZ','Democratic Republic of the Congo':'CD',
+    'Denmark':'DK','Djibouti':'DJ','Dominica':'DM','Dominican Republic':'DO','Ecuador':'EC',
+    'Egypt':'EG','El Salvador':'SV','Equatorial Guinea':'GQ','Eritrea':'ER','Estonia':'EE',
+    'Eswatini':'SZ','Ethiopia':'ET','Fiji':'FJ','Finland':'FI','France':'FR',
+    'Gabon':'GA','Gambia':'GM','Georgia':'GE','Germany':'DE','Ghana':'GH',
+    'Greece':'GR','Grenada':'GD','Guatemala':'GT','Guinea':'GN','Guinea-Bissau':'GW',
+    'Guyana':'GY','Haiti':'HT','Honduras':'HN','Hungary':'HU','Iceland':'IS',
+    'India':'IN','Indonesia':'ID','Iran':'IR','Iraq':'IQ','Ireland':'IE',
+    'Israel':'IL','Italy':'IT','Jamaica':'JM','Japan':'JP','Jordan':'JO',
+    'Kazakhstan':'KZ','Kenya':'KE','Kiribati':'KI','Kuwait':'KW','Kyrgyzstan':'KG',
+    'Laos':'LA','Latvia':'LV','Lebanon':'LB','Lesotho':'LS','Liberia':'LR',
+    'Libya':'LY','Liechtenstein':'LI','Lithuania':'LT','Luxembourg':'LU','Madagascar':'MG',
+    'Malawi':'MW','Malaysia':'MY','Maldives':'MV','Mali':'ML','Malta':'MT',
+    'Marshall Islands':'MH','Mauritania':'MR','Mauritius':'MU','Mexico':'MX','Micronesia':'FM',
+    'Moldova':'MD','Monaco':'MC','Mongolia':'MN','Montenegro':'ME','Morocco':'MA',
+    'Mozambique':'MZ','Myanmar':'MM','Namibia':'NA','Nauru':'NR','Nepal':'NP',
+    'Netherlands':'NL','New Zealand':'NZ','Nicaragua':'NI','Niger':'NE','Nigeria':'NG',
+    'North Korea':'KP','North Macedonia':'MK','Norway':'NO','Oman':'OM','Pakistan':'PK',
+    'Palau':'PW','Palestine':'PS','Panama':'PA','Papua New Guinea':'PG','Paraguay':'PY',
+    'Peru':'PE','Philippines':'PH','Poland':'PL','Portugal':'PT','Qatar':'QA',
+    'Romania':'RO','Russia':'RU','Rwanda':'RW','Saint Kitts and Nevis':'KN','Saint Lucia':'LC',
+    'Saint Vincent and the Grenadines':'VC','Samoa':'WS','San Marino':'SM','Sao Tome and Principe':'ST','Saudi Arabia':'SA',
+    'Senegal':'SN','Serbia':'RS','Seychelles':'SC','Sierra Leone':'SL','Singapore':'SG',
+    'Slovakia':'SK','Slovenia':'SI','Solomon Islands':'SB','Somalia':'SO','South Africa':'ZA',
+    'South Korea':'KR','South Sudan':'SS','Spain':'ES','Sri Lanka':'LK','Sudan':'SD',
+    'Suriname':'SR','Sweden':'SE','Switzerland':'CH','Syria':'SY','Tajikistan':'TJ',
+    'Tanzania':'TZ','Thailand':'TH','Timor-Leste':'TL','Togo':'TG','Tonga':'TO',
+    'Trinidad and Tobago':'TT','Tunisia':'TN','Turkey':'TR','Turkmenistan':'TM','Tuvalu':'TV',
+    'Uganda':'UG','Ukraine':'UA','United Arab Emirates':'AE','United Kingdom':'GB','United States':'US',
+    'Uruguay':'UY','Uzbekistan':'UZ','Vanuatu':'VU','Vatican City':'VA','Venezuela':'VE',
+    'Vietnam':'VN','Yemen':'YE','Zambia':'ZM','Zimbabwe':'ZW',
+  };
+
+  static final List<String> countryOptions = [
+    'All Countries',
+    ...(_countryIsoCodes.keys.toList()..sort()),
+  ];
+
+  String _countryFlag(String country) {
+    if (country == 'All Countries') return '🌍';
+    final code = _countryIsoCodes[country];
+    if (code == null || code.length != 2) return '🏳️';
+    return String.fromCharCodes(code.codeUnits.map(
+      (unit) => 0x1F1E6 + unit - 65,
+    ));
+  }
 
   Future<void> _chooseCountry() async {
     final controller = TextEditingController();
@@ -60,7 +115,7 @@ class _HomePageState extends State<HomePage> {
             TextField(controller:controller,onChanged:(v)=>setSheetState(()=>query=v),
               decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'Search country')),
             Expanded(child:ListView(children:matches.map((v)=>ListTile(
-              leading:Icon(v=='All Countries'?Icons.public:Icons.flag_outlined,color:humPink),
+              leading: Text(_countryFlag(v), style: const TextStyle(fontSize: 23)),
               title:Text(v),trailing:selectedCountry==v?const Icon(Icons.check,color:humPink):null,
               onTap:(){setState(()=>selectedCountry=v);Navigator.pop(sheetContext);},
             )).toList())),
@@ -140,8 +195,6 @@ class _HomePageState extends State<HomePage> {
       case 3:
         return const ChatPage();
       case 4:
-        return const WalletPage();
-      case 5:
         return ProfilePage(
           name: userName,
           role: currentRole,
@@ -158,6 +211,60 @@ class _HomePageState extends State<HomePage> {
       context,
       MaterialPageRoute(builder: (_) => const SettingsPage()),
     );
+  }
+
+  void _openWallet() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const WalletPage()),
+    );
+  }
+
+  void _openRoleDashboard() {
+    if (currentRole == 'Super Owner') {
+      showModalBottomSheet<void>(
+        context: context,
+        builder: (sheetContext) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.admin_panel_settings),
+                title: const Text('Super Owner Dashboard'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  Navigator.push(context, MaterialPageRoute(
+                    builder: (_) => const SuperOwnerDashboardPage()));
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.business),
+                title: const Text('Agency Owner Dashboard'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  Navigator.push(context, MaterialPageRoute(
+                    builder: (_) => const AgencyDashboardPage()));
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.video_camera_front),
+                title: const Text('Streamer Dashboard'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  Navigator.push(context, MaterialPageRoute(
+                    builder: (_) => const StreamerDashboardPage()));
+                },
+              ),
+            ],
+          ),
+        ),
+      );
+      return;
+    }
+    final Widget page = currentRole == 'Agency Owner'
+        ? const AgencyDashboardPage()
+        : const StreamerDashboardPage();
+    Navigator.push(context, MaterialPageRoute(builder: (_) => page));
   }
 
   void _openStreamerDashboard() {
@@ -223,75 +330,6 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
         const SizedBox(height: 14),
-        if (currentRole == 'Super Owner') ...[
-          SizedBox(
-            height: 50,
-            child: OutlinedButton.icon(
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (_) => const SuperOwnerDashboardPage()),
-                );
-              },
-              icon: const Icon(Icons.admin_panel_settings),
-              label: const Text('Super Owner Dashboard'),
-            ),
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            height: 50,
-            child: OutlinedButton.icon(
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                    builder: (_) => const AgencyDashboardPage()),
-              ),
-              icon: const Icon(Icons.business),
-              label: const Text('Agency Owner Dashboard'),
-            ),
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            height: 50,
-            child: OutlinedButton.icon(
-              onPressed: _openStreamerDashboard,
-              icon: const Icon(Icons.video_camera_front),
-              label: const Text('Streamer Dashboard'),
-            ),
-          ),
-        ] else if (currentRole == 'Agency Owner') ...[
-          SizedBox(
-            height: 50,
-            child: OutlinedButton.icon(
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                    builder: (_) => const AgencyDashboardPage()),
-              ),
-              icon: const Icon(Icons.business),
-              label: const Text('Agency Owner Dashboard'),
-            ),
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            height: 50,
-            child: OutlinedButton.icon(
-              onPressed: _openStreamerDashboard,
-              icon: const Icon(Icons.video_camera_front),
-              label: const Text('Streamer Dashboard'),
-            ),
-          ),
-        ] else if (currentRole == 'Streamer') ...[
-          SizedBox(
-            height: 50,
-            child: OutlinedButton.icon(
-              onPressed: _openStreamerDashboard,
-              icon: const Icon(Icons.video_camera_front),
-              label: const Text('Streamer Dashboard'),
-            ),
-          ),
-        ],
         const SizedBox(height: 20),
         SizedBox(
           height: 52,
@@ -412,7 +450,6 @@ class _HomePageState extends State<HomePage> {
       'Discover',
       'Go Live',
       'Messages',
-      'Wallet',
       'My Profile',
     ];
 
@@ -427,6 +464,15 @@ class _HomePageState extends State<HomePage> {
                 color: Colors.black, fontWeight: FontWeight.bold)),
         iconTheme: const IconThemeData(color: humPink),
         actions: [
+          IconButton(
+              onPressed: _openWallet,
+              icon: const Icon(Icons.account_balance_wallet_outlined),
+              tooltip: 'Wallet'),
+          if (!isLoadingProfile && currentRole != 'User')
+            IconButton(
+                onPressed: _openRoleDashboard,
+                icon: const Icon(Icons.dashboard_outlined),
+                tooltip: 'Dashboard'),
           IconButton(
               onPressed: _openSettings,
               icon: const Icon(Icons.settings_outlined),
@@ -460,10 +506,6 @@ class _HomePageState extends State<HomePage> {
               icon: Icon(Icons.chat_bubble_outline),
               activeIcon: Icon(Icons.chat),
               label: 'Message'),
-          BottomNavigationBarItem(
-              icon: Icon(Icons.account_balance_wallet_outlined),
-              activeIcon: Icon(Icons.account_balance_wallet),
-              label: 'Wallet'),
           BottomNavigationBarItem(
               icon: Icon(Icons.person_outline),
               activeIcon: Icon(Icons.person),

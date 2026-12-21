@@ -1,4 +1,6 @@
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -92,15 +94,6 @@ class _LoginPageState extends State<LoginPage> {
       };
 
       await userRef.set(newProfile);
-      await firestore.collection('public_profiles').doc(user.uid).set({
-        'uid': user.uid,
-        'name': newProfile['name'],
-        'country': newProfile['country'],
-        'photoUrl': newProfile['photoUrl'],
-        'aboutMe': newProfile['aboutMe'],
-        'isPrivate': false,
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
       return newProfile;
     }
 
@@ -113,18 +106,22 @@ class _LoginPageState extends State<LoginPage> {
       if (user.photoURL != null) 'photoUrl': user.photoURL,
     });
 
-    // Keep a separate, email-free public profile for Explore.
+    return existingData;
+  }
+
+  Future<void> _syncPublicProfile(
+    User user,
+    Map<String, dynamic> profile,
+  ) async {
     await firestore.collection('public_profiles').doc(user.uid).set({
       'uid': user.uid,
-      'name': user.displayName ?? existingData['name'] ?? name,
-      'country': existingData['country'] ?? 'Not set',
-      'photoUrl': user.photoURL ?? existingData['photoUrl'] ?? '',
-      'aboutMe': existingData['aboutMe'] ?? '',
-      'isPrivate': existingData['isPrivate'] == true,
+      'name': profile['name'] ?? user.displayName ?? 'User',
+      'country': profile['country'] ?? 'Not set',
+      'photoUrl': profile['photoUrl'] ?? user.photoURL ?? '',
+      'aboutMe': profile['aboutMe'] ?? '',
+      'isPrivate': profile['isPrivate'] == true,
       'updatedAt': FieldValue.serverTimestamp(),
-    });
-
-    return existingData;
+    }).timeout(const Duration(seconds: 15));
   }
 
   Future<void> completeAuthentication(
@@ -132,42 +129,62 @@ class _LoginPageState extends State<LoginPage> {
     String? signupCountry,
     String? signupCallingCode,
   }) async {
+    Map<String, dynamic> profile;
     try {
-      final profile = await saveUserProfile(
+      profile = await saveUserProfile(
         user,
         signupCountry: signupCountry,
         signupCallingCode: signupCallingCode,
-      );
-
-      if (!mounted) return;
-
-      final name = (profile['name'] ??
-              user.displayName ??
-              user.email?.split('@').first ??
-              'User')
-          .toString();
-
-      final role = (profile['role'] ?? 'User').toString();
-      final country = (profile['country'] ?? 'Not set').toString();
-      final callingCode =
-          (profile['callingCode'] ?? '').toString();
-
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          builder: (_) => HomePage(
-            name: name,
-            role: role,
-            country: country,
-            callingCode: callingCode,
-          ),
-        ),
-      );
-    } catch (e) {
-      message(
-        'Login succeeded, but your profile could not be loaded. Please check your connection and try again.',
-      );
+      ).timeout(const Duration(seconds: 20));
+    } catch (e, stack) {
+      // Firebase Auth has already succeeded. A profile-sync problem must not
+      // trap the user on the login screen. Enter with the least-privileged
+      // role and let the authenticated app retry profile recovery.
+      debugPrint('HUM LIVE private profile sync failed: $e');
+      debugPrintStack(stackTrace: stack);
+      profile = <String, dynamic>{
+        'uid': user.uid,
+        'name': user.displayName ?? user.email?.split('@').first ?? 'User',
+        'role': 'User',
+        'country': signupCountry ?? 'Not set',
+        'callingCode': signupCallingCode ?? '',
+        'photoUrl': user.photoURL ?? '',
+        'aboutMe': '',
+      };
     }
+
+    if (!mounted) return;
+
+    final name = (profile['name'] ??
+            user.displayName ??
+            user.email?.split('@').first ??
+            'User')
+        .toString();
+    final role = (profile['role'] ?? 'User').toString();
+    final country = (profile['country'] ?? signupCountry ?? 'Not set').toString();
+    final callingCode =
+        (profile['callingCode'] ?? signupCallingCode ?? '').toString();
+
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(
+        builder: (_) => HomePage(
+          name: name,
+          role: role,
+          country: country,
+          callingCode: callingCode,
+        ),
+      ),
+    );
+
+    // Public discovery data is non-essential for signing in. Sync it after
+    // navigation so a public-profile write/rules issue cannot block entry.
+    unawaited(
+      _syncPublicProfile(user, profile).catchError((Object e, StackTrace stack) {
+        debugPrint('HUM LIVE public profile sync deferred: $e');
+        debugPrintStack(stackTrace: stack);
+      }),
+    );
   }
 
   Future<void> emailAuthentication() async {
@@ -201,15 +218,13 @@ class _LoginPageState extends State<LoginPage> {
       UserCredential result;
 
       if (isCreatingAccount) {
-        result = await auth.createUserWithEmailAndPassword(
-          email: email,
-          password: password,
-        );
+        result = await auth
+            .createUserWithEmailAndPassword(email: email, password: password)
+            .timeout(const Duration(seconds: 30));
       } else {
-        result = await auth.signInWithEmailAndPassword(
-          email: email,
-          password: password,
-        );
+        result = await auth
+            .signInWithEmailAndPassword(email: email, password: password)
+            .timeout(const Duration(seconds: 30));
       }
 
       if (result.user != null) {
@@ -219,6 +234,8 @@ class _LoginPageState extends State<LoginPage> {
           signupCallingCode: isCreatingAccount ? signupCallingCode : null,
         );
       }
+    } on TimeoutException {
+      message('Email sign-in timed out. Please check your connection and try again.');
     } on FirebaseAuthException catch (e) {
       switch (e.code) {
         case 'user-not-found':
@@ -299,48 +316,82 @@ class _LoginPageState extends State<LoginPage> {
     if (loading) return;
 
     setState(() => loading = true);
+    var stage = 'Google account selection';
 
     try {
-      final GoogleSignInAccount? account =
-          await googleSignIn.signIn();
+      final GoogleSignInAccount? account = await googleSignIn
+          .signIn()
+          .timeout(const Duration(seconds: 45));
 
       if (account == null) return;
 
-      final GoogleSignInAuthentication googleAuth =
-          await account.authentication;
+      stage = 'Google token retrieval';
+      final GoogleSignInAuthentication googleAuth = await account
+          .authentication
+          .timeout(const Duration(seconds: 30));
+
+      if (googleAuth.idToken == null || googleAuth.idToken!.isEmpty) {
+        throw StateError('Google did not return an ID token');
+      }
 
       final credential = GoogleAuthProvider.credential(
         accessToken: googleAuth.accessToken,
         idToken: googleAuth.idToken,
       );
 
-      final result =
-          await auth.signInWithCredential(credential);
+      stage = 'Firebase authentication';
+      final result = await auth
+          .signInWithCredential(credential)
+          .timeout(const Duration(seconds: 30));
 
-      if (result.user != null) {
-        final user = result.user!;
-        final existingProfile =
-            await firestore.collection('users').doc(user.uid).get();
-        if (!existingProfile.exists) {
-          final selection = await _chooseCountryForGoogleSignup();
-          if (!mounted) return;
-          if (selection == null) {
-            await auth.signOut();
-            return;
-          }
-          await completeAuthentication(
-            user,
-            signupCountry: selection['country'],
-            signupCallingCode: selection['callingCode'],
-          );
-        } else {
-          await completeAuthentication(user);
+      if (result.user == null) {
+        throw StateError('Firebase returned no authenticated user');
+      }
+
+      final user = result.user!;
+      // Profile lookup is helpful for first-time country setup, but it must
+      // never prevent an already-authenticated Google user from entering.
+      stage = 'Private profile lookup';
+      DocumentSnapshot<Map<String, dynamic>>? existingProfile;
+      try {
+        existingProfile = await firestore
+            .collection('users')
+            .doc(user.uid)
+            .get()
+            .timeout(const Duration(seconds: 12));
+      } on Object catch (e, stack) {
+        debugPrint('HUM LIVE optional Google profile lookup failed: $e');
+        debugPrintStack(stackTrace: stack);
+      }
+
+      if (existingProfile != null && !existingProfile.exists) {
+        stage = 'New account country selection';
+        final selection = await _chooseCountryForGoogleSignup();
+        if (!mounted) return;
+        if (selection == null) {
+          await auth.signOut().timeout(const Duration(seconds: 15));
+          return;
         }
+        await completeAuthentication(
+          user,
+          signupCountry: selection['country'],
+          signupCallingCode: selection['callingCode'],
+        );
+      } else {
+        // Existing profile OR unavailable profile lookup: completeAuthentication
+        // handles private-profile recovery and always navigates after Auth success.
+        await completeAuthentication(user);
       }
     } on FirebaseAuthException catch (e) {
-      message(e.message ?? 'Google login failed');
-    } catch (e) {
-      message('Google Sign-In failed. Check Firebase configuration.');
+      debugPrint('HUM LIVE Google sign-in failed at $stage: ${e.code} ${e.message}');
+      message('Google login failed at $stage: ${e.code}');
+    } on TimeoutException catch (e) {
+      debugPrint('HUM LIVE Google sign-in timeout at $stage: $e');
+      message('$stage timed out. Please check your connection and try again.');
+    } catch (e, stack) {
+      debugPrint('HUM LIVE Google sign-in failed at $stage: $e');
+      debugPrintStack(stackTrace: stack);
+      message('Google login failed at $stage. Please try again.');
     } finally {
       if (mounted) setState(() => loading = false);
     }
