@@ -27,6 +27,7 @@ class _LivePageState extends State<LivePage> {
   bool _previewReady = false;
   bool _previewLoading = false;
   bool _microphoneReady = false;
+  bool _previewMicrophoneMuted = false;
   bool isStarting = false;
   bool isEnding = false;
   String? activeRoomId;
@@ -76,6 +77,15 @@ class _LivePageState extends State<LivePage> {
     await controller.initialize();
     if (!mounted) { await controller.dispose(); return; }
     setState(() => _previewReady = true);
+  }
+
+  Future<void> _togglePreviewMicrophone() async {
+    if (!_microphoneReady) {
+      await _prepareCameraPreview();
+      if (!_microphoneReady) return;
+    }
+    if (!mounted) return;
+    setState(() => _previewMicrophoneMuted = !_previewMicrophoneMuted);
   }
 
   Future<void> _switchPreviewCamera() async {
@@ -134,7 +144,11 @@ class _LivePageState extends State<LivePage> {
     await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => LiveRoomPage(roomId: roomId, isHost: true),
+        builder: (_) => LiveRoomPage(
+          roomId: roomId,
+          isHost: true,
+          initialMicrophoneMuted: _previewMicrophoneMuted,
+        ),
       ),
     );
     await _findMyActiveRoom();
@@ -227,6 +241,8 @@ class _LivePageState extends State<LivePage> {
         'country': country,
         'status': 'live',
         'cameraEffect': selectedCameraEffect,
+        'microphoneMuted': _previewMicrophoneMuted,
+        'cameraLensDirection': _availableCameras[_previewCameraIndex].lensDirection.name,
         'liveMode': effectiveMode,
         'multiGuestEnabled': effectiveMode == 'multi_guest',
         'createdAt': FieldValue.serverTimestamp(),
@@ -325,6 +341,7 @@ class _LivePageState extends State<LivePage> {
                       ? Stack(fit: StackFit.expand, children: [
                           CameraPreview(_previewController!),
                           Positioned(left: 10, top: 10, child: Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(20)), child: const Text('CAMERA PREVIEW', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)))),
+                          Positioned(left: 8, bottom: 8, child: IconButton.filled(onPressed: _previewLoading || !_microphoneReady ? null : _togglePreviewMicrophone, icon: Icon(_previewMicrophoneMuted ? Icons.mic_off : Icons.mic), tooltip: _previewMicrophoneMuted ? 'Unmute microphone for live' : 'Mute microphone for live')),
                           Positioned(right: 8, top: 8, child: IconButton.filled(onPressed: _previewLoading ? null : _switchPreviewCamera, icon: const Icon(Icons.flip_camera_android), tooltip: 'Switch front/rear camera')),
                         ])
                       : Center(child: _previewLoading ? const CircularProgressIndicator(color: Colors.white) : Column(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.videocam_off, color: Colors.white70, size: 42), const SizedBox(height: 8), const Text('Camera preview is not enabled', style: TextStyle(color: Colors.white)), const SizedBox(height: 8), OutlinedButton.icon(onPressed: _previewLoading ? null : _prepareCameraPreview, icon: const Icon(Icons.camera_alt), label: const Text('Enable Camera Preview'))])),
@@ -367,7 +384,7 @@ class _LivePageState extends State<LivePage> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                Text(_microphoneReady ? 'Microphone permission: Ready' : 'Microphone permission: Not enabled', style: const TextStyle(color: Colors.white, fontSize: 12)),
+                Text(!_microphoneReady ? 'Microphone permission: Not enabled' : (_previewMicrophoneMuted ? 'Microphone: Muted for live' : 'Microphone: Ready for live'), style: const TextStyle(color: Colors.white, fontSize: 12)),
                 const SizedBox(height: 15),
                 TextField(
                   controller: titleController,
