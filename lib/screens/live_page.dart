@@ -370,7 +370,7 @@ class _LivePageState extends State<LivePage> {
   Widget build(BuildContext context) {
     final bool isLive = activeRoomId != null;
     final screenHeight = MediaQuery.sizeOf(context).height;
-    final previewHeight = (screenHeight * 0.43).clamp(250.0, 390.0);
+    final previewHeight = (screenHeight * 0.43).clamp(250.0, 390.0).toDouble();
 
     return Scaffold(
       backgroundColor: const Color(0xFF120D12),
