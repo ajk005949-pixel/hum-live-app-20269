@@ -15,7 +15,6 @@ class LivePage extends StatefulWidget {
 }
 
 class _LivePageState extends State<LivePage> {
-  final TextEditingController titleController = TextEditingController();
 
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -122,11 +121,7 @@ class _LivePageState extends State<LivePage> {
       if (!mounted) return;
 
       if (result.docs.isNotEmpty) {
-        setState(() {
-          activeRoomId = result.docs.first.id;
-          titleController.text =
-              result.docs.first.data()['title']?.toString() ?? '';
-        });
+        setState(() { activeRoomId = result.docs.first.id; });
       } else {
         setState(() {
           activeRoomId = null;
@@ -163,11 +158,6 @@ class _LivePageState extends State<LivePage> {
     }
 
     if (isStarting) return;
-    if (!_previewReady || _previewController == null || !_microphoneReady) {
-      await _prepareCameraPreview();
-      if (!_previewReady || !_microphoneReady) return;
-    }
-
     setState(() => isStarting = true);
 
     try {
@@ -182,15 +172,18 @@ class _LivePageState extends State<LivePage> {
       if (existing.docs.isNotEmpty) {
         if (!mounted) return;
 
-        setState(() {
-          activeRoomId = existing.docs.first.id;
-          titleController.text =
-              existing.docs.first.data()['title']?.toString() ?? '';
-        });
+        setState(() { activeRoomId = existing.docs.first.id; });
 
         _showMessage('Opening your active live room…');
         await _openActiveRoom();
         return;
+      }
+
+      // Only request the camera when creating a new room. Re-entering an
+      // existing live room must open it immediately without another preview step.
+      if (!_previewReady || _previewController == null || !_microphoneReady) {
+        await _prepareCameraPreview();
+        if (!_previewReady || !_microphoneReady) return;
       }
 
       final userDoc = await _firestore
@@ -227,6 +220,7 @@ class _LivePageState extends State<LivePage> {
         'hostName': hostName,
         'country': country,
         'status': 'live',
+        'connectionState': 'connecting',
         'cameraEffect': selectedCameraEffect,
         'microphoneMuted': _previewMicrophoneMuted,
         'cameraLensDirection': _availableCameras[_previewCameraIndex].lensDirection.name,
@@ -238,10 +232,7 @@ class _LivePageState extends State<LivePage> {
 
       if (!mounted) return;
 
-      setState(() {
-        activeRoomId = roomRef.id;
-        titleController.text = effectiveTitle;
-      });
+      setState(() { activeRoomId = roomRef.id; });
 
       _showMessage('Your live room has been created. Connecting camera and microphone…');
       await _openActiveRoom();
@@ -277,7 +268,6 @@ class _LivePageState extends State<LivePage> {
   @override
   void dispose() {
     _previewController?.dispose();
-    titleController.dispose();
     super.dispose();
   }
 
