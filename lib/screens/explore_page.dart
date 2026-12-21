@@ -173,56 +173,9 @@ class _ExplorePageState extends State<ExplorePage> {
   }
 
   Widget _mixedFeed() => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-    stream: _liveRooms.snapshots(),
-    builder: (context, liveSnapshot) {
-      if (liveSnapshot.hasError) {
-        return _FeedState(
-          icon: Icons.cloud_off_outlined,
-          title: 'Could not load live streams',
-          subtitle: 'Check your connection and try again.',
-          onRetry: () => setState(() {}),
-        );
-      }
-      return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-        stream: _posts.snapshots(),
-        builder: (context, postSnapshot) {
-          if (postSnapshot.hasError) {
-            return _FeedState(
-              icon: Icons.cloud_off_outlined,
-              title: 'Could not load ' + _category.toLowerCase() + ' content',
-              subtitle: 'Check your connection and try again.',
-              onRetry: () => setState(() {}),
-            );
-          }
-          if (liveSnapshot.connectionState == ConnectionState.waiting ||
-              postSnapshot.connectionState == ConnectionState.waiting) {
-            return const Padding(
-              padding: EdgeInsets.all(32),
-              child: Center(child: CircularProgressIndicator(color: humPink)),
-            );
-          }
-
-          // Every Discover category remains a mixed visual feed: live rooms
-          // are shown alongside that category's relevant photo/video content.
-          final rooms = (liveSnapshot.data?.docs ?? []).where((room) {
-            if (_search.isEmpty) return true;
-            final data = room.data();
-            final title = (data['title'] ?? '').toString().toLowerCase();
-            final host = (data['hostName'] ?? '').toString().toLowerCase();
-            return title.contains(_search) || host.contains(_search);
-          }).toList();
-          final posts = (postSnapshot.data?.docs ?? []).where((post) {
-            final data = post.data();
-            final type = (data['mediaType'] ?? '').toString().toLowerCase();
-            final gameName = (data['gameName'] ?? '').toString().trim();
-            final gameId = (data['gameId'] ?? '').toString().trim();
-            final isGameContent = type == 'game' || type == 'gaming_game' ||
-                type == 'game_video' || type == 'game_clip' ||
-                gameName.isNotEmpty || gameId.isNotEmpty;
-            // Gaming must never fall back to unrelated creator pho  Widget _mixedFeed() => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
     stream: _posts.snapshots(),
-    builder: (context, postSnapshot) {
-      if (postSnapshot.hasError) {
+    builder: (context, snapshot) {
+      if (snapshot.hasError) {
         return _FeedState(
           icon: Icons.cloud_off_outlined,
           title: 'Could not load ' + _category.toLowerCase() + ' content',
@@ -230,33 +183,33 @@ class _ExplorePageState extends State<ExplorePage> {
           onRetry: () => setState(() {}),
         );
       }
-      if (postSnapshot.connectionState == ConnectionState.waiting) {
+      if (snapshot.connectionState == ConnectionState.waiting) {
         return const Padding(
           padding: EdgeInsets.all(32),
           child: Center(child: CircularProgressIndicator(color: humPink)),
         );
       }
 
-      final posts = (postSnapshot.data?.docs ?? []).where((post) {
+      final posts = (snapshot.data?.docs ?? []).where((post) {
         final data = post.data();
         final type = (data['mediaType'] ?? '').toString().toLowerCase();
         final gameName = (data['gameName'] ?? '').toString().trim();
         final gameId = (data['gameId'] ?? '').toString().trim();
-        final isGameContent = type == 'game' || type == 'gaming_game' ||
+        final isGame = type == 'game' || type == 'gaming_game' ||
             type == 'game_video' || type == 'game_clip' ||
             gameName.isNotEmpty || gameId.isNotEmpty;
-        // Gaming contains game content only. Hot and Popular contain creator
-        // videos and photos. No live-room documents are queried or rendered here.
+        // Hot and Popular contain creator photos/videos; Gaming contains
+        // game content only. Discover never reads or renders live rooms.
         final allowedType = _category == 'Gaming'
-            ? isGameContent
+            ? isGame
             : (type == 'image' || type == 'video');
         if (!allowedType) return false;
         if (_search.isEmpty) return true;
         final creator = (data['creatorName'] ?? '').toString().toLowerCase();
-        final searchGameName = (data['gameName'] ?? '').toString().toLowerCase();
         final caption = (data['caption'] ?? '').toString().toLowerCase();
         return creator.contains(_search) ||
-            searchGameName.contains(_search) || caption.contains(_search);
+            gameName.toLowerCase().contains(_search) ||
+            caption.contains(_search);
       }).toList();
 
       if (posts.isEmpty) {
@@ -285,7 +238,6 @@ class _ExplorePageState extends State<ExplorePage> {
       );
     },
   );
-
 
   @override
   Widget build(BuildContext context) => Scaffold(
