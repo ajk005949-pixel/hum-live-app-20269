@@ -294,11 +294,17 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
               ? ClientRoleType.clientRoleBroadcaster
               : ClientRoleType.clientRoleAudience,
           publishCameraTrack: widget.isHost,
-          publishMicrophoneTrack: widget.isHost && !_muted,
+          publishMicrophoneTrack: widget.isHost,
           autoSubscribeAudio: true,
           autoSubscribeVideo: true,
         ),
       );
+
+      // Always create the host microphone track, then apply the user's
+      // pre-live mute choice so it can be unmuted later in the live room.
+      if (widget.isHost && _muted) {
+        await engine.muteLocalAudioStream(true);
+      }
     } catch (error) {
       debugPrint('Live connection error: $error');
       if (mounted) {
