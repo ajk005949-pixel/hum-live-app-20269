@@ -6,7 +6,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../main.dart';
 import 'live_room_page.dart';
-import '../services/premium_entry_page.dart';
 
 class LivePage extends StatefulWidget {
   const LivePage({super.key});
@@ -33,6 +32,7 @@ class _LivePageState extends State<LivePage> {
   String? activeRoomId;
   String selectedCameraEffect = 'Natural';
   String selectedLiveMode = 'standard';
+  int _startDelaySeconds = 0;
 
   @override
   void initState() {
@@ -86,6 +86,28 @@ class _LivePageState extends State<LivePage> {
     }
     if (!mounted) return;
     setState(() => _previewMicrophoneMuted = !_previewMicrophoneMuted);
+  }
+
+  Future<void> _showTimerOptions() async {
+    final selected = await showDialog<int>(
+      context: context,
+      builder: (dialogContext) => SimpleDialog(
+        title: const Text('Live Start Timer'),
+        children: [0, 3, 5, 10].map((seconds) => SimpleDialogOption(
+          onPressed: () => Navigator.pop(dialogContext, seconds),
+          child: Row(
+            children: [
+              Icon(_startDelaySeconds == seconds ? Icons.radio_button_checked : Icons.radio_button_unchecked, color: humPink),
+              const SizedBox(width: 10),
+              Text(seconds == 0 ? 'Start immediately' : '$seconds seconds'),
+            ],
+          ),
+        )).toList(),
+      ),
+    );
+    if (selected != null && mounted) {
+      setState(() => _startDelaySeconds = selected);
+    }
   }
 
   Future<void> _switchPreviewCamera() async {
@@ -174,6 +196,11 @@ class _LivePageState extends State<LivePage> {
     setState(() => isStarting = true);
 
     try {
+      if (_startDelaySeconds > 0) {
+        _showMessage('Live will start in $_startDelaySeconds seconds.');
+        await Future.delayed(Duration(seconds: _startDelaySeconds));
+        if (!mounted) return;
+      }
       // Prevent the same host from creating multiple active rooms.
       final existing = await _firestore
           .collection('live_rooms')
@@ -365,7 +392,7 @@ class _LivePageState extends State<LivePage> {
                 const Align(
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    'Live camera effect',
+                    'Filter & Beauty',
                     style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
                   ),
                 ),
@@ -397,6 +424,30 @@ class _LivePageState extends State<LivePage> {
                     'Selected effect is applied to the broadcast when you start streaming.',
                     style: TextStyle(color: Colors.white70, fontSize: 11),
                   ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: isStarting || isLive ? null : _showTimerOptions,
+                      icon: const Icon(Icons.timer, color: Colors.white),
+                      label: Text(_startDelaySeconds == 0 ? 'Timer' : '${_startDelaySeconds}s Timer', style: const TextStyle(color: Colors.white)),
+                      style: OutlinedButton.styleFrom(side: const BorderSide(color: Colors.white70)),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: isStarting || isLive ? null : () => setState(() => selectedCameraEffect = 'Bright'),
+                      icon: const Icon(Icons.filter, color: Colors.white),
+                      label: const Text('Filter', style: TextStyle(color: Colors.white)),
+                      style: OutlinedButton.styleFrom(side: const BorderSide(color: Colors.white70)),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: isStarting || isLive ? null : () => setState(() => selectedCameraEffect = 'Beauty'),
+                      icon: const Icon(Icons.face_retouching_natural, color: Colors.white),
+                      label: const Text('Beauty', style: TextStyle(color: Colors.white)),
+                      style: OutlinedButton.styleFrom(side: const BorderSide(color: Colors.white70)),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 8),
                 Text(!_microphoneReady ? 'Microphone permission: Not enabled' : (_previewMicrophoneMuted ? 'Microphone: Muted for live' : 'Microphone: Ready for live'), style: const TextStyle(color: Colors.white, fontSize: 12)),
