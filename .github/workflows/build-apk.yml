@@ -76,24 +76,40 @@ jobs:
           import cairosvg
           from PIL import Image
           import re
+
           source = Path('assets/branding/hum_live_approved_icon.svg')
           if not source.exists():
               raise SystemExit('Approved HUM LIVE launcher artwork is missing')
           rendered = Path('/tmp/hum_live_launcher.png')
           cairosvg.svg2png(url=str(source), write_to=str(rendered), output_width=1024, output_height=1024)
+
           sizes = {'mipmap-mdpi':48, 'mipmap-hdpi':72, 'mipmap-xhdpi':96, 'mipmap-xxhdpi':144, 'mipmap-xxxhdpi':192}
           for folder, size in sizes.items():
-              target = Path('android/app/src/main/res') / folder / 'ic_launcher.png'
-              target.parent.mkdir(parents=True, exist_ok=True)
+              target_dir = Path('android/app/src/main/res') / folder
+              target_dir.mkdir(parents=True, exist_ok=True)
               with Image.open(rendered) as image:
-                  image.resize((size, size), Image.Resampling.LANCZOS).save(target, format='PNG', optimize=True)
+                  resized = image.resize((size, size), Image.Resampling.LANCZOS)
+                  resized.save(target_dir / 'ic_launcher.png', format='PNG', optimize=True)
+                  resized.save(target_dir / 'ic_launcher_round.png', format='PNG', optimize=True)
+
+          # Remove generated adaptive-icon XML so it cannot override the approved transparent PNG artwork.
+          res = Path('android/app/src/main/res')
+          for name in ('ic_launcher.xml', 'ic_launcher_round.xml'):
+              for xml in res.rglob(name):
+                  if 'mipmap-anydpi' in str(xml):
+                      xml.unlink()
+
           manifest = Path('android/app/src/main/AndroidManifest.xml')
-          text = manifest.read_text()
-          text, count = re.subn(r'android:icon="[^"]+"', 'android:icon="@mipmap/ic_launcher"', text, count=1)
-          if count == 0:
-              text = text.replace('<application', '<application android:icon="@mipmap/ic_launcher"', 1)
-          manifest.write_text(text)
-          print('Approved HUM LIVE launcher icon installed.')
+          content = manifest.read_text()
+          for attr in ('android:icon', 'android:roundIcon'):
+              pattern = rf'{attr}="[^"]+"'
+              content, count = re.subn(pattern, f'{attr}="@mipmap/ic_launcher"', content, count=1)
+              if count == 0 and attr == 'android:icon':
+                  content = content.replace('<application', '<application android:icon="@mipmap/ic_launcher"', 1)
+              elif count == 0 and attr == 'android:roundIcon':
+                  content = content.replace('android:icon="@mipmap/ic_launcher"', 'android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher"', 1)
+          manifest.write_text(content)
+          print('Approved transparent HUM LIVE heart icon applied to launcher and round icon resources.')
           PY
 
       - name: Add camera and microphone permissions
