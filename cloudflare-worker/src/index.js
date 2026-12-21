@@ -12,6 +12,7 @@ import { assignNumericUserId } from "./profile-id-service.js";
 import { seedApprovedDiscoverGames } from "./discover-game-seed-service.js";
 import { invitePkOpponent, respondPkInvitation, markPkHostReady, settlePkBattle, updatePkViewerPresence } from "./pk-battle-service.js";
 import { handleAgoraRtcWebhook, registerAgoraUid } from "./agora-rtc-webhook-service.js";
+import { inviteMultiGuest, respondMultiGuest } from "./multi-guest-service.js";
 import {
   countFirestoreCollection,
   getFirestoreAccessToken,
@@ -606,6 +607,28 @@ export default {
           status === 409 ? "PK Battle is not ready for Host confirmation." :
           status === 503 ? "PK Battle service is not configured." :
           "Could not confirm PK Host readiness." }, status);
+      }
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/multi-guest/invite") {
+      try {
+        const { uid } = await verifyFirebaseToken(request, env);
+        const body = await request.json();
+        return json(await inviteMultiGuest({ uid, roomId: body.roomId, targetUserId: body.targetUserId, env }));
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 : error.status || (error instanceof TypeError ? 400 : 500);
+        return json({ error: status === 401 ? "Authentication required." : error.message || "Could not send guest invitation." }, status);
+      }
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/multi-guest/respond") {
+      try {
+        const { uid } = await verifyFirebaseToken(request, env);
+        const body = await request.json();
+        return json(await respondMultiGuest({ uid, roomId: body.roomId, accept: body.accept, env }));
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 : error.status || (error instanceof TypeError ? 400 : 500);
+        return json({ error: status === 401 ? "Authentication required." : error.message || "Could not respond to guest invitation." }, status);
       }
     }
 
