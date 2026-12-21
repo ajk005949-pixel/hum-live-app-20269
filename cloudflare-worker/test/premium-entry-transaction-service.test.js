@@ -115,6 +115,21 @@ test("Premium entry accepts the minimum custom price of one Coin", async () => {
   } finally { harness.restore(); }
 });
 
+test("Premium entry accepts manually entered prices such as 20, 30, 40, 50, and 75 Coins", async () => {
+  for (const price of [20, 30, 40, 50, 75, 125]) {
+    const harness = makeHarness({ coinPrice: price, balance: price });
+    try {
+      const result = await purchasePremiumRoomEntry({
+        uid: "viewer-user", roomId: "room-1",
+        idempotencyKey: "premium-entry-price-" + String(price).padStart(4, "0"), env,
+      });
+      assert.equal(result.status, "completed");
+      assert.equal(result.coinPrice, price);
+      assert.equal(result.remainingCoinBalance, 0);
+      assert.equal(harness.commitCount, 1);
+    } finally { harness.restore(); }
+  }
+});
 test("Premium entry rejects a price above one million Coins without financial writes", async () => {
   const harness = makeHarness({ coinPrice: 1_000_001, balance: 2_000_000 });
   try {
