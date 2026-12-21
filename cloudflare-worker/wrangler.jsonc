@@ -3,12 +3,19 @@
   "name": "hum-live-agora-token",
   "main": "src/index.js",
   "compatibility_date": "2026-12-17",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
   "vars": {
     "FIREBASE_PROJECT_ID": "hum-live-41aa8",
     "AGORA_APP_ID": "21c3696a43fd443bb804511b979944d5"
   },
   "observability": {
     "enabled": true
+  },
+  "triggers": {
+    "crons": [
+      "* * * * *"
+    ]
   }
 }
