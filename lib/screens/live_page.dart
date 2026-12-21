@@ -359,6 +359,28 @@ class _LivePageState extends State<LivePage> {
     );
   }
 
+  Widget _previewTool(IconData icon, String label, VoidCallback? onPressed) {
+    return Material(
+      color: Colors.black54,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onPressed,
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, color: Colors.white, size: 17),
+              const SizedBox(width: 5),
+              Text(label, style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _modeChip(String value, String label, IconData icon, bool isLive) {
     final selected = selectedLiveMode == value;
     return Expanded(
@@ -486,37 +508,21 @@ class _LivePageState extends State<LivePage> {
                                     ),
                             ),
                           Positioned(
-                            top: 12,
-                            left: 12,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                              decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(20)),
-                              child: const Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(Icons.circle, color: Colors.redAccent, size: 8),
-                                  SizedBox(width: 6),
-                                  Text('GO LIVE PREVIEW', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold)),
-                                ],
-                              ),
-                            ),
-                          ),
-                          Positioned(
                             left: 10,
-                            bottom: 10,
-                            child: IconButton.filled(
-                              tooltip: _previewMicrophoneMuted ? 'Unmute microphone' : 'Mute microphone',
-                              onPressed: _previewLoading ? null : _togglePreviewMicrophone,
-                              icon: Icon(_previewMicrophoneMuted ? Icons.mic_off : Icons.mic),
-                            ),
-                          ),
-                          Positioned(
-                            right: 10,
                             top: 10,
-                            child: IconButton.filled(
-                              tooltip: 'Switch front/rear camera',
-                              onPressed: _previewLoading ? null : _switchPreviewCamera,
-                              icon: const Icon(Icons.flip_camera_android),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                _previewTool(Icons.cameraswitch_outlined, 'Camera', _previewLoading || _availableCameras.length < 2 ? null : _switchPreviewCamera),
+                                const SizedBox(height: 8),
+                                _previewTool(Icons.filter_alt_outlined, 'Filter', isStarting ? null : () => setState(() {
+                                  selectedCameraEffect = selectedCameraEffect == 'Bright' ? 'Natural' : 'Bright';
+                                })),
+                                const SizedBox(height: 8),
+                                _previewTool(Icons.face_retouching_natural, 'Beauty', isStarting ? null : () => setState(() {
+                                  selectedCameraEffect = selectedCameraEffect == 'Beauty' ? 'Natural' : 'Beauty';
+                                })),
+                              ],
                             ),
                           ),
                           if (_previewReady)
@@ -533,33 +539,6 @@ class _LivePageState extends State<LivePage> {
                       ),
                     ),
                     const SizedBox(height: 10),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
-                      decoration: BoxDecoration(color: const Color(0xFF302530), borderRadius: BorderRadius.circular(16)),
-                      child: Row(
-                        children: [
-                                                    _cameraAction(
-                            icon: Icons.filter_alt_outlined,
-                            label: 'Filter',
-                            onPressed: isLive || isStarting ? null : () => setState(() {
-                              selectedCameraEffect = selectedCameraEffect == 'Bright' ? 'Natural' : 'Bright';
-                            }),
-                          ),
-                          _cameraAction(
-                            icon: Icons.face_retouching_natural,
-                            label: 'Beauty',
-                            onPressed: isLive || isStarting ? null : () => setState(() {
-                              selectedCameraEffect = selectedCameraEffect == 'Beauty' ? 'Natural' : 'Beauty';
-                            }),
-                          ),
-                          _cameraAction(
-                            icon: Icons.cameraswitch_outlined,
-                            label: 'Camera',
-                            onPressed: isLive || isStarting || _availableCameras.length < 2 ? null : _switchPreviewCamera,
-                          ),
-                        ],
-                      ),
-                    ),
                     const SizedBox(height: 14),
                     const Text('Choose Live Mode', style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 8),
