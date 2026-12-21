@@ -264,3 +264,24 @@ export async function countFirestoreCollection(
   }
   return count;
 }
+
+
+/** Server-authorized merge write for one project-local Firestore document. */
+export async function patchFirestoreDocument(env, accessToken, collectionId, documentId, fields, fetchImpl = fetch) {
+  if (typeof collectionId !== "string" || !/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(collectionId) ||
+      typeof documentId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(documentId) ||
+      !fields || typeof fields !== "object" || Array.isArray(fields)) {
+    throw new TypeError("Invalid Firestore document patch.");
+  }
+  const fieldNames = Object.keys(fields);
+  if (!fieldNames.length || fieldNames.some((name) => !/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(name))) {
+    throw new TypeError("Invalid Firestore patch fields.");
+  }
+  const mask = fieldNames.map((name) => "updateMask.fieldPaths=" + encodeURIComponent(name)).join("&");
+  return firestoreRequest(
+    `${databaseRoot(env)}/documents/${encodeURIComponent(collectionId)}/${encodeURIComponent(documentId)}?${mask}`,
+    accessToken,
+    { method: "PATCH", body: JSON.stringify({ fields }) },
+    fetchImpl,
+  );
+}
