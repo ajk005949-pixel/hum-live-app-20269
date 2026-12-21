@@ -155,6 +155,15 @@ class _LivePageState extends State<LivePage> {
     final user = _auth.currentUser;
     final effectiveMode = mode ?? selectedLiveMode;
 
+    if (effectiveMode == 'premium') {
+      final enteredPrice = int.tryParse(_premiumPriceController.text.trim());
+      if (enteredPrice == null || enteredPrice < 1 || enteredPrice > 1000000) {
+        _showMessage('Enter a Premium price between 1 and 1,000,000 Coins.');
+        return;
+      }
+      selectedPremiumPrice = enteredPrice;
+    }
+
     if (user == null) {
       _showMessage('Please sign in first.');
       return;
@@ -236,7 +245,7 @@ class _LivePageState extends State<LivePage> {
         await roomRef.update({
           'premiumEntryEnabled': true,
           'premiumEntryPrice': selectedPremiumPrice,
-          'premiumRoomName': hostName.trim().isEmpty ? 'HUM LIVE Premium' : hostName.trim().substring(0, hostName.trim().length.clamp(1, 50)),
+          'premiumRoomName': hostName.trim().isEmpty ? 'HUM LIVE Premium' : (hostName.trim().length > 50 ? hostName.trim().substring(0, 50) : hostName.trim()),
           'premiumRoomDescription': '',
           'premiumEntryUpdatedAt': FieldValue.serverTimestamp(),
           'premiumStartedAt': FieldValue.serverTimestamp(),
@@ -298,10 +307,12 @@ class _LivePageState extends State<LivePage> {
         children: [
           const Text('Premium Entry Price', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
           const SizedBox(height: 7),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: _premiumPriceOptions.map((price) => ChoiceChip(
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: _premiumPriceOptions.map((price) => Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: ChoiceChip(
               label: Text('$price'),
               selected: selectedPremiumPrice == price && _premiumPriceController.text == '$price',
               onSelected: (_) => setState(() {
@@ -312,9 +323,11 @@ class _LivePageState extends State<LivePage> {
               backgroundColor: Colors.white12,
               labelStyle: TextStyle(color: selectedPremiumPrice == price && _premiumPriceController.text == '$price' ? humPink : Colors.white, fontSize: 11, fontWeight: FontWeight.w600),
               showCheckmark: false,
-              visualDensity: VisualDensity.compact,
-              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            )).toList(),
+                  visualDensity: VisualDensity.compact,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+              )).toList(),
+            ),
           ),
           const SizedBox(height: 8),
           TextField(
