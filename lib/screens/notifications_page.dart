@@ -169,7 +169,11 @@ class _NotificationsPageState extends State<NotificationsPage> {
         await Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (_) => LiveRoomPage(roomId: roomId, isHost: true),
+            builder: (_) => LiveRoomPage(
+              roomId: (result['roomId'] ?? '').toString(),
+              opponentRoomId: (result['opponentRoomId'] ?? '').toString(),
+              isHost: true,
+            ),
           ),
         );
       } else {
