@@ -91,7 +91,7 @@ export async function handleAgoraRtcWebhook({ request, env }) {
   const accessToken = await getFirestoreAccessToken(env);
   const noticeDocumentId = await digestId(String(notice.noticeId));
   try {
-    await getFirestoreDocument(env, token, "agora_webhook_notices/" + noticeDocumentId);
+    await getFirestoreDocument(env, accessToken, "agora_webhook_notices/" + noticeDocumentId);
     return { ok: true, accepted: true, duplicate: true };
   } catch (error) {
     if (error.status !== 404) throw error;
