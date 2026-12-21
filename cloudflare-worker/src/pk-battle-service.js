@@ -5,6 +5,7 @@ import {
   commitFirestoreTransaction,
   getFirestoreAccessToken,
   queryFirestoreCollection,
+  patchFirestoreDocument,
 } from "./firestore-admin.js";
 
 const docName = (projectId, collection, id) =>
@@ -241,6 +242,42 @@ export async function markPkHostReady({ uid: actorUid, battleId: rawBattleId, en
   }
 }
 
+
+
+/**
+ * Record an authenticated viewer heartbeat in a server-owned presence document.
+ * Host UIDs are never counted as viewers. Clients cannot submit timestamps or counts.
+ */
+export async function updatePkViewerPresence({ viewerUid, battleId: rawBattleId, roomId: rawRoomId, active = true, env, now = Date.now() }) {
+  assertConfigured(env);
+  const viewer = uid(viewerUid, "viewerUid");
+  const battleId = typeof rawBattleId === "string" && /^pk_[A-Za-z0-9_-]{1,64}$/.test(rawBattleId)
+    ? rawBattleId : (() => { throw new TypeError("battleId is invalid."); })();
+  const id = roomId(rawRoomId);
+  if (typeof active !== "boolean") throw new TypeError("active must be boolean.");
+  const accessToken = await getFirestoreAccessToken(env);
+  const battleName = docName(env.FIREBASE_PROJECT_ID, "pk_battles", battleId);
+  const roomName = docName(env.FIREBASE_PROJECT_ID, "live_rooms", id);
+  const docs = await readDocs(env, accessToken, [battleName, roomName]);
+  const battle = decode(docs.get(battleName));
+  const room = decode(docs.get(roomName));
+  if (!battle || !room || !["roomAId", "roomBId"].some((field) => battle[field] === id) ||
+      room.pkBattleId !== battleId || room.status !== "live" || battle.status !== "live" ||
+      [battle.hostAUid, battle.hostBUid].includes(viewer)) {
+    throw Object.assign(new Error("Viewer is not an eligible audience member for this active PK Battle."), { status: 403 });
+  }
+  if (Date.parse(battle.endsAt || "") <= now) {
+    throw Object.assign(new Error("PK Battle audience presence is closed."), { status: 409 });
+  }
+  const presenceId = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(battleId + ":" + id + ":" + viewer))
+    .then((buffer) => [...new Uint8Array(buffer)].map((byte) => byte.toString(16).padStart(2, "0")).join(""));
+  const fields = {
+    battleId, roomId: id, viewerUid: viewer,
+    active, lastSeenAt: new Date(now).toISOString(),
+  };
+  await patchFirestoreDocument(env, accessToken, "pk_battle_presence", presenceId, fields);
+  return { ok: true, active, heartbeatAt: fields.lastSeenAt };
+}
 
 /**
  * Settle a PK Battle from server-created gift_transactions only.
