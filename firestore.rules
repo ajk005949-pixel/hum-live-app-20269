@@ -293,6 +293,23 @@ service cloud.firestore {
         allow delete: if signedIn() && request.auth.uid == userId;
         allow update: if false;
       }
+
+      // Notification documents are created only by trusted backend services.
+      // A user may read their own notifications and mark them as read only.
+      match /notifications/{notificationId} {
+        allow get, list: if signedIn() && request.auth.uid == userId;
+
+        allow update: if signedIn()
+          && request.auth.uid == userId
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'read', 'isRead', 'readAt'
+          ])
+          && request.resource.data.read == true
+          && request.resource.data.isRead == true
+          && request.resource.data.readAt == request.time;
+
+        allow create, delete: if false;
+      }
     }
 
     // Public, email-free profile documents used by Explore.
