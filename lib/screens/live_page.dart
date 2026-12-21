@@ -31,6 +31,9 @@ class _LivePageState extends State<LivePage> {
   String? activeRoomId;
   String selectedCameraEffect = 'Natural';
   String selectedLiveMode = 'standard';
+  final TextEditingController _premiumPriceController = TextEditingController(text: '10');
+  int selectedPremiumPrice = 10;
+  static const List<int> _premiumPriceOptions = [10, 20, 30, 50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1500, 2000];
 
   @override
   void initState() {
@@ -229,6 +232,17 @@ class _LivePageState extends State<LivePage> {
         'seats': seats,
       });
 
+      if (effectiveMode == 'premium') {
+        await roomRef.update({
+          'premiumEntryEnabled': true,
+          'premiumEntryPrice': selectedPremiumPrice,
+          'premiumRoomName': hostName.trim().isEmpty ? 'HUM LIVE Premium' : hostName.trim().substring(0, hostName.trim().length.clamp(1, 50)),
+          'premiumRoomDescription': '',
+          'premiumEntryUpdatedAt': FieldValue.serverTimestamp(),
+          'premiumStartedAt': FieldValue.serverTimestamp(),
+        });
+      }
+
       if (!mounted) return;
 
       setState(() { activeRoomId = roomRef.id; });
@@ -267,7 +281,69 @@ class _LivePageState extends State<LivePage> {
   @override
   void dispose() {
     _previewController?.dispose();
+    _premiumPriceController.dispose();
     super.dispose();
+  }
+
+  Widget _buildPremiumPricePicker() {
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: const Color(0xFF302530),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: humPink.withValues(alpha: 0.5)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Premium Entry Price', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
+          const SizedBox(height: 7),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: _premiumPriceOptions.map((price) => ChoiceChip(
+              label: Text('$price'),
+              selected: selectedPremiumPrice == price && _premiumPriceController.text == '$price',
+              onSelected: (_) => setState(() {
+                selectedPremiumPrice = price;
+                _premiumPriceController.text = '$price';
+              }),
+              selectedColor: humLightPink,
+              backgroundColor: Colors.white12,
+              labelStyle: TextStyle(color: selectedPremiumPrice == price && _premiumPriceController.text == '$price' ? humPink : Colors.white, fontSize: 11, fontWeight: FontWeight.w600),
+              showCheckmark: false,
+              visualDensity: VisualDensity.compact,
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            )).toList(),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _premiumPriceController,
+            keyboardType: TextInputType.number,
+            style: const TextStyle(color: Colors.white, fontSize: 13),
+            decoration: InputDecoration(
+              hintText: 'Enter custom Coins amount',
+              hintStyle: const TextStyle(color: Colors.white60, fontSize: 12),
+              suffixText: 'Coins',
+              suffixStyle: const TextStyle(color: Colors.white70),
+              filled: true,
+              fillColor: Colors.black26,
+              isDense: true,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+            ),
+            onChanged: (value) {
+              final parsed = int.tryParse(value);
+              if (parsed != null && parsed >= 1 && parsed <= 1000000) {
+                selectedPremiumPrice = parsed;
+              }
+            },
+          ),
+          const SizedBox(height: 3),
+          const Text('Choose a preset or enter 1–1,000,000 Coins.', style: TextStyle(color: Colors.white60, fontSize: 10)),
+        ],
+      ),
+    );
   }
 
   Widget _modeChip(String value, String label, IconData icon, bool isLive) {
@@ -359,7 +435,10 @@ class _LivePageState extends State<LivePage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const SizedBox(height: 12),
+                    if (!isLive && selectedLiveMode == 'premium') ...[
+                      _buildPremiumPricePicker(),
+                      const SizedBox(height: 10),
+                    ],
                     Container(
                       height: previewHeight,
                       clipBehavior: Clip.antiAlias,
