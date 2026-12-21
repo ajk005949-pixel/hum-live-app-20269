@@ -1268,10 +1268,27 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
-                      'You are watching live',
-                      style: TextStyle(color: Colors.white70),
-                    ),
+                    if (_isGuestPublisher) ...[
+                      IconButton.filled(
+                        onPressed: _joined ? _toggleMicrophone : null,
+                        icon: Icon(_muted ? Icons.mic_off : Icons.mic),
+                        tooltip: 'Mute microphone',
+                      ),
+                      IconButton.filled(
+                        onPressed: _joined ? _toggleCamera : null,
+                        icon: Icon(_cameraOff ? Icons.videocam_off : Icons.videocam),
+                        tooltip: 'Turn camera on/off',
+                      ),
+                      IconButton.filled(
+                        onPressed: _joined ? _switchCamera : null,
+                        icon: const Icon(Icons.cameraswitch),
+                        tooltip: 'Switch camera',
+                      ),
+                    ] else
+                      const Text(
+                        'You are watching live',
+                        style: TextStyle(color: Colors.white70),
+                      ),
                     FilledButton.icon(
                       onPressed: !_joined || _ending
                           ? null
