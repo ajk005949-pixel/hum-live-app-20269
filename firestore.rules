@@ -400,6 +400,29 @@ service cloud.firestore {
       allow update: if false;
     }
 
+    // PK invitations are private to the two Hosts; clients cannot create or mutate them.
+    match /pk_invitations/{invitationId} {
+      allow get, list: if signedIn()
+        && (resource.data.fromUid == request.auth.uid
+          || resource.data.toUid == request.auth.uid);
+      allow create, update, delete: if false;
+    }
+
+    // Battle metadata and results are server-owned. Active room viewers can
+    // read the timer/result state; after a room ends, only its two Hosts can read it.
+    match /pk_battles/{battleId} {
+      allow get, list: if signedIn()
+        && (
+          resource.data.hostAUid == request.auth.uid
+          || resource.data.hostBUid == request.auth.uid
+          || (
+            exists(/databases/$(database)/documents/live_rooms/$(resource.data.roomId))
+            && get(/databases/$(database)/documents/live_rooms/$(resource.data.roomId)).data.status == 'live'
+          )
+        );
+      allow create, update, delete: if false;
+    }
+
     match /live_rooms/{roomId} {
       // Public active rooms are discoverable; completed sessions are private to their host.
       allow read: if signedIn()
