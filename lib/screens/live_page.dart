@@ -211,10 +211,6 @@ class _LivePageState extends State<LivePage> {
         _showMessage('Please enter your live title.');
         return;
       }
-      await _firestore.collection('users').doc(user.uid).set({
-        'liveTitlePreference': effectiveTitle,
-        'updatedAt': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
       final effectiveMode = switch (_selectedMode) {
         'Premium Live' => 'premium',
         'PK' => 'pk',
@@ -241,9 +237,7 @@ class _LivePageState extends State<LivePage> {
         'hostUid': user.uid,
         'hostName': hostName,
         'country': country,
-        'status': effectiveMode == 'premium' ? 'setup' : 'live',
-        'liveMode': effectiveMode,
-        'multiGuestEnabled': effectiveMode == 'multi_guest',
+        'status': 'live',
         'createdAt': FieldValue.serverTimestamp(),
         'seats': seats,
       });
@@ -268,10 +262,6 @@ class _LivePageState extends State<LivePage> {
           _showMessage('Premium entry settings were not enabled. Premium Live was not started.');
           return;
         }
-        await roomRef.update({
-          'status': 'live',
-          'premiumActivatedAt': FieldValue.serverTimestamp(),
-        });
       }
 
       if (!mounted) return;
