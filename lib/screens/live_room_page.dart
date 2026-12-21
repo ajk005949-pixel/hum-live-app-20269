@@ -40,6 +40,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
   bool _joined = false;
   bool _muted = false;
   bool _cameraOff = false;
+  String _cameraEffectName = 'Natural';
   bool _ending = false;
   bool _premiumEntryRequired = false;
   bool _purchasingEntry = false;
@@ -166,6 +167,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
         throw Exception('This live room has already ended.');
       }
       final roomData = room.data() ?? <String, dynamic>{};
+      _cameraEffectName = (roomData['cameraEffect'] ?? 'Natural').toString();
       final premiumEnabled = roomData['premiumEntryEnabled'] == true;
       final premiumStartedAt = roomData['premiumStartedAt'];
       if (premiumEnabled && premiumStartedAt is Timestamp) {
@@ -232,6 +234,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
 
       await engine.initialize(RtcEngineContext(appId: appId));
       await engine.enableVideo();
+      await _applyCameraEffect(engine, _cameraEffectName);
       await engine.enableAudio();
 
       _eventHandler = RtcEngineEventHandler(
@@ -297,6 +300,49 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
         });
       }
       await _disposeEngine();
+    }
+  }
+
+  Future<void> _applyCameraEffect(RtcEngine engine, String effect) async {
+    final normalized = effect.trim().toLowerCase();
+    if (normalized == 'natural' || normalized.isEmpty) {
+      await engine.setBeautyEffectOptions(
+        enabled: false,
+        options: const BeautyOptions(),
+      );
+      return;
+    }
+
+    final options = switch (normalized) {
+      'bright' => const BeautyOptions(
+          lighteningLevel: 0.65,
+          smoothnessLevel: 0.15,
+          rednessLevel: 0.10,
+        ),
+      'smooth' => const BeautyOptions(
+          lighteningLevel: 0.25,
+          smoothnessLevel: 0.70,
+          rednessLevel: 0.08,
+        ),
+      'beauty' => const BeautyOptions(
+          lighteningLevel: 0.50,
+          smoothnessLevel: 0.50,
+          rednessLevel: 0.18,
+        ),
+      _ => const BeautyOptions(),
+    };
+    try {
+      await engine.setBeautyEffectOptions(enabled: true, options: options);
+      debugPrint('HUM LIVE camera effect applied: $effect');
+    } catch (error) {
+      debugPrint('HUM LIVE camera effect unavailable on this device: $error');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('This camera effect is not supported on this device. Natural mode remains available.'),
+          ),
+        );
+      }
     }
   }
 
