@@ -401,33 +401,4 @@ export async function settlePkBattle({ battleId: rawBattleId, env, now = Date.no
     await abortFirestoreTransaction(env, accessToken, tx.transaction).catch(() => {});
     throw error;
   }
-  const winnerIsA = giftCoinsA > giftCoinsB;
-  const result = {
-    outcome: "winner",
-    winnerUid: winnerIsA ? battle.hostAUid : battle.hostBUid,
-    winnerRoomId: winnerIsA ? battle.roomAId : battle.roomBId,
-    loserUid: winnerIsA ? battle.hostBUid : battle.hostAUid,
-    loserRoomId: winnerIsA ? battle.roomBId : battle.roomAId,
-    giftCoinsA, giftCoinsB,
-    tieBreakMethod: "verified_gift_coins",
-    settledAt: new Date(now).toISOString(),
-  };
-  const tx = await beginFirestoreTransaction(env, accessToken);
-  if (!tx?.transaction) throw new Error("Could not start PK settlement transaction.");
-  try {
-    const latestDocs = await readDocs(env, accessToken, [battleName], tx.transaction);
-    const latest = decode(latestDocs.get(battleName));
-    if (!latest) throw Object.assign(new Error("PK Battle not found."), { status: 404 });
-    if (latest.status === "settled" && latest.result) {
-      await abortFirestoreTransaction(env, accessToken, tx.transaction).catch(() => {});
-      return { ok: true, status: "settled", alreadySettled: true, ...latest.result };
-    }
-    await commitFirestoreTransaction(env, accessToken, tx.transaction, [
-      update(battleName, { status: "settled", settlementStatus: "complete", result, ...result }),
-    ]);
-    return { ok: true, status: "settled", alreadySettled: false, ...result };
-  } catch (error) {
-    await abortFirestoreTransaction(env, accessToken, tx.transaction).catch(() => {});
-    throw error;
-  }
 }
