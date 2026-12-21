@@ -46,6 +46,21 @@ function firestoreValue(value) {
   return null;
 }
 
+
+function firestoreMap(fields) {
+  return {
+    mapValue: {
+      fields: Object.fromEntries(Object.entries(fields).map(([key, value]) => [
+        key,
+        value === null ? { nullValue: null } :
+          typeof value === "string" ? { stringValue: value } :
+          typeof value === "boolean" ? { booleanValue: value } :
+          { stringValue: String(value) },
+      ])),
+    },
+  };
+}
+
 async function verifyFirebaseToken(request, env) {
   const auth = request.headers.get("authorization") || "";
   const match = auth.match(/^Bearer\s+(.+)$/i);
@@ -581,7 +596,7 @@ export default {
         seats[seatId] = { ...seat, uid: null, name: null, inviteUid: inviteeUid, inviteId, status: "invited" };
         const timestamp = new Date().toISOString();
         await commitFirestoreTransaction(env, accessToken, transaction.transaction, [
-          { update: { name: roomPath, fields: { seats: { mapValue: { fields: Object.fromEntries(Object.entries(seats).map(([key,value]) => [key, { mapValue: { fields: Object.fromEntries(Object.entries(value).map(([field,val]) => [field, val === null ? { nullValue: null } : typeof val === "string" ? { stringValue: val } : { booleanValue: Boolean(val) }])) } }])) } } }, updateMask: { fieldPaths: ["seats"] } },
+          { update: { name: roomPath, fields: { seats: firestoreMap(seats) } }, updateMask: { fieldPaths: ["seats"] } },
           { create: { name: invitePath, fields: {
             inviteId: { stringValue: inviteId }, roomId: { stringValue: roomId }, seatId: { stringValue: seatId },
             hostUid: { stringValue: uid }, inviteeUid: { stringValue: inviteeUid },
@@ -658,7 +673,7 @@ export default {
         }
         const decisionAt = new Date().toISOString();
         await commitFirestoreTransaction(env, accessToken, transaction.transaction, [
-          { update: { name: roomPath, fields: { seats: { mapValue: { fields: Object.fromEntries(Object.entries(seats).map(([key,value]) => [key, { mapValue: { fields: Object.fromEntries(Object.entries(value).map(([field,val]) => [field, val === null ? { nullValue: null } : { stringValue: String(val) }])) } }])) } } }, updateMask: { fieldPaths: ["seats"] } },
+          { update: { name: roomPath, fields: { seats: firestoreMap(seats) } }, updateMask: { fieldPaths: ["seats"] } },
           { update: { name: invitePath, fields: { status: { stringValue: decision === "accept" ? "accepted" : "declined" }, respondedAt: { timestampValue: decisionAt } } }, updateMask: { fieldPaths: ["status", "respondedAt"] } }
         ]);
         return json({ ok: true, decision, roomId: invite.roomId, seatId: invite.seatId });
