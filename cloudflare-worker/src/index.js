@@ -11,6 +11,7 @@ import {
 import { assignNumericUserId } from "./profile-id-service.js";
 import { seedApprovedDiscoverGames } from "./discover-game-seed-service.js";
 import { invitePkOpponent, respondPkInvitation, markPkHostReady, settlePkBattle, updatePkViewerPresence } from "./pk-battle-service.js";
+import { handleAgoraRtcWebhook, registerAgoraUid } from "./agora-rtc-webhook-service.js";
 import {
   countFirestoreCollection,
   getFirestoreAccessToken,
@@ -107,6 +108,19 @@ export default {
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/health") {
       return json({ ok: true, service: "HUM LIVE API Worker" });
+    }
+
+    if (request.method === "POST" && url.pathname === "/webhooks/agora/rtc") {
+      try {
+        const result = await handleAgoraRtcWebhook({ request, env });
+        return json(result, 200);
+      } catch (error) {
+        const status = error.status || 500;
+        return json({ error: status === 401 ? "Invalid Agora webhook signature." :
+          status === 400 ? "Invalid Agora webhook payload." :
+          status === 503 ? "Agora webhook is not configured." :
+          "Agora webhook could not be processed." }, status);
+      }
     }
 
     if (request.method === "POST" && url.pathname === "/api/profile/user-id") {
@@ -692,6 +706,12 @@ export default {
         now + tokenExpirySeconds,
         now + tokenExpirySeconds
       );
+      if (room.pkBattleId) {
+        if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+          return json({ error: "PK Battle presence verification is unavailable." }, 503);
+        }
+        await registerAgoraUid({ env, channelName, agoraUid, firebaseUid: uid });
+      }
 
       return json({
         appId: env.AGORA_APP_ID,
