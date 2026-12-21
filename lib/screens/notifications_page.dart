@@ -184,6 +184,33 @@ class _NotificationsPageState extends State<NotificationsPage> {
     }
   }
 
+  Future<void> _respondToMultiGuestInvitation(
+    QueryDocumentSnapshot<Map<String, dynamic>> notification,
+    bool accept,
+  ) async {
+    final roomId = notification.data()['roomId']?.toString() ?? '';
+    if (roomId.isEmpty) {
+      _showMessage('This guest invitation is invalid.');
+      return;
+    }
+    try {
+      final result = await HumLivePkApi().respondMultiGuest(roomId: roomId, accept: accept);
+      if (!mounted) return;
+      if (accept && result['status'] == 'accepted') {
+        await Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => LiveRoomPage(roomId: roomId, isHost: false),
+          ),
+        );
+      } else {
+        _showMessage(accept ? 'Guest invitation accepted.' : 'Guest invitation declined.');
+      }
+    } catch (error) {
+      if (mounted) _showMessage(error.toString().replaceFirst('FormatException: ', ''));
+    }
+  }
+
   void _showMessage(String message) {
     if (!mounted) return;
 
@@ -374,20 +401,20 @@ class _NotificationsPageState extends State<NotificationsPage> {
                           children: [
                             const SizedBox(height: 5),
                             Text(message),
-                            if (item['actionType'] == 'pk_invitation' && !isRead) ...[
+                            if ((item['actionType'] == 'pk_invitation' || item['actionType'] == 'multi_guest_invitation') && !isRead) ...[
                               const SizedBox(height: 10),
                               Row(
                                 children: [
                                   Expanded(
                                     child: OutlinedButton(
-                                      onPressed: () => _respondToPkInvitation(doc, false),
+                                      onPressed: () => item['actionType'] == 'multi_guest_invitation' ? _respondToMultiGuestInvitation(doc, false) : _respondToPkInvitation(doc, false),
                                       child: const Text('Reject'),
                                     ),
                                   ),
                                   const SizedBox(width: 8),
                                   Expanded(
                                     child: FilledButton(
-                                      onPressed: () => _respondToPkInvitation(doc, true),
+                                      onPressed: () => item['actionType'] == 'multi_guest_invitation' ? _respondToMultiGuestInvitation(doc, true) : _respondToPkInvitation(doc, true),
                                       style: FilledButton.styleFrom(backgroundColor: humPink),
                                       child: const Text('Accept'),
                                     ),
