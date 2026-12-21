@@ -229,15 +229,99 @@ class _ExplorePageState extends State<ExplorePage> {
             caption.contains(_search);
       }).toList();
 
+      if (_category == 'Gaming') {
+        const games = [
+          'PUBG Mobile',
+          'Free Fire',
+          'Roblox',
+          'Ludo STAR',
+          'Yalla Ludo',
+          '8 Ball Pool',
+        ];
+        final visibleGames = games.where((name) =>
+          _search.isEmpty || name.toLowerCase().contains(_search)).toList();
+        if (visibleGames.isEmpty) {
+          return const _FeedState(
+            icon: Icons.sports_esports_outlined,
+            title: 'No matching games',
+            subtitle: 'Try another game name.',
+          );
+        }
+        return Column(
+          children: [
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: visibleGames.length,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                crossAxisSpacing: 10,
+                mainAxisSpacing: 11,
+                childAspectRatio: .82,
+              ),
+              itemBuilder: (context, index) {
+                final name = visibleGames[index];
+                return Card(
+                  margin: EdgeInsets.zero,
+                  clipBehavior: Clip.antiAlias,
+                  color: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Container(
+                        width: 66,
+                        height: 66,
+                        decoration: BoxDecoration(
+                          color: humLightPink,
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        child: const Icon(Icons.sports_esports, color: humPink, size: 38),
+                      ),
+                      const SizedBox(height: 12),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: Text(name, textAlign: TextAlign.center,
+                          maxLines: 2, overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                      ),
+                      const SizedBox(height: 5),
+                      const Text('HUM LIVE Games',
+                        style: TextStyle(color: Colors.black54, fontSize: 11)),
+                    ],
+                  ),
+                );
+              },
+            ),
+            if (posts.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              const Align(
+                alignment: Alignment.centerLeft,
+                child: Text('Gaming videos and photos',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+              ),
+              const SizedBox(height: 9),
+              GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: posts.length,
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2,
+                  crossAxisSpacing: 10,
+                  mainAxisSpacing: 11,
+                  childAspectRatio: .68,
+                ),
+                itemBuilder: (context, index) => _postCard(posts[index]),
+              ),
+            ],
+          ],
+        );
+      }
       if (posts.isEmpty) {
-        return _FeedState(
-          icon: _category == 'Gaming'
-              ? Icons.sports_esports_outlined
-              : Icons.photo_library_outlined,
+        return const _FeedState(
+          icon: Icons.photo_library_outlined,
           title: 'Nothing to show yet',
-          subtitle: _category == 'Gaming'
-              ? 'Games and gaming clips will appear here.'
-              : 'Trending creator videos and photos will appear here.',
+          subtitle: 'Trending creator videos and photos will appear here.',
         );
       }
 

@@ -27,6 +27,8 @@ class _LivePageState extends State<LivePage> {
   bool _previewReady = false;
   bool _previewLoading = false;
   bool _microphoneReady = false;
+  bool _titleConfirmed = false;
+  bool _checkingSavedTitle = true;
   bool isStarting = false;
   bool isEnding = false;
   String? activeRoomId;
@@ -37,6 +39,49 @@ class _LivePageState extends State<LivePage> {
   void initState() {
     super.initState();
     _findMyActiveRoom();
+    _loadSavedLiveTitle();
+  }
+
+  Future<void> _loadSavedLiveTitle() async {
+    final user = _auth.currentUser;
+    if (user == null) {
+      if (mounted) setState(() => _checkingSavedTitle = false);
+      return;
+    }
+    try {
+      final profile = await _firestore.collection('users').doc(user.uid).get();
+      final saved = (profile.data()?['liveTitlePreference'] ?? '').toString().trim();
+      if (!mounted) return;
+      setState(() {
+        if (saved.isNotEmpty) {
+          titleController.text = saved;
+          _titleConfirmed = true;
+        }
+        _checkingSavedTitle = false;
+      });
+      if (saved.isNotEmpty) await _prepareCameraPreview();
+    } catch (error) {
+      debugPrint('Saved live title lookup failed: $error');
+      if (mounted) setState(() => _checkingSavedTitle = false);
+    }
+  }
+
+  Future<void> _confirmLiveTitle() async {
+    final user = _auth.currentUser;
+    final title = titleController.text.trim();
+    if (user == null) { _showMessage('Please sign in first.'); return; }
+    if (title.isEmpty) { _showMessage('Please enter your live title.'); return; }
+    try {
+      await _firestore.collection('users').doc(user.uid).set({
+        'liveTitlePreference': title,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+      if (!mounted) return;
+      setState(() => _titleConfirmed = true);
+      await _prepareCameraPreview();
+    } catch (error) {
+      _showMessage('Could not save your live title. Please try again.');
+    }
   }
 
   Future<void> _prepareCameraPreview() async {
@@ -117,6 +162,8 @@ class _LivePageState extends State<LivePage> {
           activeRoomId = result.docs.first.id;
           titleController.text =
               result.docs.first.data()['title']?.toString() ?? '';
+          _titleConfirmed = titleController.text.trim().isNotEmpty;
+          _checkingSavedTitle = false;
         });
       } else {
         setState(() {
@@ -193,17 +240,11 @@ class _LivePageState extends State<LivePage> {
               .toString();
 
       final country = (userData['country'] ?? 'Not set').toString();
-      final savedTitle = (userData['liveTitlePreference'] ?? userData['name'] ?? hostName).toString().trim();
+      final savedTitle = (userData['liveTitlePreference'] ?? '').toString().trim();
       final effectiveTitle = enteredTitle.isNotEmpty ? enteredTitle : savedTitle;
       if (effectiveTitle.isEmpty) {
-        _showMessage('Your profile name is missing. Please update your profile once.');
+        _showMessage('Please confirm your live title first.');
         return;
-      }
-      if ((userData['liveTitlePreference'] ?? '').toString().trim().isEmpty) {
-        await _firestore.collection('users').doc(user.uid).set({
-          'liveTitlePreference': effectiveTitle,
-          'updatedAt': FieldValue.serverTimestamp(),
-        }, SetOptions(merge: true));
       }
 
       // Release the pre-live camera before Agora opens its own camera session.
@@ -288,7 +329,11 @@ class _LivePageState extends State<LivePage> {
         backgroundColor: humLightPink,
         foregroundColor: Colors.black,
       ),
-      body: ListView(
+      body: _checkingSavedTitle
+          ? const Center(child: CircularProgressIndicator(color: humPink))
+          : (!_titleConfirmed
+              ? _buildTitleEntry()
+              : ListView(
         padding: const EdgeInsets.all(16),
         children: [
           Container(
@@ -328,6 +373,31 @@ class _LivePageState extends State<LivePage> {
                           Positioned(right: 8, top: 8, child: IconButton.filled(onPressed: _previewLoading ? null : _switchPreviewCamera, icon: const Icon(Icons.flip_camera_android), tooltip: 'Switch front/rear camera')),
                         ])
                       : Center(child: _previewLoading ? const CircularProgressIndicator(color: Colors.white) : Column(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.videocam_off, color: Colors.white70, size: 42), const SizedBox(height: 8), const Text('Camera preview is not enabled', style: TextStyle(color: Colors.white)), const SizedBox(height: 8), OutlinedButton.icon(onPressed: _previewLoading ? null : _prepareCameraPreview, icon: const Icon(Icons.camera_alt), label: const Text('Enable Camera Preview'))])),
+                ),
+                const SizedBox(height: 12),
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text('Choose Live Mode', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                ),
+                const SizedBox(height: 7),
+                Wrap(
+                  spacing: 7,
+                  runSpacing: 6,
+                  children: [
+                    ('Live', 'standard', Icons.live_tv),
+                    ('Premium Live', 'premium', Icons.workspace_premium),
+                    ('PK', 'pk', Icons.flash_on),
+                    ('Multiple Guest', 'multi_guest', Icons.groups),
+                  ].map((item) => ChoiceChip(
+                    avatar: Icon(item.$3, size: 16, color: selectedLiveMode == item.$2 ? humPink : Colors.white),
+                    label: Text(item.$1),
+                    selected: selectedLiveMode == item.$2,
+                    onSelected: isLive || isStarting ? null : (_) => setState(() => selectedLiveMode = item.$2),
+                    selectedColor: Colors.white,
+                    backgroundColor: Colors.white24,
+                    labelStyle: TextStyle(color: selectedLiveMode == item.$2 ? humPink : Colors.white, fontWeight: FontWeight.w600),
+                    showCheckmark: false,
+                  )).toList(),
                 ),
                 const SizedBox(height: 10),
                 const Align(
@@ -369,20 +439,6 @@ class _LivePageState extends State<LivePage> {
                 const SizedBox(height: 8),
                 Text(_microphoneReady ? 'Microphone permission: Ready' : 'Microphone permission: Not enabled', style: const TextStyle(color: Colors.white, fontSize: 12)),
                 const SizedBox(height: 15),
-                TextField(
-                  controller: titleController,
-                  enabled: !isLive && !isStarting,
-                  style: const TextStyle(color: Colors.black),
-                  decoration: InputDecoration(
-                    hintText: 'Enter your live title',
-                    filled: true,
-                    fillColor: Colors.white,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide.none,
-                    ),
-                  ),
-                ),
                 const SizedBox(height: 15),
                 SizedBox(
                   width: double.infinity,
@@ -633,7 +689,46 @@ class _LivePageState extends State<LivePage> {
             },
           ),
         ],
-      ),
+      )),
     );
   }
+
+  Widget _buildTitleEntry() => Center(
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(22),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 14, offset: Offset(0, 5))],
+        ),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.live_tv, color: humPink, size: 48),
+          const SizedBox(height: 14),
+          const Text('Enter Live Title', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 16),
+          TextField(
+            controller: titleController,
+            maxLength: 80,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _confirmLiveTitle(),
+            decoration: InputDecoration(
+              hintText: 'Enter Live Title…',
+              filled: true,
+              fillColor: humLightPink,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+            ),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(width: double.infinity, child: ElevatedButton(
+            onPressed: _confirmLiveTitle,
+            style: ElevatedButton.styleFrom(backgroundColor: humPink, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 14)),
+            child: const Text('OK', style: TextStyle(fontWeight: FontWeight.bold)),
+          )),
+        ]),
+      ),
+    ),
+  );
 }
