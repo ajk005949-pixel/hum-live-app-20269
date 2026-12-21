@@ -240,3 +240,116 @@ export async function markPkHostReady({ uid: actorUid, battleId: rawBattleId, en
     throw error;
   }
 }
+
+
+/**
+ * Settle a PK Battle from server-created gift_transactions only.
+ * A tied gift score is deliberately left pending until an authoritative
+ * server-side audience-presence source is available; client viewerCount is
+ * never accepted as a tie-breaker.
+ */
+export async function settlePkBattle({ battleId: rawBattleId, env, now = Date.now() }) {
+  assertConfigured(env);
+  if (typeof rawBattleId !== "string" || !/^pk_[A-Za-z0-9_-]{1,64}$/.test(rawBattleId)) {
+    throw new TypeError("battleId is invalid.");
+  }
+  const projectId = env.FIREBASE_PROJECT_ID;
+  const battleName = docName(projectId, "pk_battles", rawBattleId);
+  const accessToken = await getFirestoreAccessToken(env);
+  const battleRows = await readDocs(env, accessToken, [battleName]);
+  const battle = decode(battleRows.get(battleName));
+  if (!battle) throw Object.assign(new Error("PK Battle not found."), { status: 404 });
+  if (battle.status === "settled" && battle.result) {
+    return { ok: true, status: "settled", alreadySettled: true, ...battle.result };
+  }
+  if (!battle.endsAt || !Number.isFinite(Date.parse(battle.endsAt)) || now < Date.parse(battle.endsAt)) {
+    throw Object.assign(new Error("PK Battle cannot settle before its server-owned end time."), { status: 409 });
+  }
+  if (![battle.roomAId, battle.roomBId, battle.hostAUid, battle.hostBUid].every(
+    (value) => typeof value === "string" && value.length > 0,
+  ) || battle.roomAId === battle.roomBId || battle.hostAUid === battle.hostBUid) {
+    throw Object.assign(new Error("PK Battle room/Host relationship is invalid."), { status: 409 });
+  }
+
+  async function verifiedCoins(roomId, hostUid) {
+    const rows = await queryFirestoreCollection(env, accessToken, "gift_transactions", [
+      { field: "roomId", value: roomId },
+      { field: "receiverUid", value: hostUid },
+    ], 200);
+    // A capped result is ambiguous: never settle using a truncated ledger.
+    if (rows.length >= 200) {
+      throw Object.assign(new Error("PK Battle gift ledger requires paginated reconciliation."), { status: 503 });
+    }
+    let total = 0;
+    for (const row of rows) {
+      const gift = decode(row);
+      if (!gift || gift.roomId !== roomId || gift.receiverUid !== hostUid ||
+          gift.senderUid === hostUid) continue;
+      if (!Number.isSafeInteger(gift.coinPrice) || gift.coinPrice < 1 ||
+          !Number.isSafeInteger(total + gift.coinPrice)) {
+        throw Object.assign(new Error("PK Battle gift ledger contains invalid coin data."), { status: 503 });
+      }
+      total += gift.coinPrice;
+    }
+    return total;
+  }
+
+  const [giftCoinsA, giftCoinsB] = await Promise.all([
+    verifiedCoins(battle.roomAId, battle.hostAUid),
+    verifiedCoins(battle.roomBId, battle.hostBUid),
+  ]);
+  if (giftCoinsA === giftCoinsB) {
+    const tx = await beginFirestoreTransaction(env, accessToken);
+    if (!tx?.transaction) throw new Error("Could not start PK settlement transaction.");
+    try {
+      const latestDocs = await readDocs(env, accessToken, [battleName], tx.transaction);
+      const latest = decode(latestDocs.get(battleName));
+      if (latest?.status === "settled" && latest.result) {
+        await abortFirestoreTransaction(env, accessToken, tx.transaction).catch(() => {});
+        return { ok: true, status: "settled", alreadySettled: true, ...latest.result };
+      }
+      await commitFirestoreTransaction(env, accessToken, tx.transaction, [
+        update(battleName, {
+          status: "settlement_pending",
+          settlementStatus: "awaiting_authoritative_presence",
+          giftCoinsA, giftCoinsB,
+          settlementCheckedAt: new Date(now).toISOString(),
+        }),
+      ]);
+    } catch (error) {
+      await abortFirestoreTransaction(env, accessToken, tx.transaction).catch(() => {});
+      throw error;
+    }
+    return { ok: true, status: "settlement_pending", reason: "gift_tie_requires_authoritative_presence", giftCoinsA, giftCoinsB };
+  }
+
+  const winnerIsA = giftCoinsA > giftCoinsB;
+  const result = {
+    outcome: "winner",
+    winnerUid: winnerIsA ? battle.hostAUid : battle.hostBUid,
+    winnerRoomId: winnerIsA ? battle.roomAId : battle.roomBId,
+    loserUid: winnerIsA ? battle.hostBUid : battle.hostAUid,
+    loserRoomId: winnerIsA ? battle.roomBId : battle.roomAId,
+    giftCoinsA, giftCoinsB,
+    tieBreakMethod: "verified_gift_coins",
+    settledAt: new Date(now).toISOString(),
+  };
+  const tx = await beginFirestoreTransaction(env, accessToken);
+  if (!tx?.transaction) throw new Error("Could not start PK settlement transaction.");
+  try {
+    const latestDocs = await readDocs(env, accessToken, [battleName], tx.transaction);
+    const latest = decode(latestDocs.get(battleName));
+    if (!latest) throw Object.assign(new Error("PK Battle not found."), { status: 404 });
+    if (latest.status === "settled" && latest.result) {
+      await abortFirestoreTransaction(env, accessToken, tx.transaction).catch(() => {});
+      return { ok: true, status: "settled", alreadySettled: true, ...latest.result };
+    }
+    await commitFirestoreTransaction(env, accessToken, tx.transaction, [
+      update(battleName, { status: "settled", settlementStatus: "complete", result, ...result }),
+    ]);
+    return { ok: true, status: "settled", alreadySettled: false, ...result };
+  } catch (error) {
+    await abortFirestoreTransaction(env, accessToken, tx.transaction).catch(() => {});
+    throw error;
+  }
+}
