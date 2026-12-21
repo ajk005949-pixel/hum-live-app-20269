@@ -91,7 +91,7 @@ export async function invitePkOpponent({ uid: actorUid, roomId: rawRoomId, targe
     const docs = await readDocs(env, accessToken, [roomName, registryName, inviteName], tx.transaction);
     const room = decode(docs.get(roomName));
     const registry = decode(docs.get(registryName));
-    if (!room || room.status !== "live" || room.liveMode !== "pk_battle" || room.hostUid !== hostUid) {
+    if (!room || room.status !== "live" || room.liveMode !== "pk_battle" || room.hostUid !== hostUid || room.pkBattleId) {
       throw Object.assign(new Error("Only the owner of an active PK Battle room can invite an opponent."), { status: 403 });
     }
     if (!registry?.uid || registry.uid === hostUid) throw Object.assign(new Error("The selected User ID is invalid."), { status: 404 });
