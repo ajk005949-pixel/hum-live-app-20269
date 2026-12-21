@@ -493,21 +493,19 @@ class _LivePageState extends State<LivePage> {
                 style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold, shadows: [Shadow(color: Colors.black87, blurRadius: 8)]),
               ),
             ),
+            // Approved Go Live layout: timer remains on the left; all three
+            // camera tools stay together on the opposite side of the preview.
             Positioned(
-              right: 14,
-              top: MediaQuery.of(context).size.height * 0.38,
-              child: _cameraTool('Flip', Icons.flip_camera_android, false, _switchPreviewCamera),
-            ),
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 122,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
+              right: 12,
+              top: 76,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   _cameraTool('Beauty', Icons.face_retouching_natural, _beautyEnabled, () => setState(() => _beautyEnabled = !_beautyEnabled)),
-                  const SizedBox(width: 12),
+                  const SizedBox(height: 10),
                   _cameraTool('Filters', Icons.color_lens_outlined, _filtersEnabled, () => setState(() => _filtersEnabled = !_filtersEnabled)),
+                  const SizedBox(height: 10),
+                  _cameraTool('Camera', Icons.flip_camera_android, false, _switchPreviewCamera),
                 ],
               ),
             ),
