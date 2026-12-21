@@ -31,6 +31,7 @@ class _LivePageState extends State<LivePage> {
   bool isEnding = false;
   String? activeRoomId;
   String selectedCameraEffect = 'Natural';
+  String selectedLiveMode = 'standard';
 
   @override
   void initState() {
@@ -139,8 +140,9 @@ class _LivePageState extends State<LivePage> {
     await _findMyActiveRoom();
   }
 
-  Future<void> startLive() async {
+  Future<void> startLive({String? mode}) async {
     final user = _auth.currentUser;
+    final effectiveMode = mode ?? selectedLiveMode;
 
     if (user == null) {
       _showMessage('Please sign in first.');
@@ -225,6 +227,8 @@ class _LivePageState extends State<LivePage> {
         'country': country,
         'status': 'live',
         'cameraEffect': selectedCameraEffect,
+        'liveMode': effectiveMode,
+        'multiGuestEnabled': effectiveMode == 'multi_guest',
         'createdAt': FieldValue.serverTimestamp(),
         'seats': seats,
       });
@@ -482,13 +486,19 @@ class _LivePageState extends State<LivePage> {
             ),
           ),
           const SizedBox(height: 10),
-          const Card(
+          Card(
             child: ListTile(
-              leading: Icon(Icons.groups, color: humPink, size: 32),
-              title: Text('5 Guest Seats + 1 Host'),
-              subtitle: Text(
-                'One host and exactly five guest seats are supported. The host does not occupy a guest seat.',
+              leading: const Icon(Icons.groups, color: humPink, size: 32),
+              title: const Text('Multiple Guest Live'),
+              subtitle: const Text(
+                'Start a room with exactly 1 host and 5 guest seats.',
               ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: isStarting || isEnding
+                  ? null
+                  : (isLive
+                      ? () => _showMessage('End your current room before starting Multiple Guest Live.')
+                      : () => startLive(mode: 'multi_guest')),
             ),
           ),
 
@@ -511,15 +521,17 @@ class _LivePageState extends State<LivePage> {
               trailing: isLive
                   ? const Icon(Icons.chevron_right)
                   : const Icon(Icons.lock_outline),
-              onTap: isLive
-                  ? () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) =>
-                              PremiumEntryPage(roomId: activeRoomId!),
-                        ),
-                      )
-                  : null,
+              onTap: isStarting || isEnding
+                  ? null
+                  : (isLive
+                      ? () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  PremiumEntryPage(roomId: activeRoomId!),
+                            ),
+                          )
+                      : () => startLive(mode: 'premium')),
             ),
           ),
 
