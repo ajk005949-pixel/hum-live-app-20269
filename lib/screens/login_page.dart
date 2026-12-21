@@ -5,6 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
 import 'home_page.dart';
+import 'registration_form.dart';
 
 const Color humPink = Color(0xFFD94391);
 const Color humLightPink = Color(0xFFFFF5FA);
@@ -510,6 +511,40 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   Widget emailForm() {
+    if (registering) {
+      return RegistrationForm(
+        emailController: emailController,
+        passwordController: passwordController,
+        confirmController: confirmController,
+        loading: loading,
+        signupCountry: signupCountry,
+        signupCountries: signupCountries,
+        hidePassword: hidePassword,
+        hideConfirm: hideConfirm,
+        onCountryChanged: (value) {
+          if (value == null) return;
+          setState(() {
+            signupCountry = value;
+            signupCallingCode = signupCountries[value]!;
+          });
+        },
+        onTogglePassword: () => setState(() {
+          hidePassword = !hidePassword;
+        }),
+        onToggleConfirm: () => setState(() {
+          hideConfirm = !hideConfirm;
+        }),
+        onSubmit: emailAuthentication,
+        onBackToLogin: () {
+          setState(() {
+            registering = false;
+            confirmController.clear();
+            passwordController.clear();
+          });
+        },
+      );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -519,40 +554,6 @@ class _LoginPageState extends State<LoginPage> {
           icon: Icons.email_outlined,
           keyboard: TextInputType.emailAddress,
         ),
-        if (registering) ...[
-          const SizedBox(height: 16),
-          DropdownButtonFormField<String>(
-            value: signupCountry,
-            isExpanded: true,
-            decoration: InputDecoration(
-              labelText: 'Country (cannot be changed later)',
-              prefixIcon: const Icon(Icons.flag_outlined, color: humPink),
-              filled: true,
-              fillColor: Colors.white,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(15),
-                borderSide: BorderSide.none,
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(15),
-                borderSide: BorderSide(color: humPink.withOpacity(0.2)),
-              ),
-            ),
-            items: signupCountries.entries.map((entry) {
-              return DropdownMenuItem<String>(
-                value: entry.key,
-                child: Text('${entry.key} (${entry.value})'),
-              );
-            }).toList(),
-            onChanged: loading ? null : (value) {
-              if (value == null) return;
-              setState(() {
-                signupCountry = value;
-                signupCallingCode = signupCountries[value]!;
-              });
-            },
-          ),
-        ],
         const SizedBox(height: 16),
         inputField(
           controller: passwordController,
@@ -564,30 +565,16 @@ class _LoginPageState extends State<LoginPage> {
             hidePassword = !hidePassword;
           }),
         ),
-        if (registering) ...[
-          const SizedBox(height: 16),
-          inputField(
-            controller: confirmController,
-            label: 'Confirm Password',
-            icon: Icons.lock_reset,
-            password: true,
-            hidden: hideConfirm,
-            toggle: () => setState(() {
-              hideConfirm = !hideConfirm;
-            }),
-          ),
-        ],
-        if (!registering)
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton(
-              onPressed: loading ? null : resetPassword,
-              child: const Text(
-                'Forgot Password?',
-                style: TextStyle(color: humPink),
-              ),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton(
+            onPressed: loading ? null : resetPassword,
+            child: const Text(
+              'Forgot Password?',
+              style: TextStyle(color: humPink),
             ),
           ),
+        ),
         const SizedBox(height: 18),
         SizedBox(
           height: 55,
@@ -600,9 +587,9 @@ class _LoginPageState extends State<LoginPage> {
                 borderRadius: BorderRadius.circular(15),
               ),
             ),
-            child: Text(
-              registering ? 'CREATE ACCOUNT' : 'LOGIN',
-              style: const TextStyle(
+            child: const Text(
+              'LOGIN',
+              style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
               ),
@@ -615,17 +602,15 @@ class _LoginPageState extends State<LoginPage> {
               ? null
               : () {
                   setState(() {
-                    registering = !registering;
+                    registering = true;
                     confirmController.clear();
                     passwordController.clear();
                   });
                 },
-          child: Text(
-            registering
-                ? 'Already have an account? Login'
-                : 'Create New Account / Registration',
+          child: const Text(
+            'Create New Account / Registration',
             textAlign: TextAlign.center,
-            style: const TextStyle(
+            style: TextStyle(
               color: humPink,
               fontWeight: FontWeight.bold,
             ),
