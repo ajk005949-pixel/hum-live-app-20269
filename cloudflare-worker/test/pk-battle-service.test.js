@@ -174,13 +174,13 @@ test("PK settlement uses verified gift ledger, excludes self-sent gifts, and per
       endsAt: new Date(1_800_000_000_000).toISOString(),
     },
     [key("gift_transactions", "gift-a1")]: {
-      roomId: "room-a", receiverUid: "host-a", senderUid: "viewer-1", coinPrice: 80,
+      roomId: "room-a", receiverUid: "host-a", senderUid: "viewer-1", coinPrice: 80,, createdAt: new Date(1_800_000_000_000 - 1_000).toISOString()
     },
     [key("gift_transactions", "gift-a2")]: {
-      roomId: "room-a", receiverUid: "host-a", senderUid: "host-a", coinPrice: 900,
+      roomId: "room-a", receiverUid: "host-a", senderUid: "host-a", coinPrice: 900,, createdAt: new Date(1_800_000_000_000 - 1_000).toISOString()
     },
     [key("gift_transactions", "gift-b1")]: {
-      roomId: "room-b", receiverUid: "host-b", senderUid: "viewer-2", coinPrice: 30,
+      roomId: "room-b", receiverUid: "host-b", senderUid: "viewer-2", coinPrice: 30,, createdAt: new Date(1_800_000_000_000 - 1_000).toISOString()
     },
   });
   try {
@@ -210,10 +210,10 @@ test("PK settlement fails closed on a gift tie until authoritative live presence
       endsAt: new Date(1_800_000_000_000).toISOString(),
     },
     [key("gift_transactions", "gift-a")]: {
-      roomId: "room-a", receiverUid: "host-a", senderUid: "viewer-a", coinPrice: 50,
+      roomId: "room-a", receiverUid: "host-a", senderUid: "viewer-a", coinPrice: 50,, createdAt: new Date(1_800_000_000_000 - 1_000).toISOString()
     },
     [key("gift_transactions", "gift-b")]: {
-      roomId: "room-b", receiverUid: "host-b", senderUid: "viewer-b", coinPrice: 50,
+      roomId: "room-b", receiverUid: "host-b", senderUid: "viewer-b", coinPrice: 50,, createdAt: new Date(1_800_000_000_000 - 1_000).toISOString()
     },
   });
   try {
