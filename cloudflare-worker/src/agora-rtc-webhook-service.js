@@ -35,8 +35,13 @@ async function putDocument(env, token, collection, id, values) {
   } catch (error) {
     if (error.status !== 404) throw error;
   }
-  if (exists) await patchFirestoreDocument(env, token, collection, id, values);
-  else await createFirestoreDocument(env, token, collection, id, values);
+  if (exists) return patchFirestoreDocument(env, token, collection, id, values);
+  try {
+    return await createFirestoreDocument(env, token, collection, id, values);
+  } catch (error) {
+    if (error.status !== 409) throw error;
+    return patchFirestoreDocument(env, token, collection, id, values);
+  }
 }
 
 /** Bind an issued Agora numeric UID to the Firebase identity for this room. */
@@ -83,6 +88,14 @@ export async function handleAgoraRtcWebhook({ request, env }) {
   // Agora Console health checks use this fixed test channel and UID.
   if (notice.payload.channelName === "test_webhook") return { ok: true, accepted: true, healthCheck: true };
 
+  const accessToken = await getFirestoreAccessToken(env);
+  const noticeDocumentId = await digestId(String(notice.noticeId));
+  try {
+    await getFirestoreDocument(env, token, "agora_webhook_notices/" + noticeDocumentId);
+    return { ok: true, accepted: true, duplicate: true };
+  } catch (error) {
+    if (error.status !== 404) throw error;
+  }
   const eventType = notice.eventType;
   const eventState = new Map([
     [105, true], [106, false], [107, true], [108, false], [111, false], [112, true],
@@ -95,7 +108,7 @@ export async function handleAgoraRtcWebhook({ request, env }) {
     throw Object.assign(new Error("Agora event timestamp is invalid."), { status: 400 });
   }
 
-  const token = await getFirestoreAccessToken(env);
+  const token = accessToken;
   const room = unpack(await getFirestoreDocument(env, token, `live_rooms/${channelName}`));
   const battleId = room.pkBattleId;
   if (room.status !== "live" || typeof battleId !== "string" || !battleId) {
@@ -134,6 +147,11 @@ export async function handleAgoraRtcWebhook({ request, env }) {
     clientSeq,
     source: "agora_rtc_webhook",
     noticeId: String(notice.noticeId).slice(0, 128),
+  });
+  await putDocument(env, token, "agora_webhook_notices", noticeDocumentId, {
+    noticeId: String(notice.noticeId).slice(0, 128),
+    eventType,
+    processedAt: new Date().toISOString(),
   });
   return { ok: true, accepted: true, presenceUpdated: true };
 }
