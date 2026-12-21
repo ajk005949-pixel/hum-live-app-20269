@@ -11,6 +11,7 @@ service cloud.firestore {
 
     function validSignupCountry(country, callingCode) {
       return country in [
+
           'Afghanistan',
           'Albania',
           'Algeria',
@@ -205,9 +206,11 @@ service cloud.firestore {
           'Yemen',
           'Zambia',
           'Zimbabwe'
+
         ]
         && callingCode is string
-        && (callingCode == '' || callingCode.matches('^\\\\+[0-9]{1,4}
+        && (callingCode == '' || callingCode.matches('^([+])[0-9]{1,4}$'));
+    }
 
     match /users/{userId} {
       // Users may read their own private profile and edit only approved self-service fields.
