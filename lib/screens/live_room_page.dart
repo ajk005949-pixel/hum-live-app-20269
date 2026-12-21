@@ -49,6 +49,8 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
   final TextEditingController _pkUserIdController = TextEditingController();
   Duration _pkRemaining = const Duration(minutes: 20);
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _roomPolicySubscription;
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _pkBattleSubscription;
+  String? _pkWatchedBattleId;
   bool _isPremiumRoom = false;
   bool _connecting = true;
   bool _joined = false;
@@ -92,6 +94,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
         }
         final battleId = data?['pkBattleId'];
         if (widget.isHost && battleId is String && battleId.isNotEmpty && _joined) {
+          _watchPkBattle(battleId);
           _markPkHostReadyIfNeeded(battleId);
         }
       },
@@ -100,6 +103,28 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
       },
     );
     _connect();
+  }
+
+  void _watchPkBattle(String battleId) {
+    if (_pkWatchedBattleId == battleId) return;
+    _pkWatchedBattleId = battleId;
+    _pkBattleSubscription?.cancel();
+    _pkBattleSubscription = FirebaseFirestore.instance
+        .collection('pk_battles').doc(battleId).snapshots().listen((snapshot) {
+      final data = snapshot.data();
+      if (data == null || !mounted) return;
+      final rawStartedAt = data['startedAt'];
+      final startedAt = rawStartedAt is Timestamp
+          ? rawStartedAt.toDate()
+          : DateTime.tryParse(rawStartedAt?.toString() ?? '');
+      if (data['status'] == 'live' && startedAt != null &&
+          (_pkStartedAt == null || !_pkStartedAt!.isAtSameMomentAs(startedAt))) {
+        setState(() => _pkStartedAt = startedAt);
+        _updatePkBattleTimer();
+      }
+    }, onError: (Object error) {
+      debugPrint('PK Battle state listener error: $error');
+    });
   }
 
   Future<void> _markPkHostReadyIfNeededFromRoom() async {
@@ -451,7 +476,9 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
   Widget _pkBattleTimerBadge() {
     final label = _pkFinished
         ? 'PK FINISHED'
-        : _pkExtraTime
+        : _pkStartedAt == null
+            ? 'WAITING FOR HOST'
+            : _pkExtraTime
             ? 'EXTRA TIME'
             : 'PK BATTLE';
     return DecoratedBox(
@@ -701,6 +728,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
     _premiumTimer?.cancel();
     _liveTimer?.cancel();
     _roomPolicySubscription?.cancel();
+    _pkBattleSubscription?.cancel();
     _disposeEngine();
     super.dispose();
   }
