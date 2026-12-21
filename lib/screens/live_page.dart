@@ -6,7 +6,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../main.dart';
 import 'live_room_page.dart';
-import '../services/premium_entry_page.dart';
 
 class LivePage extends StatefulWidget {
   const LivePage({super.key});
@@ -27,11 +26,13 @@ class _LivePageState extends State<LivePage> {
   bool _previewReady = false;
   bool _previewLoading = false;
   bool _microphoneReady = false;
+  bool _previewMicrophoneMuted = false;
   bool isStarting = false;
   bool isEnding = false;
   String? activeRoomId;
   String selectedCameraEffect = 'Natural';
   String selectedLiveMode = 'standard';
+  int _startDelaySeconds = 0;
 
   @override
   void initState() {
@@ -76,6 +77,37 @@ class _LivePageState extends State<LivePage> {
     await controller.initialize();
     if (!mounted) { await controller.dispose(); return; }
     setState(() => _previewReady = true);
+  }
+
+  Future<void> _togglePreviewMicrophone() async {
+    if (!_microphoneReady) {
+      await _prepareCameraPreview();
+      if (!_microphoneReady) return;
+    }
+    if (!mounted) return;
+    setState(() => _previewMicrophoneMuted = !_previewMicrophoneMuted);
+  }
+
+  Future<void> _showTimerOptions() async {
+    final selected = await showDialog<int>(
+      context: context,
+      builder: (dialogContext) => SimpleDialog(
+        title: const Text('Live Start Timer'),
+        children: [0, 3, 5, 10].map((seconds) => SimpleDialogOption(
+          onPressed: () => Navigator.pop(dialogContext, seconds),
+          child: Row(
+            children: [
+              Icon(_startDelaySeconds == seconds ? Icons.radio_button_checked : Icons.radio_button_unchecked, color: humPink),
+              const SizedBox(width: 10),
+              Text(seconds == 0 ? 'Start immediately' : '$seconds seconds'),
+            ],
+          ),
+        )).toList(),
+      ),
+    );
+    if (selected != null && mounted) {
+      setState(() => _startDelaySeconds = selected);
+    }
   }
 
   Future<void> _switchPreviewCamera() async {
@@ -134,7 +166,11 @@ class _LivePageState extends State<LivePage> {
     await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => LiveRoomPage(roomId: roomId, isHost: true),
+        builder: (_) => LiveRoomPage(
+          roomId: roomId,
+          isHost: true,
+          initialMicrophoneMuted: _previewMicrophoneMuted,
+        ),
       ),
     );
     await _findMyActiveRoom();
@@ -160,6 +196,11 @@ class _LivePageState extends State<LivePage> {
     setState(() => isStarting = true);
 
     try {
+      if (_startDelaySeconds > 0) {
+        _showMessage('Live will start in $_startDelaySeconds seconds.');
+        await Future.delayed(Duration(seconds: _startDelaySeconds));
+        if (!mounted) return;
+      }
       // Prevent the same host from creating multiple active rooms.
       final existing = await _firestore
           .collection('live_rooms')
@@ -227,6 +268,8 @@ class _LivePageState extends State<LivePage> {
         'country': country,
         'status': 'live',
         'cameraEffect': selectedCameraEffect,
+        'microphoneMuted': _previewMicrophoneMuted,
+        'cameraLensDirection': _availableCameras[_previewCameraIndex].lensDirection.name,
         'liveMode': effectiveMode,
         'multiGuestEnabled': effectiveMode == 'multi_guest',
         'createdAt': FieldValue.serverTimestamp(),
@@ -316,6 +359,21 @@ class _LivePageState extends State<LivePage> {
                   ),
                 ),
                 const SizedBox(height: 15),
+                TextField(
+                  controller: titleController,
+                  enabled: !isLive && !isStarting,
+                  style: const TextStyle(color: Colors.black),
+                  decoration: InputDecoration(
+                    hintText: 'Enter your live title',
+                    filled: true,
+                    fillColor: Colors.white,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 15),
                 Container(
                   height: 230,
                   width: double.infinity,
@@ -325,6 +383,7 @@ class _LivePageState extends State<LivePage> {
                       ? Stack(fit: StackFit.expand, children: [
                           CameraPreview(_previewController!),
                           Positioned(left: 10, top: 10, child: Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(20)), child: const Text('CAMERA PREVIEW', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)))),
+                          Positioned(left: 8, bottom: 8, child: IconButton.filled(onPressed: _previewLoading || !_microphoneReady ? null : _togglePreviewMicrophone, icon: Icon(_previewMicrophoneMuted ? Icons.mic_off : Icons.mic), tooltip: _previewMicrophoneMuted ? 'Unmute microphone for live' : 'Mute microphone for live')),
                           Positioned(right: 8, top: 8, child: IconButton.filled(onPressed: _previewLoading ? null : _switchPreviewCamera, icon: const Icon(Icons.flip_camera_android), tooltip: 'Switch front/rear camera')),
                         ])
                       : Center(child: _previewLoading ? const CircularProgressIndicator(color: Colors.white) : Column(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.videocam_off, color: Colors.white70, size: 42), const SizedBox(height: 8), const Text('Camera preview is not enabled', style: TextStyle(color: Colors.white)), const SizedBox(height: 8), OutlinedButton.icon(onPressed: _previewLoading ? null : _prepareCameraPreview, icon: const Icon(Icons.camera_alt), label: const Text('Enable Camera Preview'))])),
@@ -333,7 +392,7 @@ class _LivePageState extends State<LivePage> {
                 const Align(
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    'Live camera effect',
+                    'Filter & Beauty',
                     style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
                   ),
                 ),
@@ -367,23 +426,69 @@ class _LivePageState extends State<LivePage> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                Text(_microphoneReady ? 'Microphone permission: Ready' : 'Microphone permission: Not enabled', style: const TextStyle(color: Colors.white, fontSize: 12)),
-                const SizedBox(height: 15),
-                TextField(
-                  controller: titleController,
-                  enabled: !isLive && !isStarting,
-                  style: const TextStyle(color: Colors.black),
-                  decoration: InputDecoration(
-                    hintText: 'Enter your live title',
-                    filled: true,
-                    fillColor: Colors.white,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide.none,
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: isStarting || isLive ? null : _showTimerOptions,
+                      icon: const Icon(Icons.timer, color: Colors.white),
+                      label: Text(_startDelaySeconds == 0 ? 'Timer' : '${_startDelaySeconds}s Timer', style: const TextStyle(color: Colors.white)),
+                      style: OutlinedButton.styleFrom(side: const BorderSide(color: Colors.white70)),
                     ),
+                    OutlinedButton.icon(
+                      onPressed: isStarting || isLive ? null : () => setState(() => selectedCameraEffect = 'Bright'),
+                      icon: const Icon(Icons.filter, color: Colors.white),
+                      label: const Text('Filter', style: TextStyle(color: Colors.white)),
+                      style: OutlinedButton.styleFrom(side: const BorderSide(color: Colors.white70)),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: isStarting || isLive ? null : () => setState(() => selectedCameraEffect = 'Beauty'),
+                      icon: const Icon(Icons.face_retouching_natural, color: Colors.white),
+                      label: const Text('Beauty', style: TextStyle(color: Colors.white)),
+                      style: OutlinedButton.styleFrom(side: const BorderSide(color: Colors.white70)),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(!_microphoneReady ? 'Microphone permission: Not enabled' : (_previewMicrophoneMuted ? 'Microphone: Muted for live' : 'Microphone: Ready for live'), style: const TextStyle(color: Colors.white, fontSize: 12)),
+                const SizedBox(height: 15),
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Select Live Mode',
+                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
                   ),
                 ),
-                const SizedBox(height: 15),
+                const SizedBox(height: 7),
+                Wrap(
+                  spacing: 7,
+                  runSpacing: 7,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    {'value': 'standard', 'label': 'Live', 'icon': Icons.videocam},
+                    {'value': 'premium', 'label': 'Premium', 'icon': Icons.workspace_premium},
+                    {'value': 'pk_battle', 'label': 'PK Battle', 'icon': Icons.sports_mma},
+                    {'value': 'multi_guest', 'label': 'Multiple Guest', 'icon': Icons.groups},
+                  ].map((mode) {
+                    final selected = selectedLiveMode == mode['value'];
+                    return ChoiceChip(
+                      avatar: Icon(mode['icon'] as IconData, size: 16, color: selected ? humPink : Colors.white),
+                      label: Text(mode['label'] as String),
+                      selected: selected,
+                      onSelected: isLive || isStarting
+                          ? null
+                          : (_) => setState(() => selectedLiveMode = mode['value'] as String),
+                      selectedColor: Colors.white,
+                      backgroundColor: Colors.white24,
+                      labelStyle: TextStyle(
+                        color: selected ? humPink : Colors.white,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      showCheckmark: false,
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 12),
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton(
@@ -413,224 +518,6 @@ class _LivePageState extends State<LivePage> {
                 ),
               ],
             ),
-          ),
-          const SizedBox(height: 18),
-
-          if (isLive)
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Colors.black87,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Column(
-                children: [
-                  const Row(
-                    children: [
-                      Icon(Icons.circle, color: Colors.red, size: 12),
-                      SizedBox(width: 6),
-                      Text(
-                        'LIVE NOW',
-                        style: TextStyle(color: Colors.white),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 20),
-                  const Icon(
-                    Icons.videocam,
-                    color: Colors.white,
-                    size: 55,
-                  ),
-                  const SizedBox(height: 12),
-                  ElevatedButton.icon(
-                    onPressed: isEnding ? null : _openActiveRoom,
-                    icon: const Icon(Icons.play_arrow),
-                    label: const Text('Open Live Room'),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    titleController.text,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'Your room is visible in the live room list.',
-                    style: TextStyle(color: Colors.white70),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'Open the room to start your camera and microphone stream.',
-                    style: TextStyle(
-                      color: Colors.white70,
-                      fontSize: 11,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                ],
-              ),
-            ),
-
-          const SizedBox(height: 20),
-
-          const Text(
-            'Multi Guest Live',
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.groups, color: humPink, size: 32),
-              title: const Text('Multiple Guest Live'),
-              subtitle: const Text(
-                'Start a room with exactly 1 host and 5 guest seats.',
-              ),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: isStarting || isEnding
-                  ? null
-                  : (isLive
-                      ? () => _showMessage('End your current room before starting Multiple Guest Live.')
-                      : () => startLive(mode: 'multi_guest')),
-            ),
-          ),
-
-          const SizedBox(height: 20),
-
-          const Text(
-            'Premium Gift Entry',
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.workspace_premium, color: humGold),
-              title: const Text('Host Premium Room'),
-              subtitle: Text(isLive
-                  ? 'Choose one coin entry price for your active room.'
-                  : 'Start a live room to configure its Premium Entry price.'),
-              trailing: isLive
-                  ? const Icon(Icons.chevron_right)
-                  : const Icon(Icons.lock_outline),
-              onTap: isStarting || isEnding
-                  ? null
-                  : (isLive
-                      ? () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) =>
-                                  PremiumEntryPage(roomId: activeRoomId!),
-                            ),
-                          )
-                      : () => startLive(mode: 'premium')),
-            ),
-          ),
-
-          const SizedBox(height: 20),
-
-          const Text(
-            'Popular Live Rooms',
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 10),
-
-          StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-            stream: FirebaseFirestore.instance
-                .collection('live_rooms')
-                .where('status', isEqualTo: 'live')
-                .snapshots(),
-            builder: (context, snapshot) {
-              if (snapshot.hasError) {
-                return const Card(
-                  child: ListTile(
-                    leading: Icon(Icons.error_outline),
-                    title: Text('Could not load live rooms'),
-                    subtitle: Text('Please check your connection.'),
-                  ),
-                );
-              }
-
-              if (snapshot.connectionState == ConnectionState.waiting) {
-                return const Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(20),
-                    child: CircularProgressIndicator(),
-                  ),
-                );
-              }
-
-              final rooms = snapshot.data?.docs ?? [];
-
-              if (rooms.isEmpty) {
-                return const Card(
-                  child: ListTile(
-                    leading: Icon(Icons.live_tv, color: humPink),
-                    title: Text('No live rooms right now'),
-                    subtitle: Text('Be the first to start a live room.'),
-                  ),
-                );
-              }
-
-              return Column(
-                children: rooms.map((roomDoc) {
-                  final room = roomDoc.data();
-                  final title =
-                      (room['title'] ?? 'Untitled Live').toString();
-                  final host =
-                      (room['hostName'] ?? 'HUM LIVE User').toString();
-                  final hostUid = room['hostUid']?.toString() ?? '';
-
-                  return Card(
-                    child: ListTile(
-                      leading: const CircleAvatar(
-                        backgroundColor: humPink,
-                        child: Icon(
-                          Icons.person,
-                          color: Colors.white,
-                        ),
-                      ),
-                      title: Text(title),
-                      subtitle: Text('Host: $host'),
-                      trailing: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.circle, color: Colors.red, size: 10),
-                          SizedBox(width: 5),
-                          Text('LIVE'),
-                        ],
-                      ),
-                      onTap: () async {
-                        if (hostUid == _auth.currentUser?.uid) {
-                          await _openActiveRoom();
-                          return;
-                        }
-                        await Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => LiveRoomPage(
-                              roomId: roomDoc.id,
-                              isHost: false,
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  );
-                }).toList(),
-              );
-            },
           ),
         ],
       ),
