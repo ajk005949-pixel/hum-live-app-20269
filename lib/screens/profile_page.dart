@@ -8,6 +8,7 @@ import 'agency_dashboard_page.dart';
 import 'super_owner_dashboard_page.dart';
 import 'settings_page.dart';
 import 'privacy_security_page.dart';
+import '../services/hum_live_profile_api.dart';
 
 class ProfilePage extends StatelessWidget {
   final String name;
@@ -147,6 +148,27 @@ class ProfilePage extends StatelessWidget {
     photoController.dispose();
   }
 
+  Future<void> _retryNumericUserId(BuildContext context) async {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Assigning your HUM LIVE User ID...')),
+    );
+    final api = HumLiveProfileApi();
+    try {
+      final id = await api.assignNumericUserId();
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Your User ID is $id')),
+      );
+    } catch (error) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.toString().replaceFirst('FormatException: ', ''))),
+      );
+    } finally {
+      api.close();
+    }
+  }
+
   Widget _buildProfile(BuildContext context, Map<String, dynamic> data) {
     final user = FirebaseAuth.instance.currentUser;
 
@@ -159,7 +181,9 @@ class ProfilePage extends StatelessWidget {
         (data['callingCode'] ?? callingCode).toString();
 
     final photoUrl = (data['photoUrl'] ?? '').toString();
-    final userId = user?.uid ?? 'Not Available';
+    final rawNumericUserId = data['numericUserId'];
+    final hasNumericUserId = rawNumericUserId is int && rawNumericUserId >= 1000000;
+    final userId = hasNumericUserId ? rawNumericUserId.toString() : 'Tap to retry assignment';
 
     final followers = data['followersCount'] ?? 0;
     final following = data['followingCount'] ?? 0;
@@ -300,6 +324,7 @@ class ProfilePage extends StatelessWidget {
             Icons.badge,
             'User ID',
             userId,
+            onTap: hasNumericUserId ? null : () => _retryNumericUserId(context),
           ),
 
           _profileTile(

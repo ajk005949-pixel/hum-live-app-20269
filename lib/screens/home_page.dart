@@ -140,8 +140,6 @@ class _HomePageState extends State<HomePage> {
       case 3:
         return const ChatPage();
       case 4:
-        return const WalletPage();
-      case 5:
         return ProfilePage(
           name: userName,
           role: currentRole,
@@ -158,6 +156,60 @@ class _HomePageState extends State<HomePage> {
       context,
       MaterialPageRoute(builder: (_) => const SettingsPage()),
     );
+  }
+
+  void _openWallet() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const WalletPage()),
+    );
+  }
+
+  void _openRoleDashboard() {
+    if (currentRole == 'Super Owner') {
+      showModalBottomSheet<void>(
+        context: context,
+        builder: (sheetContext) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.admin_panel_settings),
+                title: const Text('Super Owner Dashboard'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  Navigator.push(context, MaterialPageRoute(
+                    builder: (_) => const SuperOwnerDashboardPage()));
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.business),
+                title: const Text('Agency Owner Dashboard'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  Navigator.push(context, MaterialPageRoute(
+                    builder: (_) => const AgencyDashboardPage()));
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.video_camera_front),
+                title: const Text('Streamer Dashboard'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  Navigator.push(context, MaterialPageRoute(
+                    builder: (_) => const StreamerDashboardPage()));
+                },
+              ),
+            ],
+          ),
+        ),
+      );
+      return;
+    }
+    final Widget page = currentRole == 'Agency Owner'
+        ? const AgencyDashboardPage()
+        : const StreamerDashboardPage();
+    Navigator.push(context, MaterialPageRoute(builder: (_) => page));
   }
 
   void _openStreamerDashboard() {
@@ -223,75 +275,6 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
         const SizedBox(height: 14),
-        if (currentRole == 'Super Owner') ...[
-          SizedBox(
-            height: 50,
-            child: OutlinedButton.icon(
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (_) => const SuperOwnerDashboardPage()),
-                );
-              },
-              icon: const Icon(Icons.admin_panel_settings),
-              label: const Text('Super Owner Dashboard'),
-            ),
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            height: 50,
-            child: OutlinedButton.icon(
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                    builder: (_) => const AgencyDashboardPage()),
-              ),
-              icon: const Icon(Icons.business),
-              label: const Text('Agency Owner Dashboard'),
-            ),
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            height: 50,
-            child: OutlinedButton.icon(
-              onPressed: _openStreamerDashboard,
-              icon: const Icon(Icons.video_camera_front),
-              label: const Text('Streamer Dashboard'),
-            ),
-          ),
-        ] else if (currentRole == 'Agency Owner') ...[
-          SizedBox(
-            height: 50,
-            child: OutlinedButton.icon(
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                    builder: (_) => const AgencyDashboardPage()),
-              ),
-              icon: const Icon(Icons.business),
-              label: const Text('Agency Owner Dashboard'),
-            ),
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            height: 50,
-            child: OutlinedButton.icon(
-              onPressed: _openStreamerDashboard,
-              icon: const Icon(Icons.video_camera_front),
-              label: const Text('Streamer Dashboard'),
-            ),
-          ),
-        ] else if (currentRole == 'Streamer') ...[
-          SizedBox(
-            height: 50,
-            child: OutlinedButton.icon(
-              onPressed: _openStreamerDashboard,
-              icon: const Icon(Icons.video_camera_front),
-              label: const Text('Streamer Dashboard'),
-            ),
-          ),
-        ],
         const SizedBox(height: 20),
         SizedBox(
           height: 52,
@@ -412,7 +395,6 @@ class _HomePageState extends State<HomePage> {
       'Discover',
       'Go Live',
       'Messages',
-      'Wallet',
       'My Profile',
     ];
 
@@ -427,6 +409,15 @@ class _HomePageState extends State<HomePage> {
                 color: Colors.black, fontWeight: FontWeight.bold)),
         iconTheme: const IconThemeData(color: humPink),
         actions: [
+          IconButton(
+              onPressed: _openWallet,
+              icon: const Icon(Icons.account_balance_wallet_outlined),
+              tooltip: 'Wallet'),
+          if (!isLoadingProfile && currentRole != 'User')
+            IconButton(
+                onPressed: _openRoleDashboard,
+                icon: const Icon(Icons.dashboard_outlined),
+                tooltip: 'Dashboard'),
           IconButton(
               onPressed: _openSettings,
               icon: const Icon(Icons.settings_outlined),
@@ -460,10 +451,6 @@ class _HomePageState extends State<HomePage> {
               icon: Icon(Icons.chat_bubble_outline),
               activeIcon: Icon(Icons.chat),
               label: 'Message'),
-          BottomNavigationBarItem(
-              icon: Icon(Icons.account_balance_wallet_outlined),
-              activeIcon: Icon(Icons.account_balance_wallet),
-              label: 'Wallet'),
           BottomNavigationBarItem(
               icon: Icon(Icons.person_outline),
               activeIcon: Icon(Icons.person),
