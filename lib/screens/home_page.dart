@@ -321,7 +321,7 @@ class _HomePageState extends State<HomePage> {
       return const Center(child: Text('Please sign in to continue.'));
     }
 
-    const categories = ['Hot', 'Popular', 'Premium', 'Multiple Guest', 'Following'];
+    const categories = ['Hot', 'Popular', 'Premium', 'PK', 'Multiple Guest', 'Following'];
     return Column(
       children: [
         Padding(
@@ -454,16 +454,26 @@ class _HomePageState extends State<HomePage> {
                     (isNumericSearch && _numericSearchHostUid != null &&
                         hostUid == _numericSearchHostUid);
                 final premiumMatches = selectedHomeCategory != 'Premium' ||
-                    data['premiumEntryEnabled'] == true;
-                // Multi-Guest rooms are selected only by an explicit room-mode flag.
-                // Ordinary five-seat maps are not sufficient: every standard room may contain them.
+                    data['premiumEntryEnabled'] == true ||
+                    data['isPremiumEnabled'] == true ||
+                    data['roomType'] == 'Premium';
+                // Each mode is matched only by an explicit room-mode field.
+                // A normal room's seat map must never make it appear as Multi Guest.
                 final multiGuestMatches = selectedHomeCategory != 'Multiple Guest' ||
                     data['multiGuestEnabled'] == true ||
-                    data['liveMode'] == 'multi_guest';
+                    data['liveMode'] == 'multi_guest' ||
+                    data['roomType'] == 'Multi Guest';
+                // PK is a separate selectable category, not a badge on ordinary rooms.
+                // Only rooms explicitly published as PK sessions may appear here.
+                final pkMatches = selectedHomeCategory != 'PK' ||
+                    data['pkBattleEnabled'] == true ||
+                    data['isPkBattle'] == true ||
+                    data['liveMode'] == 'pk' ||
+                    data['roomType'] == 'PK';
                 final followingMatches = selectedHomeCategory != 'Following' ||
                     _followingHostUids.contains((data['hostUid'] ?? '').toString());
                 return countryMatches && searchMatches && premiumMatches &&
-                    multiGuestMatches && followingMatches;
+                    multiGuestMatches && pkMatches && followingMatches;
               }).toList();
 
               // Hot is newest active rooms. Popular uses the room's published viewerCount
