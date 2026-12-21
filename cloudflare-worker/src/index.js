@@ -10,7 +10,7 @@ import {
 } from "./premium-entry-transaction-service.js";
 import { assignNumericUserId } from "./profile-id-service.js";
 import { seedApprovedDiscoverGames } from "./discover-game-seed-service.js";
-import { invitePkOpponent, respondPkInvitation, markPkHostReady, settlePkBattle } from "./pk-battle-service.js";
+import { invitePkOpponent, respondPkInvitation, markPkHostReady, settlePkBattle, updatePkViewerPresence } from "./pk-battle-service.js";
 import {
   countFirestoreCollection,
   getFirestoreAccessToken,
@@ -478,6 +478,29 @@ export default {
     }
 
 
+
+    if (request.method === "POST" && url.pathname === "/api/pk-battle/presence") {
+      try {
+        const { uid } = await verifyFirebaseToken(request, env);
+        const body = await request.json();
+        const result = await updatePkViewerPresence({
+          viewerUid: uid,
+          battleId: String(body.battleId || ""),
+          roomId: String(body.roomId || ""),
+          active: body.active !== false,
+          env,
+        });
+        return json(result);
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 :
+          error.status || (error instanceof TypeError ? 400 : 500);
+        return json({ error: status === 401 ? "Authentication required." :
+          status === 403 ? "Only an active audience member can report PK presence." :
+          status === 409 ? "PK Battle audience presence is closed." :
+          status === 503 ? "PK Battle presence service is not configured." :
+          "Could not update PK Battle presence." }, status);
+      }
+    }
 
     if (request.method === "POST" && url.pathname === "/api/pk-battle/settle") {
       try {
