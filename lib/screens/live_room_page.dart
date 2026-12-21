@@ -959,6 +959,16 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
 
   @override
   void dispose() {
+    if (_isGuestPublisher) {
+      final api = HumLivePkApi();
+      unawaited(api.leaveMultiGuest(roomId: widget.roomId).then<void>(
+        (_) => api.close(),
+        onError: (Object error) {
+          api.close();
+          debugPrint('Could not release Multi-Guest seat: $error');
+        },
+      ));
+    }
     _premiumTimer?.cancel();
     _liveTimer?.cancel();
     _pkPresenceTimer?.cancel();
