@@ -9,6 +9,7 @@ import {
   purchasePremiumRoomEntry,
 } from "./premium-entry-transaction-service.js";
 import { assignNumericUserId } from "./profile-id-service.js";
+import { seedApprovedDiscoverGames } from "./discover-game-seed-service.js";
 import {
   countFirestoreCollection,
   getFirestoreAccessToken,
@@ -120,6 +121,32 @@ export default {
             status === 404 ? "User profile does not exist." :
             status === 503 ? "Profile ID service is not configured." :
             "Could not assign a numeric User ID. Please retry.",
+        }, status);
+      }
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/super-owner/discover/seed-games") {
+      try {
+        if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON ||
+            !env.SUPER_OWNER_UID) {
+          return json({ error: "Discover game seed service is not configured." }, 503);
+        }
+        const { uid, role } = await verifyFirebaseToken(request, env);
+        if (uid !== env.SUPER_OWNER_UID || role !== "Super Owner") {
+          return json({ error: "Super Owner access is required." }, 403);
+        }
+        const accessToken = await getFirestoreAccessToken(env);
+        const result = await seedApprovedDiscoverGames({ env, accessToken });
+        return json({ ok: true, ...result });
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 :
+          error.status || (error.message?.includes("not configured") ? 503 : 500);
+        return json({
+          error: status === 401 ? "Authentication required." :
+            status === 403 ? "Super Owner access is required." :
+            status === 409 ? "An existing game record needs administrator review." :
+            status === 503 ? "Discover game seed service is not configured." :
+            "Could not seed Discover games.",
         }, status);
       }
     }
