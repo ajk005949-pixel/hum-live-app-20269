@@ -363,7 +363,7 @@ export async function settlePkBattle({ battleId: rawBattleId, env, now = Date.no
         const seenAt = Date.parse(p?.lastSeenAt || "");
         if (p?.battleId === rawBattleId && p?.roomId === roomId && p.active === true &&
             typeof p.viewerUid === "string" && p.viewerUid !== hostUid &&
-            Number.isFinite(seenAt) && seenAt <= endMs && seenAt >= endMs - 30_000) {
+            Number.isFinite(seenAt) && seenAt <= endMs && seenAt >= endMs - 15_000) {
           unique.add(p.viewerUid);
         }
       }
