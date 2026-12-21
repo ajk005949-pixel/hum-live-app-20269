@@ -50,13 +50,11 @@ class _LivePageState extends State<LivePage> {
     if (_previewLoading || _previewReady) return;
     setState(() => _previewLoading = true);
     try {
-      final permissions = await [Permission.camera, Permission.microphone].request();
-      final cameraGranted = permissions[Permission.camera]?.isGranted ?? false;
-      _microphoneReady = permissions[Permission.microphone]?.isGranted ?? false;
-      if (!cameraGranted || !_microphoneReady) {
-        final blocked = permissions.values.any((p) => p.isPermanentlyDenied);
-        if (blocked) await openAppSettings();
-        throw Exception('Camera and microphone permissions are required. Allow both in Android App Settings, then try again.');
+      final cameraStatus = await Permission.camera.request();
+      _microphoneReady = await Permission.microphone.isGranted;
+      if (!cameraStatus.isGranted) {
+        if (cameraStatus.isPermanentlyDenied) await openAppSettings();
+        throw Exception('Camera permission is required to show the live preview. Allow it in Android App Settings, then try again.');
       }
       _availableCameras = await availableCameras();
       if (_availableCameras.isEmpty) throw Exception('No camera was found on this device.');
@@ -165,9 +163,18 @@ class _LivePageState extends State<LivePage> {
     final enteredTitle = titleController.text.trim();
 
     if (isStarting) return;
-    if (!_previewReady || _previewController == null || !_microphoneReady) {
+    if (!_previewReady || _previewController == null) {
       await _prepareCameraPreview();
-      if (!_previewReady || !_microphoneReady) return;
+      if (!_previewReady || _previewController == null) return;
+    }
+    if (!_microphoneReady) {
+      final microphoneStatus = await Permission.microphone.request();
+      _microphoneReady = microphoneStatus.isGranted;
+      if (!_microphoneReady) {
+        if (microphoneStatus.isPermanentlyDenied) await openAppSettings();
+        _showMessage('Microphone permission is required to start a live stream.');
+        return;
+      }
     }
 
     setState(() => isStarting = true);
