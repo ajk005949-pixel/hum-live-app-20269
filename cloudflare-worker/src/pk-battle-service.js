@@ -194,8 +194,8 @@ export async function respondPkInvitation({ uid: actorUid, roomId: rawRoomId, ac
       create(battleName, battle),
       update(roomName, { pkBattleId: battleId, pkOpponentUid: hostUid, pkOpponentRoomId: targetRoomId },
         ["pkBattleId", "pkOpponentUid", "pkOpponentRoomId"]),
-      update(targetRoomName, { pkBattleId: battleId, pkOpponentUid: invitation.fromUid, pkOpponentRoomId: id },
-        ["pkBattleId", "pkOpponentUid", "pkOpponentRoomId"]),
+      update(targetRoomName, { liveMode: "pk_battle", pkBattleId: battleId, pkOpponentUid: invitation.fromUid, pkOpponentRoomId: id },
+        ["liveMode", "pkBattleId", "pkOpponentUid", "pkOpponentRoomId"]),
     ]);
     return { ok: true, status: "accepted", battleId, roomId: targetRoomId, opponentRoomId: id, role: "opponent_host" };
   } catch (error) {
