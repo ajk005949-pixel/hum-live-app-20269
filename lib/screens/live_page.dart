@@ -534,7 +534,7 @@ class _LivePageState extends State<LivePage> {
                       _modeButton('Live', Icons.videocam),
                       _modeButton('Premium', Icons.workspace_premium),
                       _modeButton('Multiple Guest', Icons.groups),
-                      _modeButton('PK', Icons.swords),
+                      _modeButton('PK', Icons.sports_mma),
                     ],
                   ),
                 ],
