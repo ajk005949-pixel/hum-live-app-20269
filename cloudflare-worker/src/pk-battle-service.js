@@ -84,11 +84,12 @@ export async function invitePkOpponent({ uid: actorUid, roomId: rawRoomId, targe
   const roomName = docName(projectId, "live_rooms", id);
   const registryName = docName(projectId, "user_id_registry", targetId);
   const inviteName = docName(projectId, "pk_invitations", id);
+  const notificationName = docName(projectId, `users/${targetId}/notifications`, `pk_${id}`);
   const accessToken = await getFirestoreAccessToken(env);
   const tx = await beginFirestoreTransaction(env, accessToken);
   if (!tx?.transaction) throw new Error("Could not start PK invitation transaction.");
   try {
-    const docs = await readDocs(env, accessToken, [roomName, registryName, inviteName], tx.transaction);
+    const docs = await readDocs(env, accessToken, [roomName, registryName, inviteName, notificationName], tx.transaction);
     const room = decode(docs.get(roomName));
     const registry = decode(docs.get(registryName));
     if (!room || room.status !== "live" || room.liveMode !== "pk_battle" || room.hostUid !== hostUid) {
@@ -111,9 +112,17 @@ export async function invitePkOpponent({ uid: actorUid, roomId: rawRoomId, targe
       invitationId, roomId: id, fromUid: hostUid, toUid: targetUid,
       targetUserId: Number(targetId), status: "pending", createdAt, expiresAt,
     };
-    const writes = [docs.get(inviteName)
-      ? update(inviteName, invitation)
-      : create(inviteName, invitation)];
+    const notification = {
+      type: "Live", title: "PK Battle Invitation",
+      message: "A Host invited you to join a PK Battle. Accept within 30 seconds.",
+      read: false, isRead: false, createdAt,
+      actionType: "pk_invitation", roomId: id, invitationId,
+      fromUid: hostUid, expiresAt,
+    };
+    const writes = [
+      docs.get(inviteName) ? update(inviteName, invitation) : create(inviteName, invitation),
+      docs.get(notificationName) ? update(notificationName, notification) : create(notificationName, notification),
+    ];
     await commitFirestoreTransaction(env, accessToken, tx.transaction, writes);
     return { ok: true, ...invitation };
   } catch (error) {
