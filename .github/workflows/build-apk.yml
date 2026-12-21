@@ -82,18 +82,37 @@ jobs:
           rendered = Path('/tmp/hum_live_launcher.png')
           cairosvg.svg2png(url=str(source), write_to=str(rendered), output_width=1024, output_height=1024)
           sizes = {'mipmap-mdpi':48, 'mipmap-hdpi':72, 'mipmap-xhdpi':96, 'mipmap-xxhdpi':144, 'mipmap-xxxhdpi':192}
-          for folder, size in sizes.items():
-              target = Path('android/app/src/main/res') / folder / 'ic_launcher.png'
-              target.parent.mkdir(parents=True, exist_ok=True)
-              with Image.open(rendered) as image:
-                  image.resize((size, size), Image.Resampling.LANCZOS).save(target, format='PNG', optimize=True)
+          with Image.open(rendered).convert('RGBA') as artwork:
+              for folder, size in sizes.items():
+                  target_dir = Path('android/app/src/main/res') / folder
+                  target_dir.mkdir(parents=True, exist_ok=True)
+                  artwork.resize((size, size), Image.Resampling.LANCZOS).save(target_dir / 'ic_launcher.png', format='PNG', optimize=True)
+                  # Adaptive-icon foreground keeps the heart inside Android's safe mask area.
+                  foreground = Image.new('RGBA', (1024, 1024), (0, 0, 0, 0))
+                  inset = artwork.resize((672, 672), Image.Resampling.LANCZOS)
+                  foreground.alpha_composite(inset, (176, 176))
+                  foreground.resize((size, size), Image.Resampling.LANCZOS).save(target_dir / 'ic_launcher_foreground.png', format='PNG', optimize=True)
+          resources = Path('android/app/src/main/res')
+          adaptive = resources / 'mipmap-anydpi-v26'
+          adaptive.mkdir(parents=True, exist_ok=True)
+          adaptive_xml = '''<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/ic_launcher_background" />
+              <foreground android:drawable="@mipmap/ic_launcher_foreground" />
+          </adaptive-icon>'''
+          (adaptive / 'ic_launcher.xml').write_text(adaptive_xml)
+          colors = resources / 'values' / 'ic_launcher_colors.xml'
+          colors.parent.mkdir(parents=True, exist_ok=True)
+          colors.write_text('''<resources><color name="ic_launcher_background">#FFF8FC</color></resources>''')
           manifest = Path('android/app/src/main/AndroidManifest.xml')
           text = manifest.read_text()
-          text, count = re.subn(r'android:icon="[^"]+"', 'android:icon="@mipmap/ic_launcher"', text, count=1)
-          if count == 0:
+          text = re.sub(r'android:icon="[^"]+"', 'android:icon="@mipmap/ic_launcher"', text, count=1)
+          if 'android:icon=' not in text:
               text = text.replace('<application', '<application android:icon="@mipmap/ic_launcher"', 1)
+          text = re.sub(r'android:roundIcon="[^"]+"', 'android:roundIcon="@mipmap/ic_launcher"', text, count=1)
+          if 'android:roundIcon=' not in text:
+              text = text.replace('<application', '<application android:roundIcon="@mipmap/ic_launcher"', 1)
           manifest.write_text(text)
-          print('Approved HUM LIVE launcher icon installed.')
+          print('Approved transparent pink-heart HUM LIVE icon installed for legacy and adaptive launchers.')
           PY
 
       - name: Add camera and microphone permissions
