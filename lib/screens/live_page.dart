@@ -6,6 +6,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../main.dart';
 import 'live_room_page.dart';
+import '../services/premium_entry_page.dart';
 
 class LivePage extends StatefulWidget {
   const LivePage({super.key});
@@ -240,7 +241,7 @@ class _LivePageState extends State<LivePage> {
         'hostUid': user.uid,
         'hostName': hostName,
         'country': country,
-        'status': 'live',
+        'status': effectiveMode == 'premium' ? 'setup' : 'live',
         'liveMode': effectiveMode,
         'multiGuestEnabled': effectiveMode == 'multi_guest',
         'createdAt': FieldValue.serverTimestamp(),
@@ -249,6 +250,31 @@ class _LivePageState extends State<LivePage> {
 
       if (!mounted) return;
 
+      if (effectiveMode == 'premium') {
+        await Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => PremiumEntryPage(roomId: roomRef.id),
+          ),
+        );
+        final premiumSettings = await roomRef.get();
+        if (!premiumSettings.exists ||
+            premiumSettings.data()?['premiumEntryEnabled'] != true) {
+          await roomRef.update({
+            'status': 'ended',
+            'endedAt': FieldValue.serverTimestamp(),
+          });
+          if (mounted) setState(() => activeRoomId = null);
+          _showMessage('Premium entry settings were not enabled. Premium Live was not started.');
+          return;
+        }
+        await roomRef.update({
+          'status': 'live',
+          'premiumActivatedAt': FieldValue.serverTimestamp(),
+        });
+      }
+
+      if (!mounted) return;
       setState(() {
         activeRoomId = roomRef.id;
         titleController.text = effectiveTitle;
