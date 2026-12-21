@@ -1,12 +1,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { createHash, generateKeyPairSync } from "node:crypto";
 import { purchasePremiumRoomEntry } from "../src/premium-entry-transaction-service.js";
 
+const { privateKey } = generateKeyPairSync("rsa", {
+  modulusLength: 2048,
+  privateKeyEncoding: { type: "pkcs8", format: "pem" },
+  publicKeyEncoding: { type: "spki", format: "pem" },
+});
 const env = {
   FIREBASE_PROJECT_ID: "hum-live-premium-test",
   SUPER_OWNER_UID: "super-owner",
-  FIREBASE_SERVICE_ACCOUNT_JSON: "test-service-account",
+  FIREBASE_SERVICE_ACCOUNT_JSON: JSON.stringify({
+    project_id: "hum-live-premium-test",
+    client_email: "worker-test@hum-live-premium-test.iam.gserviceaccount.com",
+    private_key: privateKey,
+    token_uri: "https://oauth2.googleapis.com/token",
+  }),
 };
 const prefix = `projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/`;
 const docName = (collection, id) => `${prefix}${collection}/${id}`;
