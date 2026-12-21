@@ -86,6 +86,7 @@ test("PK invite resolves the immutable numeric User ID registry and creates a sh
   const h = harness({
     [key("live_rooms", "room-1")]: { roomId: "room-1", hostUid: "host-a", liveMode: "pk_battle", status: "live" },
     [key("user_id_registry", "1234567")]: { uid: "host-b" },
+    [key("live_rooms", "room-b")]: { roomId: "room-b", hostUid: "host-b", liveMode: "standard", status: "live" },
   });
   try {
     const result = await invitePkOpponent({
@@ -108,6 +109,7 @@ test("only the invited Host can accept; accepted battle waits for both Hosts to 
   const h = harness({
     [key("live_rooms", "room-1")]: { roomId: "room-1", hostUid: "host-a", liveMode: "pk_battle", status: "live" },
     [key("pk_invitations", "room-1")]: invitation,
+    [key("live_rooms", "room-b")]: { roomId: "room-b", hostUid: "host-b", liveMode: "standard", status: "live" },
   });
   try {
     await assert.rejects(
@@ -120,6 +122,8 @@ test("only the invited Host can accept; accepted battle waits for both Hosts to 
     assert.equal(accepted.status, "accepted");
     assert.equal(h.get("pk_battles", "pk_room-1").status, "waiting_for_hosts");
     assert.equal(h.get("live_rooms", "room-1").pkOpponentUid, "host-b");
+    assert.equal(h.get("live_rooms", "room-b").pkOpponentUid, "host-a");
+    assert.equal(h.get("pk_battles", "pk_room-1").roomBId, "room-b");
   } finally { h.restore(); }
 });
 
