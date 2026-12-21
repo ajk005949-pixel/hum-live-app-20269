@@ -35,7 +35,7 @@ class LiveRoom {
     this.viewerCount = 0,
     this.totalLikes = 0,
     this.premiumEntryPrice = 0,
-    this.maxGuests = 6,
+    this.maxGuests = 5,
     this.isLive = false,
     this.isPremiumEnabled = false,
     this.isChatEnabled = true,
@@ -129,7 +129,7 @@ class LiveRoom {
       totalLikes: (map['totalLikes'] as num?)?.toInt() ?? 0,
       premiumEntryPrice:
           (map['premiumEntryPrice'] as num?)?.toInt() ?? 0,
-      maxGuests: (map['maxGuests'] as num?)?.toInt() ?? 6,
+      maxGuests: (map['maxGuests'] as num?)?.toInt() ?? 5,
       isLive: map['isLive'] == true,
       isPremiumEnabled: map['isPremiumEnabled'] == true,
       isChatEnabled: map['isChatEnabled'] != false,
