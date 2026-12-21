@@ -24,6 +24,9 @@ test("seeds exactly six approved game catalog records with Discover-compatible f
     },
   });
 
+  assert.deepEqual(APPROVED_DISCOVER_GAMES.map(game => game.gameName), [
+    "Ludo", "Carrom", "Chess", "8 Ball Pool", "Dominoes", "Snake",
+  ]);
   assert.equal(APPROVED_DISCOVER_GAMES.length, 6);
   assert.equal(result.total, 6);
   assert.equal(result.seeded.length, 6);
