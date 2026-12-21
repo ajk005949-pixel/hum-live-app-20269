@@ -4,12 +4,12 @@ import {
 } from "./firestore-admin.js";
 
 export const APPROVED_DISCOVER_GAMES = Object.freeze([
-  { id: "hum_game_pubg_mobile", gameId: "pubg_mobile", gameName: "PUBG Mobile" },
-  { id: "hum_game_free_fire", gameId: "free_fire", gameName: "Free Fire" },
-  { id: "hum_game_roblox", gameId: "roblox", gameName: "Roblox" },
-  { id: "hum_game_ludo_star", gameId: "ludo_star", gameName: "Ludo STAR" },
-  { id: "hum_game_yalla_ludo", gameId: "yalla_ludo", gameName: "Yalla Ludo" },
+  { id: "hum_game_ludo", gameId: "ludo", gameName: "Ludo" },
+  { id: "hum_game_carrom", gameId: "carrom", gameName: "Carrom" },
+  { id: "hum_game_chess", gameId: "chess", gameName: "Chess" },
   { id: "hum_game_8_ball_pool", gameId: "8_ball_pool", gameName: "8 Ball Pool" },
+  { id: "hum_game_dominoes", gameId: "dominoes", gameName: "Dominoes" },
+  { id: "hum_game_snake", gameId: "snake", gameName: "Snake" },
 ]);
 
 function matchesApprovedGame(document, game) {
