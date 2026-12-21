@@ -386,6 +386,43 @@ class _LivePageState extends State<LivePage> {
                 const SizedBox(height: 8),
                 Text(!_microphoneReady ? 'Microphone permission: Not enabled' : (_previewMicrophoneMuted ? 'Microphone: Muted for live' : 'Microphone: Ready for live'), style: const TextStyle(color: Colors.white, fontSize: 12)),
                 const SizedBox(height: 15),
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Select Live Mode',
+                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                  ),
+                ),
+                const SizedBox(height: 7),
+                Wrap(
+                  spacing: 7,
+                  runSpacing: 7,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    {'value': 'standard', 'label': 'Live', 'icon': Icons.videocam},
+                    {'value': 'premium', 'label': 'Premium', 'icon': Icons.workspace_premium},
+                    {'value': 'pk_battle', 'label': 'PK Battle', 'icon': Icons.sports_mma},
+                    {'value': 'multi_guest', 'label': 'Multiple Guest', 'icon': Icons.groups},
+                  ].map((mode) {
+                    final selected = selectedLiveMode == mode['value'];
+                    return ChoiceChip(
+                      avatar: Icon(mode['icon'] as IconData, size: 16, color: selected ? humPink : Colors.white),
+                      label: Text(mode['label'] as String),
+                      selected: selected,
+                      onSelected: isLive || isStarting
+                          ? null
+                          : (_) => setState(() => selectedLiveMode = mode['value'] as String),
+                      selectedColor: Colors.white,
+                      backgroundColor: Colors.white24,
+                      labelStyle: TextStyle(
+                        color: selected ? humPink : Colors.white,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      showCheckmark: false,
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 12),
                 TextField(
                   controller: titleController,
                   enabled: !isLive && !isStarting,
