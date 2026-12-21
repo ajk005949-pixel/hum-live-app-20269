@@ -1,5 +1,6 @@
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:camera/camera.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -33,7 +34,7 @@ class _LivePageState extends State<LivePage> {
   String selectedLiveMode = 'standard';
   final TextEditingController _premiumPriceController = TextEditingController(text: '10');
   int selectedPremiumPrice = 10;
-  static const List<int> _premiumPriceOptions = [10, 20, 30, 50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1500, 2000];
+  static const List<int> _premiumPriceOptions = [10, 20, 30, 40, 50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1500, 2000];
 
   @override
   void initState() {
@@ -296,17 +297,20 @@ class _LivePageState extends State<LivePage> {
 
   Widget _buildPremiumPricePicker() {
     return SizedBox(
-      height: 48,
+      height: 52,
       child: Row(
         children: [
           SizedBox(
-            width: 118,
+            width: 132,
             child: TextField(
               controller: _premiumPriceController,
               keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(7)],
+              maxLength: 7,
+              buildCounter: (context, {required currentLength, required isFocused, maxLength}) => const SizedBox.shrink(),
               style: const TextStyle(color: Colors.white, fontSize: 12),
               decoration: InputDecoration(
-                hintText: 'Coins',
+                hintText: 'Enter Coins',
                 suffixText: 'Coins',
                 suffixStyle: const TextStyle(color: Colors.white70, fontSize: 10),
                 filled: true,
