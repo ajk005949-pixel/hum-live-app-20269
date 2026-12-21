@@ -220,7 +220,6 @@ class _LivePageState extends State<LivePage> {
         'hostName': hostName,
         'country': country,
         'status': 'live',
-        'connectionState': 'connecting',
         'cameraEffect': selectedCameraEffect,
         'microphoneMuted': _previewMicrophoneMuted,
         'cameraLensDirection': _availableCameras[_previewCameraIndex].lensDirection.name,
