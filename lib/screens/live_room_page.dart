@@ -58,6 +58,9 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
   DateTime? _pkStartedAt;
   String? _pkReadyBattleId;
   final TextEditingController _pkUserIdController = TextEditingController();
+  final TextEditingController _multiGuestUserIdController = TextEditingController();
+  bool _isGuestPublisher = false;
+  final Set<int> _multiGuestRemoteUids = <int>{};
   Duration _pkRemaining = const Duration(minutes: 20);
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _roomPolicySubscription;
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _pkBattleSubscription;
@@ -303,6 +306,43 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
     }
   }
 
+  Future<void> _sendMultiGuestInvitation() async {
+    _multiGuestUserIdController.clear();
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Invite Guest'),
+        content: TextField(
+          controller: _multiGuestUserIdController,
+          keyboardType: TextInputType.number,
+          maxLength: 9,
+          decoration: const InputDecoration(
+            labelText: 'Guest User ID',
+            hintText: 'Enter numeric User ID',
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Send Invitation')),
+        ],
+      ),
+    );
+    if (accepted != true || !mounted) return;
+    try {
+      await HumLivePkApi().inviteMultiGuest(
+        roomId: widget.roomId,
+        targetUserId: _multiGuestUserIdController.text,
+      );
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Guest invitation sent. It expires in 60 seconds.')),
+      );
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.toString().replaceFirst('FormatException: ', ''))),
+      );
+    }
+  }
+
   Future<Map<String, dynamic>> _requestPremiumAccess() async {
     final base = _apiBaseUrl.trim().replaceAll(RegExp(r'/+$'), '');
     if (base.isEmpty) throw Exception('Streaming server is not configured.');
@@ -511,6 +551,17 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
         throw Exception('Streaming server returned invalid credentials.');
       }
 
+      _isGuestPublisher = !widget.isHost && tokenData['role'] == 'guest';
+      if (_isGuestPublisher) {
+        final permissions = await [Permission.camera, Permission.microphone].request();
+        final cameraGranted = permissions[Permission.camera]?.isGranted ?? false;
+        final microphoneGranted = permissions[Permission.microphone]?.isGranted ?? false;
+        if (!cameraGranted || !microphoneGranted) {
+          _permissionSettingsRequired = permissions[Permission.camera]?.isPermanentlyDenied == true ||
+              permissions[Permission.microphone]?.isPermanentlyDenied == true;
+          throw Exception('Camera and microphone permissions are required to join as a guest.');
+        }
+      }
       _localUid = uid.toInt();
       final engine = createAgoraRtcEngine();
       _engine = engine;
@@ -538,13 +589,19 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
           },
           onUserJoined: (connection, remoteUid, elapsed) {
             if (!mounted) return;
-            setState(() => _hostRemoteUid = remoteUid);
+            setState(() {
+              _hostRemoteUid = remoteUid;
+              _multiGuestRemoteUids.add(remoteUid);
+            });
           },
           onUserOffline: (connection, remoteUid, reason) {
             if (!mounted) return;
-            if (_hostRemoteUid == remoteUid) {
-              setState(() => _hostRemoteUid = null);
-            }
+            setState(() {
+              _multiGuestRemoteUids.remove(remoteUid);
+              if (_hostRemoteUid == remoteUid) {
+                _hostRemoteUid = _multiGuestRemoteUids.isEmpty ? null : _multiGuestRemoteUids.first;
+              }
+            });
           },
           onError: (error, message) {
             debugPrint('Agora error: $error $message');
@@ -557,7 +614,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
         );
       engine.registerEventHandler(_eventHandler!);
 
-      if (widget.isHost) {
+      if (widget.isHost || _isGuestPublisher) {
         await engine.startPreview();
         if (_useBackCamera) {
           await engine.switchCamera();
@@ -576,11 +633,11 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
         options: ChannelMediaOptions(
           channelProfile:
               ChannelProfileType.channelProfileLiveBroadcasting,
-          clientRoleType: widget.isHost
+          clientRoleType: (widget.isHost || _isGuestPublisher)
               ? ClientRoleType.clientRoleBroadcaster
               : ClientRoleType.clientRoleAudience,
-          publishCameraTrack: widget.isHost,
-          publishMicrophoneTrack: widget.isHost,
+          publishCameraTrack: widget.isHost || _isGuestPublisher,
+          publishMicrophoneTrack: widget.isHost || _isGuestPublisher,
           autoSubscribeAudio: true,
           autoSubscribeVideo: true,
         ),
@@ -917,9 +974,38 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
   Widget _videoSurface() {
     final engine = _engine;
 
+    if (_liveMode == 'multi_guest' && engine != null) {
+      final tiles = <Widget>[];
+      if (widget.isHost || _isGuestPublisher) {
+        tiles.add(AgoraVideoView(
+          controller: VideoViewController(
+            rtcEngine: engine,
+            canvas: const VideoCanvas(uid: 0),
+          ),
+        ));
+      }
+      for (final remoteUid in _multiGuestRemoteUids) {
+        tiles.add(AgoraVideoView(
+          controller: VideoViewController.remote(
+            rtcEngine: engine,
+            canvas: VideoCanvas(uid: remoteUid),
+            connection: RtcConnection(channelId: widget.roomId, localUid: _localUid!),
+          ),
+        ));
+      }
+      if (tiles.isNotEmpty) {
+        return GridView.count(
+          crossAxisCount: tiles.length <= 2 ? 1 : 2,
+          childAspectRatio: tiles.length == 1 ? 1 : 0.82,
+          physics: const NeverScrollableScrollPhysics(),
+          children: tiles,
+        );
+      }
+    }
+
     // The host's local camera preview must be visible as soon as the Agora
     // engine is initialized; it should not wait for onJoinChannelSuccess.
-    if (widget.isHost && engine != null) {
+    if ((widget.isHost || _isGuestPublisher) && engine != null) {
       return AgoraVideoView(
         controller: VideoViewController(
           rtcEngine: engine,
@@ -1134,6 +1220,19 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
                 ],
               ),
             ),
+            if (widget.isHost && _liveMode == 'multi_guest')
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: OutlinedButton.icon(
+                  onPressed: _joined ? _sendMultiGuestInvitation : null,
+                  icon: const Icon(Icons.person_add_alt_1),
+                  label: const Text('Invite Guest'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    side: const BorderSide(color: humPink),
+                  ),
+                ),
+              ),
             if (widget.isHost && _liveMode == 'pk_battle' && _pkStartedAt == null)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
