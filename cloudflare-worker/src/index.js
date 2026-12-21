@@ -705,6 +705,31 @@ export default {
       return json({ error: "Token request failed.", detail: error.message }, 401);
     }
   }
+  },
+  async scheduled(controller, env, ctx) {
+    if (!env.FIREBASE_SERVICE_ACCOUNT_JSON || !env.FIREBASE_PROJECT_ID) return;
+    const settleExpiredBattles = async () => {
+      const accessToken = await getFirestoreAccessToken(env);
+      const documents = await queryFirestoreCollection(env, accessToken, "pk_battles", [
+        { field: "status", value: "live" },
+      ], 200);
+      const now = controller.scheduledTime || Date.now();
+      const expired = documents.filter((document) => {
+        const data = Object.fromEntries(Object.entries(document.fields || {}).map(
+          ([key, value]) => [key, firestoreValue(value)],
+        ));
+        return Number.isFinite(Date.parse(data.endsAt || "")) &&
+          Date.parse(data.endsAt) <= now;
+      });
+      await Promise.allSettled(expired.map((document) => {
+        const data = Object.fromEntries(Object.entries(document.fields || {}).map(
+          ([key, value]) => [key, firestoreValue(value)],
+        ));
+        return settlePkBattle({ battleId: data.battleId, env, now });
+      }));
+    };
+    ctx.waitUntil(settleExpiredBattles());
+  }
 };
 
 async function numericUid(value) {
