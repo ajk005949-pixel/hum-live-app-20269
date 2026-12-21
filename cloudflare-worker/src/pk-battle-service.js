@@ -284,7 +284,7 @@ export async function updatePkViewerPresence({ viewerUid, battleId: rawBattleId,
     battleId, roomId: id, viewerUid: viewer,
     active, lastSeenAt: new Date(now).toISOString(),
   };
-  await patchFirestoreDocument(env, accessToken, "pk_battle_presence", presenceId, fields);
+  await patchFirestoreDocument(env, accessToken, "pk_battle_client_presence", presenceId, fields);
   return { ok: true, active, heartbeatAt: fields.lastSeenAt };
 }
 
@@ -362,8 +362,9 @@ export async function settlePkBattle({ battleId: rawBattleId, env, now = Date.no
         const p = decode(row);
         const seenAt = Date.parse(p?.lastSeenAt || "");
         if (p?.battleId === rawBattleId && p?.roomId === roomId && p.active === true &&
+            p.source === "agora_rtc_webhook" &&
             typeof p.viewerUid === "string" && p.viewerUid !== hostUid &&
-            Number.isFinite(seenAt) && seenAt <= endMs && seenAt >= endMs - 15_000) {
+            Number.isFinite(seenAt) && seenAt <= endMs) {
           unique.add(p.viewerUid);
         }
       }
