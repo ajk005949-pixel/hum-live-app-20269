@@ -376,6 +376,31 @@ class _LivePageState extends State<LivePage> {
                         ])
                       : Center(child: _previewLoading ? const CircularProgressIndicator(color: Colors.white) : Column(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.videocam_off, color: Colors.white70, size: 42), const SizedBox(height: 8), const Text('Camera preview is not enabled', style: TextStyle(color: Colors.white)), const SizedBox(height: 8), OutlinedButton.icon(onPressed: _previewLoading ? null : _prepareCameraPreview, icon: const Icon(Icons.camera_alt), label: const Text('Enable Camera Preview'))])),
                 ),
+                const SizedBox(height: 12),
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text('Choose Live Mode', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                ),
+                const SizedBox(height: 7),
+                Wrap(
+                  spacing: 7,
+                  runSpacing: 6,
+                  children: [
+                    ('Live', 'standard', Icons.live_tv),
+                    ('Premium Live', 'premium', Icons.workspace_premium),
+                    ('PK', 'pk', Icons.flash_on),
+                    ('Multiple Guest', 'multi_guest', Icons.groups),
+                  ].map((item) => ChoiceChip(
+                    avatar: Icon(item.$3, size: 16, color: selectedLiveMode == item.$2 ? humPink : Colors.white),
+                    label: Text(item.$1),
+                    selected: selectedLiveMode == item.$2,
+                    onSelected: isLive || isStarting ? null : (_) => setState(() => selectedLiveMode = item.$2),
+                    selectedColor: Colors.white,
+                    backgroundColor: Colors.white24,
+                    labelStyle: TextStyle(color: selectedLiveMode == item.$2 ? humPink : Colors.white, fontWeight: FontWeight.w600),
+                    showCheckmark: false,
+                  )).toList(),
+                ),
                 const SizedBox(height: 10),
                 const Align(
                   alignment: Alignment.centerLeft,
