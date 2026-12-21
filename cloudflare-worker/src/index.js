@@ -10,7 +10,7 @@ import {
 } from "./premium-entry-transaction-service.js";
 import { assignNumericUserId } from "./profile-id-service.js";
 import { seedApprovedDiscoverGames } from "./discover-game-seed-service.js";
-import { invitePkOpponent, respondPkInvitation, markPkHostReady } from "./pk-battle-service.js";
+import { invitePkOpponent, respondPkInvitation, markPkHostReady, settlePkBattle } from "./pk-battle-service.js";
 import {
   countFirestoreCollection,
   getFirestoreAccessToken,
@@ -478,6 +478,39 @@ export default {
     }
 
 
+
+    if (request.method === "POST" && url.pathname === "/api/pk-battle/settle") {
+      try {
+        const { uid } = await verifyFirebaseToken(request, env);
+        const body = await request.json();
+        const battleId = String(body.battleId || "");
+        if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+          return json({ error: "PK Battle settlement backend is not configured." }, 503);
+        }
+        const accessToken = await getFirestoreAccessToken(env);
+        const rows = await queryFirestoreCollection(env, accessToken, "pk_battles", [
+          { field: "battleId", value: battleId },
+        ], 1);
+        const battle = rows[0];
+        if (!battle) return json({ error: "PK Battle not found." }, 404);
+        const data = Object.fromEntries(Object.entries(battle.fields || {}).map(([key, value]) => [key, firestoreValue(value)]));
+        if (![data.hostAUid, data.hostBUid].includes(uid)) {
+          return json({ error: "Only a participating Host can request settlement." }, 403);
+        }
+        const result = await settlePkBattle({ battleId, env });
+        return json(result);
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 :
+          error.status || (error instanceof TypeError ? 400 : 500);
+        return json({ error: status === 401 ? "Authentication required." :
+          status === 400 ? "A valid PK Battle ID is required." :
+          status === 403 ? "Only a participating Host can request settlement." :
+          status === 404 ? "PK Battle not found." :
+          status === 409 ? "PK Battle is not ready to settle." :
+          status === 503 ? "PK Battle settlement is awaiting reliable server data." :
+          "Could not settle PK Battle." }, status);
+      }
+    }
 
     if (request.method === "POST" && url.pathname === "/api/pk-battle/invite") {
       try {
