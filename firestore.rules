@@ -813,10 +813,20 @@ service cloud.firestore {
         && request.resource.data.title.size() > 0
         && request.resource.data.title.size() <= 100
         && request.resource.data.seats is map
+        && request.resource.data.seats.keys().hasAll(['seat1', 'seat2', 'seat3', 'seat4', 'seat5'])
+        && request.resource.data.seats.keys().hasOnly(['seat1', 'seat2', 'seat3', 'seat4', 'seat5'])
         && request.resource.data.keys().hasOnly([
           'roomId', 'title', 'hostUid', 'hostName', 'country',
-          'status', 'createdAt', 'seats'
-        ]);
+          'status', 'createdAt', 'seats', 'cameraEffect',
+          'microphoneMuted', 'cameraLensDirection', 'liveMode',
+          'multiGuestEnabled'
+        ])
+        && request.resource.data.cameraEffect in ['Natural', 'Bright', 'Smooth', 'Beauty']
+        && request.resource.data.microphoneMuted is bool
+        && request.resource.data.cameraLensDirection in ['front', 'back']
+        && request.resource.data.liveMode in ['standard', 'premium', 'pk_battle', 'multi_guest']
+        && request.resource.data.multiGuestEnabled is bool
+        && request.resource.data.multiGuestEnabled == (request.resource.data.liveMode == 'multi_guest');
 
       allow update: if signedIn()
         && resource.data.hostUid == request.auth.uid
@@ -851,10 +861,9 @@ service cloud.firestore {
             && (resource.data.premiumEntryEnabled != true
               || request.resource.data.premiumEntryEnabled == true
               || request.time >= resource.data.premiumStartedAt + duration.value(15, 'm'))
-            && request.resource.data.premiumEntryPrice in [
-              10, 20, 30, 50, 100, 200, 300, 400, 500, 600, 700,
-              800, 900, 1000, 1500, 2000
-            ]
+            && request.resource.data.premiumEntryPrice is int
+            && request.resource.data.premiumEntryPrice >= 1
+            && request.resource.data.premiumEntryPrice <= 1000000
             && request.resource.data.premiumRoomName is string
             && request.resource.data.premiumRoomName.size() > 0
             && request.resource.data.premiumRoomName.size() <= 50
