@@ -445,7 +445,7 @@ class _ChatPageState extends State<ChatPage> {
         'icon': Icons.forum_rounded,
         'color': const Color(0xFFBE4B83),
         'tint': const Color(0xFFFCE7F3),
-        'types': <String>['chat'],
+        'types': <String>[],
       },
       {
         'title': 'Company Notifications',
@@ -453,7 +453,7 @@ class _ChatPageState extends State<ChatPage> {
         'icon': Icons.campaign_rounded,
         'color': const Color(0xFF4779CC),
         'tint': const Color(0xFFE8F0FF),
-        'types': <String>['general', 'system', 'live'],
+        'types': <String>['System', 'Live'],
       },
       {
         'title': 'Events & Rewards',
@@ -461,7 +461,7 @@ class _ChatPageState extends State<ChatPage> {
         'icon': Icons.card_giftcard_rounded,
         'color': const Color(0xFFC58A24),
         'tint': const Color(0xFFFFF2D9),
-        'types': <String>['gift'],
+        'types': <String>['Events', 'Gifts'],
       },
       {
         'title': 'Account & Wallet',
@@ -469,7 +469,7 @@ class _ChatPageState extends State<ChatPage> {
         'icon': Icons.account_balance_wallet_rounded,
         'color': const Color(0xFF29966A),
         'tint': const Color(0xFFE5F7EF),
-        'types': <String>['agency', 'wallet', 'withdrawal', 'premium'],
+        'types': <String>['Account', 'Security', 'Recharge', 'Payments', 'Withdrawals', 'Wallet'],
       },
     ];
     final visible = items.where((item) {
