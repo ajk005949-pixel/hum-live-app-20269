@@ -17,12 +17,14 @@ class LiveRoomPage extends StatefulWidget {
   final String roomId;
   final bool isHost;
   final bool initialMicrophoneMuted;
+  final String? opponentRoomId;
 
   const LiveRoomPage({
     super.key,
     required this.roomId,
     required this.isHost,
     this.initialMicrophoneMuted = false,
+    this.opponentRoomId,
   });
 
   @override
@@ -34,6 +36,10 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
       String.fromEnvironment('HUM_LIVE_API_BASE_URL');
 
   RtcEngine? _engine;
+  RtcEngine? _opponentEngine;
+  int? _opponentRemoteUid;
+  int? _opponentLocalUid;
+  String? _opponentRoomId;
   DateTime? _premiumStartedAt;
   Duration _premiumElapsed = Duration.zero;
   Timer? _premiumTimer;
@@ -91,6 +97,10 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
               (_) => _updatePremiumElapsed(),
             );
           }
+        }
+        final opponentRoomId = data?['pkOpponentRoomId'];
+        if (opponentRoomId is String && opponentRoomId.isNotEmpty) {
+          _connectOpponentRoom(opponentRoomId);
         }
         final battleId = data?['pkBattleId'];
         if (widget.isHost && battleId is String && battleId.isNotEmpty && _joined) {
@@ -242,7 +252,8 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
       if (mounted) setState(() => _purchasingEntry = false);
     }
   }
-  Future<Map<String, dynamic>> _requestRtcToken() async {
+  Future<Map<String, dynamic>> _requestRtcToken([String? requestedRoomId]) async {
+    final channelToJoin = requestedRoomId ?? widget.roomId;
     final base = _apiBaseUrl.trim().replaceAll(RegExp(r'/+$'), '');
     if (base.isEmpty) {
       throw Exception(
@@ -261,7 +272,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
             'Authorization': 'Bearer $idToken',
             'Content-Type': 'application/json',
           },
-          body: jsonEncode({'channelName': widget.roomId}),
+          body: jsonEncode({'channelName': channelToJoin}),
         )
         .timeout(const Duration(seconds: 20));
 
@@ -275,7 +286,56 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
             .toString(),
       );
     }
+    if (decoded['channelName'] != channelToJoin) {
+      throw Exception('Streaming server returned an unexpected channel.');
+    }
     return decoded;
+  }
+
+  Future<void> _connectOpponentRoom(String roomId) async {
+    if (roomId == widget.roomId || _opponentRoomId == roomId || !mounted) return;
+    _opponentRoomId = roomId;
+    try {
+      final tokenData = await _requestRtcToken(roomId);
+      final appId = tokenData['appId']?.toString() ?? '';
+      final token = tokenData['token']?.toString() ?? '';
+      final uid = tokenData['uid'];
+      if (appId.isEmpty || token.isEmpty || uid is! num || uid <= 0) {
+        throw Exception('Invalid opponent streaming credentials.');
+      }
+      final engine = createAgoraRtcEngine();
+      _opponentEngine = engine;
+      _opponentLocalUid = uid.toInt();
+      await engine.initialize(RtcEngineContext(appId: appId));
+      await engine.enableVideo();
+      engine.registerEventHandler(RtcEngineEventHandler(
+        onUserJoined: (connection, remoteUid, elapsed) {
+          if (mounted) setState(() => _opponentRemoteUid = remoteUid);
+        },
+        onUserOffline: (connection, remoteUid, reason) {
+          if (mounted && _opponentRemoteUid == remoteUid) {
+            setState(() => _opponentRemoteUid = null);
+          }
+        },
+        onError: (error, message) => debugPrint('Opponent Agora error: $error $message'),
+      ));
+      await engine.joinChannel(
+        token: token,
+        channelId: roomId,
+        uid: _opponentLocalUid!,
+        options: const ChannelMediaOptions(
+          channelProfile: ChannelProfileType.channelProfileLiveBroadcasting,
+          clientRoleType: ClientRoleType.clientRoleAudience,
+          publishCameraTrack: false,
+          publishMicrophoneTrack: false,
+          autoSubscribeAudio: true,
+          autoSubscribeVideo: true,
+        ),
+      );
+    } catch (error) {
+      debugPrint('Could not connect opponent room: $error');
+      _opponentRoomId = null;
+    }
   }
 
   Future<void> _connect() async {
@@ -286,6 +346,10 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
       }
       final roomData = room.data() ?? <String, dynamic>{};
       _liveMode = (roomData['liveMode'] ?? 'standard').toString();
+      final linkedOpponentRoom = widget.opponentRoomId ?? roomData['pkOpponentRoomId'];
+      if (linkedOpponentRoom is String && linkedOpponentRoom.isNotEmpty) {
+        _connectOpponentRoom(linkedOpponentRoom);
+      }
       // Anchor the elapsed live clock to the room's persisted start so it
       // continues correctly when the host reopens an already-live room.
       final roomCreatedAt = roomData['createdAt'];
@@ -730,6 +794,8 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
     _roomPolicySubscription?.cancel();
     _pkBattleSubscription?.cancel();
     _disposeEngine();
+    _opponentEngine?.leaveChannel();
+    _opponentEngine?.release();
     super.dispose();
   }
 
@@ -775,6 +841,25 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
     );
   }
 
+  Widget _opponentVideoSurface() {
+    final engine = _opponentEngine;
+    final remoteUid = _opponentRemoteUid;
+    final roomId = _opponentRoomId;
+    final localUid = _opponentLocalUid;
+    if (engine == null || remoteUid == null || roomId == null || localUid == null) {
+      return const Center(
+        child: Text('Opponent', style: TextStyle(color: Colors.white70, fontSize: 11)),
+      );
+    }
+    return AgoraVideoView(
+      controller: VideoViewController.remote(
+        rtcEngine: engine,
+        canvas: VideoCanvas(uid: remoteUid),
+        connection: RtcConnection(channelId: roomId, localUid: localUid),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -792,6 +877,34 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
                 fit: StackFit.expand,
                 children: [
                   _videoSurface(),
+                  if (_liveMode == 'pk_battle' && _opponentRoomId != null)
+                    Positioned(
+                      right: 12,
+                      bottom: 12,
+                      width: 116,
+                      height: 154,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: Colors.black87,
+                            border: Border.all(color: humPink, width: 1.5),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              _opponentVideoSurface(),
+                              const Positioned(
+                                left: 6,
+                                top: 5,
+                                child: Text('OPPONENT', style: TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold)),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
                   if (_connecting)
                     const Center(
                       child: CircularProgressIndicator(color: humPink),
