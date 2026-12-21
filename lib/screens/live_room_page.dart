@@ -851,7 +851,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
 
   Future<void> _toggleMicrophone() async {
     final engine = _engine;
-    if (engine == null || !widget.isHost) return;
+    if (engine == null || !(widget.isHost || _isGuestPublisher)) return;
     final next = !_muted;
     await engine.muteLocalAudioStream(next);
     if (mounted) setState(() => _muted = next);
@@ -867,7 +867,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
 
   Future<void> _switchCamera() async {
     final engine = _engine;
-    if (engine == null || !widget.isHost || !_joined) return;
+    if (engine == null || !(widget.isHost || _isGuestPublisher) || !_joined) return;
     try {
       await engine.switchCamera();
     } catch (error) {
