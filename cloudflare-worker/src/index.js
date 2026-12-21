@@ -10,6 +10,7 @@ import {
 } from "./premium-entry-transaction-service.js";
 import { assignNumericUserId } from "./profile-id-service.js";
 import { seedApprovedDiscoverGames } from "./discover-game-seed-service.js";
+import { LiveRoomGame } from "./live-room-game.js";
 import {
   countFirestoreCollection,
   getFirestoreAccessToken,
@@ -513,6 +514,36 @@ export default {
           status === 503 ? "Gift transaction backend is not configured." :
           "Gift transaction could not be completed.";
         return json({ error: safeMessage }, status);
+      }
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/live-room/games/socket") {
+      try {
+        if (!env.LIVE_ROOM_GAMES) return json({ error: "Live game service is not configured." }, 503);
+        const { uid, idToken } = await verifyFirebaseToken(request, env);
+        const roomId = (url.searchParams.get("roomId") || "").trim();
+        if (!/^[A-Za-z0-9_-]{1,64}$/.test(roomId)) return json({ error: "A valid room ID is required." }, 400);
+        const room = await getRoom(roomId, idToken, env);
+        if (!room || room.status !== "live") return json({ error: "Live room not found or not active." }, 404);
+        const isHost = room.hostUid === uid;
+        if (room.premiumEntryEnabled === true && !isHost) {
+          if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) return json({ error: "Premium access verification is unavailable." }, 503);
+          const accessToken = await getFirestoreAccessToken(env);
+          const allowed = await hasPremiumRoomAccess({ roomId, uid, env, accessToken });
+          if (!allowed) return json({ error: "Premium Room payment is required." }, 403);
+        }
+        const headers = new Headers(request.headers);
+        headers.set("x-hum-uid", uid);
+        headers.set("x-hum-host-uid", String(room.hostUid || ""));
+        headers.set("x-hum-is-host", isHost ? "true" : "false");
+        headers.set("x-hum-room-id", roomId);
+        const socketRequest = new Request(request.url, { method: "GET", headers });
+        const stub = env.LIVE_ROOM_GAMES.getByName(roomId);
+        return await stub.fetch(socketRequest);
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 :
+          error.status || (error.message?.includes("not configured") ? 503 : 500);
+        return json({ error: status === 401 ? "Authentication required." : "Could not join the live game lobby." }, status);
       }
     }
 
