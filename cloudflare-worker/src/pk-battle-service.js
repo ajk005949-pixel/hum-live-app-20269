@@ -337,31 +337,70 @@ export async function settlePkBattle({ battleId: rawBattleId, env, now = Date.no
     verifiedCoins(battle.roomAId, battle.hostAUid),
     verifiedCoins(battle.roomBId, battle.hostBUid),
   ]);
+  let viewerCountA = null;
+  let viewerCountB = null;
+  let outcome = "winner";
+  let tieBreakMethod = "verified_gift_coins";
   if (giftCoinsA === giftCoinsB) {
-    const tx = await beginFirestoreTransaction(env, accessToken);
-    if (!tx?.transaction) throw new Error("Could not start PK settlement transaction.");
-    try {
-      const latestDocs = await readDocs(env, accessToken, [battleName], tx.transaction);
-      const latest = decode(latestDocs.get(battleName));
-      if (latest?.status === "settled" && latest.result) {
-        await abortFirestoreTransaction(env, accessToken, tx.transaction).catch(() => {});
-        return { ok: true, status: "settled", alreadySettled: true, ...latest.result };
-      }
-      await commitFirestoreTransaction(env, accessToken, tx.transaction, [
-        update(battleName, {
-          status: "settlement_pending",
-          settlementStatus: "awaiting_authoritative_presence",
-          giftCoinsA, giftCoinsB,
-          settlementCheckedAt: new Date(now).toISOString(),
-        }),
-      ]);
-    } catch (error) {
-      await abortFirestoreTransaction(env, accessToken, tx.transaction).catch(() => {});
-      throw error;
+    const [presenceA, presenceB] = await Promise.all([
+      queryFirestoreCollection(env, accessToken, "pk_battle_presence", [
+        { field: "battleId", value: rawBattleId }, { field: "roomId", value: battle.roomAId },
+      ], 200),
+      queryFirestoreCollection(env, accessToken, "pk_battle_presence", [
+        { field: "battleId", value: rawBattleId }, { field: "roomId", value: battle.roomBId },
+      ], 200),
+    ]);
+    if (presenceA.length >= 200 || presenceB.length >= 200) {
+      throw Object.assign(new Error("PK Battle audience presence requires paginated reconciliation."), { status: 503 });
     }
-    return { ok: true, status: "settlement_pending", reason: "gift_tie_requires_authoritative_presence", giftCoinsA, giftCoinsB };
+    const countAtBattleEnd = (rows, roomId, hostUid) => {
+      const unique = new Set();
+      const endMs = Date.parse(battle.endsAt);
+      for (const row of rows) {
+        const p = decode(row);
+        const seenAt = Date.parse(p?.lastSeenAt || "");
+        if (p?.battleId === rawBattleId && p?.roomId === roomId && p.active === true &&
+            typeof p.viewerUid === "string" && p.viewerUid !== hostUid &&
+            Number.isFinite(seenAt) && seenAt <= endMs && seenAt >= endMs - 30_000) {
+          unique.add(p.viewerUid);
+        }
+      }
+      return unique.size;
+    };
+    viewerCountA = countAtBattleEnd(presenceA, battle.roomAId, battle.hostAUid);
+    viewerCountB = countAtBattleEnd(presenceB, battle.roomBId, battle.hostBUid);
+    tieBreakMethod = "active_viewers_at_battle_end";
+    if (viewerCountA === viewerCountB) outcome = "draw";
   }
 
+  const winnerIsA = outcome === "winner" && (giftCoinsA > giftCoinsB || viewerCountA > viewerCountB);
+  const result = {
+    outcome,
+    winnerUid: outcome === "draw" ? null : winnerIsA ? battle.hostAUid : battle.hostBUid,
+    winnerRoomId: outcome === "draw" ? null : winnerIsA ? battle.roomAId : battle.roomBId,
+    loserUid: outcome === "draw" ? null : winnerIsA ? battle.hostBUid : battle.hostAUid,
+    loserRoomId: outcome === "draw" ? null : winnerIsA ? battle.roomBId : battle.roomAId,
+    giftCoinsA, giftCoinsB, viewerCountA, viewerCountB, tieBreakMethod,
+    settledAt: new Date(now).toISOString(),
+  };
+  const tx = await beginFirestoreTransaction(env, accessToken);
+  if (!tx?.transaction) throw new Error("Could not start PK settlement transaction.");
+  try {
+    const latestDocs = await readDocs(env, accessToken, [battleName], tx.transaction);
+    const latest = decode(latestDocs.get(battleName));
+    if (!latest) throw Object.assign(new Error("PK Battle not found."), { status: 404 });
+    if (latest.status === "settled" && latest.result) {
+      await abortFirestoreTransaction(env, accessToken, tx.transaction).catch(() => {});
+      return { ok: true, status: "settled", alreadySettled: true, ...latest.result };
+    }
+    await commitFirestoreTransaction(env, accessToken, tx.transaction, [
+      update(battleName, { status: "settled", settlementStatus: "complete", result, ...result }),
+    ]);
+    return { ok: true, status: "settled", alreadySettled: false, ...result };
+  } catch (error) {
+    await abortFirestoreTransaction(env, accessToken, tx.transaction).catch(() => {});
+    throw error;
+  }
   const winnerIsA = giftCoinsA > giftCoinsB;
   const result = {
     outcome: "winner",
