@@ -36,6 +36,9 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
   DateTime? _premiumStartedAt;
   Duration _premiumElapsed = Duration.zero;
   Timer? _premiumTimer;
+  DateTime? _liveStartedAt;
+  Duration _liveElapsed = Duration.zero;
+  Timer? _liveTimer;
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _roomPolicySubscription;
   bool _isPremiumRoom = false;
   bool _connecting = true;
@@ -245,10 +248,10 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
       _eventHandler = RtcEngineEventHandler(
           onJoinChannelSuccess: (connection, elapsed) {
             if (!mounted) return;
-            setState(() {
-              _joined = true;
-              _connecting = false;
-            });
+            _liveStartedAt ??= DateTime.now();
+            _liveTimer ??= Timer.periodic(const Duration(seconds: 1), (_) => _updateLiveElapsed());
+            setState(() { _joined = true; _connecting = false; });
+            _markRoomConnected();
           },
           onUserJoined: (connection, remoteUid, elapsed) {
             if (!mounted) return;
@@ -308,14 +311,37 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
     } catch (error) {
       debugPrint('Live connection error: $error');
       if (mounted) {
-        setState(() {
-          _error = error.toString().replaceFirst('Exception: ', '');
-          _connecting = false;
-        });
+        setState(() { _error = error.toString().replaceFirst('Exception: ', ''); _connecting = false; });
+      }
+      if (widget.isHost && !_joined) {
+        try { await _roomRef.update({'status': 'failed', 'connectionState': 'failed', 'endedAt': FieldValue.serverTimestamp()}); }
+        catch (stateError) { debugPrint('Could not mark failed live room: $stateError'); }
       }
       await _disposeEngine();
     }
   }
+
+  Future<void> _markRoomConnected() async {
+    if (!widget.isHost) return;
+    try {
+      await _roomRef.update({'connectionState': 'connected', 'startedAt': FieldValue.serverTimestamp()});
+    } catch (error) { debugPrint('Could not record live connection state: $error'); }
+  }
+
+  void _updateLiveElapsed() {
+    final startedAt = _liveStartedAt;
+    if (startedAt == null || !mounted) return;
+    final elapsed = DateTime.now().difference(startedAt);
+    setState(() => _liveElapsed = elapsed.isNegative ? Duration.zero : elapsed);
+  }
+
+  Widget _liveElapsedBadge() => DecoratedBox(
+    decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.78), borderRadius: BorderRadius.circular(20), border: Border.all(color: humPink.withValues(alpha: 0.8))),
+    child: Padding(padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6), child: Row(mainAxisSize: MainAxisSize.min, children: [
+      const Icon(Icons.circle, color: Colors.redAccent, size: 8), const SizedBox(width: 6),
+      Text('LIVE  ${_formatClock(_liveElapsed)}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
+    ])),
+  );
 
   Future<void> _applyCameraEffect(RtcEngine engine, String effect) async {
     final normalized = effect.trim().toLowerCase();
@@ -528,6 +554,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
   @override
   void dispose() {
     _premiumTimer?.cancel();
+    _liveTimer?.cancel();
     _roomPolicySubscription?.cancel();
     _disposeEngine();
     super.dispose();
@@ -644,12 +671,10 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
                             ),
                             const SizedBox(height: 16),
                             ElevatedButton(
-                              onPressed: () {
-                                setState(() {
-                                  _error = null;
-                                  _connecting = true;
-                                });
-                                _connect();
+                              onPressed: _connecting ? null : () async {
+                                setState(() { _error = null; _connecting = true; });
+                                if (widget.isHost) await _roomRef.update({'status': 'live', 'connectionState': 'connecting', 'endedAt': FieldValue.delete()});
+                                await _connect();
                               },
                               child: const Text('Retry connection'),
                             ),
@@ -677,6 +702,8 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
                       top: 16,
                       child: _premiumTimerBadge(),
                     ),
+                  if (_joined && widget.isHost)
+                    Positioned(right: 16, top: 16, child: _liveElapsedBadge()),
                   Positioned(
                     left: 16,
                     top: 16,
@@ -707,31 +734,11 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    IconButton.filled(
-                      onPressed: _toggleMicrophone,
-                      icon: Icon(_muted ? Icons.mic_off : Icons.mic),
-                    ),
-                    const SizedBox(width: 24),
-                    IconButton.filled(
-                      onPressed: _toggleCamera,
-                      icon: Icon(
-                        _cameraOff ? Icons.videocam_off : Icons.videocam,
-                      ),
-                    ),
-                    const SizedBox(width: 24),
-                    IconButton.filled(
-                      tooltip: 'Switch front/rear camera',
-                      onPressed: _ending || !_joined ? null : _switchCamera,
-                      icon: const Icon(Icons.flip_camera_android),
-                    ),
-                    const SizedBox(width: 24),
-                    IconButton.filled(
-                      onPressed: _ending ? null : _endRoom,
-                      style: IconButton.styleFrom(
-                        backgroundColor: Colors.red,
-                      ),
-                      icon: const Icon(Icons.call_end),
-                    ),
+                    IconButton.filled(onPressed: _ending ? null : _endRoom, style: IconButton.styleFrom(backgroundColor: Colors.red), icon: const Icon(Icons.call_end)),
+                    const SizedBox(width: 30),
+                    IconButton.filled(onPressed: _joined ? _toggleMicrophone : null, icon: Icon(_muted ? Icons.mic_off : Icons.mic)),
+                    const SizedBox(width: 30),
+                    IconButton.filled(onPressed: _joined ? _toggleCamera : null, icon: Icon(_cameraOff ? Icons.videocam_off : Icons.videocam)),
                   ],
                 ),
               )
