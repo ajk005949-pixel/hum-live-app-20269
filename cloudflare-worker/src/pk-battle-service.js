@@ -283,8 +283,10 @@ export async function settlePkBattle({ battleId: rawBattleId, env, now = Date.no
     let total = 0;
     for (const row of rows) {
       const gift = decode(row);
+      const createdAt = Date.parse(gift?.createdAt || "");
       if (!gift || gift.roomId !== roomId || gift.receiverUid !== hostUid ||
-          gift.senderUid === hostUid) continue;
+          gift.senderUid === hostUid || !Number.isFinite(createdAt) ||
+          createdAt > Date.parse(battle.endsAt)) continue;
       if (!Number.isSafeInteger(gift.coinPrice) || gift.coinPrice < 1 ||
           !Number.isSafeInteger(total + gift.coinPrice)) {
         throw Object.assign(new Error("PK Battle gift ledger contains invalid coin data."), { status: 503 });
