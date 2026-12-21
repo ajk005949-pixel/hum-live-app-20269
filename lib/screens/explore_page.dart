@@ -268,12 +268,21 @@ class _ExplorePageState extends State<ExplorePage> {
             );
           }
 
-          final rooms = (_category == 'Gaming' ? <QueryDocumentSnapshot<Map<String, dynamic>>>[] : (liveSnapshot.data?.docs ?? [])).where((room) {
-            if (_search.isEmpty) return true;
+          final rooms = (liveSnapshot.data?.docs ?? []).where((room) {
             final data = room.data();
+            // Gaming shows live rooms only when their trusted room metadata
+            // identifies gaming content; Hot and Popular retain all live rooms.
+            final isGamingRoom = data['isGaming'] == true ||
+                (data['category'] ?? '').toString().toLowerCase() == 'gaming' ||
+                (data['contentCategory'] ?? '').toString().toLowerCase() == 'gaming' ||
+                (data['gameName'] ?? '').toString().trim().isNotEmpty ||
+                (data['gameId'] ?? '').toString().trim().isNotEmpty;
+            if (_category == 'Gaming' && !isGamingRoom) return false;
+            if (_search.isEmpty) return true;
             final title = (data['title'] ?? '').toString().toLowerCase();
             final host = (data['hostName'] ?? '').toString().toLowerCase();
-            return title.contains(_search) || host.contains(_search);
+            final game = (data['gameName'] ?? '').toString().toLowerCase();
+            return title.contains(_search) || host.contains(_search) || game.contains(_search);
           }).toList();
           final posts = (postSnapshot.data?.docs ?? []).where((post) {
             final data = post.data();
