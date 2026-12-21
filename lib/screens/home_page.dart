@@ -321,7 +321,7 @@ class _HomePageState extends State<HomePage> {
       return const Center(child: Text('Please sign in to continue.'));
     }
 
-    const categories = ['Hot', 'Popular', 'Premium', 'PK', 'Multiple Guest', 'Following'];
+    const categories = ['Hot', 'Popular', 'Premium', 'Multiple Guest', 'Following'];
     return Column(
       children: [
         Padding(
@@ -463,17 +463,10 @@ class _HomePageState extends State<HomePage> {
                     data['multiGuestEnabled'] == true ||
                     data['liveMode'] == 'multi_guest' ||
                     data['roomType'] == 'Multi Guest';
-                // PK is a separate selectable category, not a badge on ordinary rooms.
-                // Only rooms explicitly published as PK sessions may appear here.
-                final pkMatches = selectedHomeCategory != 'PK' ||
-                    data['pkBattleEnabled'] == true ||
-                    data['isPkBattle'] == true ||
-                    data['liveMode'] == 'pk' ||
-                    data['roomType'] == 'PK';
                 final followingMatches = selectedHomeCategory != 'Following' ||
                     _followingHostUids.contains((data['hostUid'] ?? '').toString());
                 return countryMatches && searchMatches && premiumMatches &&
-                    multiGuestMatches && pkMatches && followingMatches;
+                    multiGuestMatches && followingMatches;
               }).toList();
 
               // Hot is newest active rooms. Popular uses the room's published viewerCount
