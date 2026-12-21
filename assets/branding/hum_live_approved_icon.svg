@@ -1,20 +1,30 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
 <defs>
- <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fffafd"/><stop offset=".48" stop-color="#ffe5f2"/><stop offset="1" stop-color="#ff9dce"/></linearGradient>
- <linearGradient id="pink" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ff8bc8"/><stop offset=".5" stop-color="#f51c91"/><stop offset="1" stop-color="#c90065"/></linearGradient>
- <linearGradient id="shine" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#ffd9ec"/></linearGradient>
- <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="18"/></filter>
+  <linearGradient id="heart" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#ffb8dc"/>
+    <stop offset=".48" stop-color="#ff82c1"/>
+    <stop offset="1" stop-color="#ee4f9e"/>
+  </linearGradient>
+  <linearGradient id="shine" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#fff" stop-opacity=".55"/>
+    <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+  </linearGradient>
+  <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
+    <feGaussianBlur stdDeviation="20"/>
+  </filter>
 </defs>
-<rect x="20" y="20" width="984" height="984" rx="210" fill="url(#bg)" stroke="#f33b9b" stroke-width="20"/>
-<path d="M35 590 Q245 470 455 595 T990 575 L990 790 Q730 925 520 820 T35 840Z" fill="#ff7bbb" opacity=".55"/>
-<ellipse cx="510" cy="875" rx="330" ry="35" fill="#df2686" opacity=".18" filter="url(#shadow)"/>
-<g fill="none" stroke="#ef1688" stroke-width="30" stroke-linecap="round"><path d="M775 175 Q850 195 875 270"/><path d="M815 105 Q920 135 945 240"/></g>
-<path d="M510 650 C420 570 230 435 230 300 C230 195 320 135 405 155 C465 169 500 215 510 240 C530 190 590 145 660 155 C755 168 805 245 790 335 C775 440 625 565 510 650Z" fill="url(#pink)" stroke="#c90065" stroke-width="22"/>
-<path d="M510 610 C410 520 275 415 275 305 C275 230 335 190 400 205 C460 220 490 270 510 300 C540 245 590 200 650 205 C720 210 760 265 750 335 C735 425 615 535 510 610Z" fill="none" stroke="#fff" stroke-width="17" opacity=".9"/>
-<path d="M455 300 L455 480 Q455 510 485 492 L630 405 Q660 385 630 365 L485 285 Q455 270 455 300Z" fill="url(#shine)" stroke="#fff" stroke-width="10"/>
-<path d="M790 320 L860 275 Q885 260 885 295 L885 470 Q885 500 860 485 L790 440Z" fill="#fff" stroke="#d40b72" stroke-width="18" stroke-linejoin="round"/>
-<text x="512" y="765" font-family="Arial,sans-serif" font-size="150" font-weight="900" text-anchor="middle" fill="#17131a" letter-spacing="-8">HUM</text>
-<path d="M255 800 Q510 725 775 800" fill="none" stroke="#ed1889" stroke-width="20" stroke-linecap="round"/>
-<rect x="295" y="820" width="435" height="130" rx="65" fill="url(#pink)" stroke="#c90065" stroke-width="12"/>
-<circle cx="365" cy="885" r="18" fill="#fff"/><text x="535" y="925" font-family="Arial,sans-serif" font-size="100" font-weight="900" text-anchor="middle" fill="#fff">LIVE</text>
+<!-- Transparent canvas; the heart is the complete artwork, with no square tile or crown. -->
+<ellipse cx="512" cy="865" rx="280" ry="34" fill="#c92c78" opacity=".16" filter="url(#shadow)"/>
+<path d="M512 895 C445 832 112 594 112 350 C112 190 226 105 356 105 C430 105 482 145 512 207 C542 145 594 105 668 105 C798 105 912 190 912 350 C912 594 579 832 512 895Z"
+      fill="url(#heart)" stroke="#e94d9b" stroke-width="22" stroke-linejoin="round"/>
+<path d="M512 850 C442 784 165 570 165 357 C165 235 247 160 357 160 C425 160 475 204 512 272 C549 204 599 160 667 160 C777 160 859 235 859 357"
+      fill="none" stroke="url(#shine)" stroke-width="24" stroke-linecap="round"/>
+<text x="512" y="493" text-anchor="middle" font-family="Arial,sans-serif" font-size="142" font-weight="900" letter-spacing="-5" fill="#fff">HUM</text>
+<text x="512" y="625" text-anchor="middle" font-family="Arial,sans-serif" font-size="112" font-weight="900" letter-spacing="8" fill="#fff">LIVE</text>
+<!-- Small video camera symbol inside the heart -->
+<g transform="translate(414 690)" fill="none" stroke="#fff" stroke-width="22" stroke-linejoin="round" stroke-linecap="round">
+  <rect x="0" y="0" width="142" height="92" rx="22"/>
+  <path d="M142 29 L198 2 Q211 -4 211 13 L211 79 Q211 96 198 90 L142 63Z"/>
+  <circle cx="71" cy="46" r="25"/>
+</g>
 </svg>
