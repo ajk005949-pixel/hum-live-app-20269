@@ -32,7 +32,6 @@ class _LivePageState extends State<LivePage> {
   String? activeRoomId;
   String selectedCameraEffect = 'Natural';
   String selectedLiveMode = 'standard';
-  int _startDelaySeconds = 0;
 
   @override
   void initState() {
@@ -86,28 +85,6 @@ class _LivePageState extends State<LivePage> {
     }
     if (!mounted) return;
     setState(() => _previewMicrophoneMuted = !_previewMicrophoneMuted);
-  }
-
-  Future<void> _showTimerOptions() async {
-    final selected = await showDialog<int>(
-      context: context,
-      builder: (dialogContext) => SimpleDialog(
-        title: const Text('Live Start Timer'),
-        children: [0, 3, 5, 10].map((seconds) => SimpleDialogOption(
-          onPressed: () => Navigator.pop(dialogContext, seconds),
-          child: Row(
-            children: [
-              Icon(_startDelaySeconds == seconds ? Icons.radio_button_checked : Icons.radio_button_unchecked, color: humPink),
-              const SizedBox(width: 10),
-              Text(seconds == 0 ? 'Start immediately' : '$seconds seconds'),
-            ],
-          ),
-        )).toList(),
-      ),
-    );
-    if (selected != null && mounted) {
-      setState(() => _startDelaySeconds = selected);
-    }
   }
 
   Future<void> _switchPreviewCamera() async {
@@ -185,8 +162,6 @@ class _LivePageState extends State<LivePage> {
       return;
     }
 
-    final enteredTitle = titleController.text.trim();
-
     if (isStarting) return;
     if (!_previewReady || _previewController == null || !_microphoneReady) {
       await _prepareCameraPreview();
@@ -196,11 +171,6 @@ class _LivePageState extends State<LivePage> {
     setState(() => isStarting = true);
 
     try {
-      if (_startDelaySeconds > 0) {
-        _showMessage('Live will start in $_startDelaySeconds seconds.');
-        await Future.delayed(Duration(seconds: _startDelaySeconds));
-        if (!mounted) return;
-      }
       // Prevent the same host from creating multiple active rooms.
       final existing = await _firestore
           .collection('live_rooms')
@@ -218,7 +188,8 @@ class _LivePageState extends State<LivePage> {
               existing.docs.first.data()['title']?.toString() ?? '';
         });
 
-        _showMessage('You already have an active live room.');
+        _showMessage('Opening your active live room…');
+        await _openActiveRoom();
         return;
       }
 
@@ -234,18 +205,7 @@ class _LivePageState extends State<LivePage> {
               .toString();
 
       final country = (userData['country'] ?? 'Not set').toString();
-      final savedTitle = (userData['liveTitlePreference'] ?? userData['name'] ?? hostName).toString().trim();
-      final effectiveTitle = enteredTitle.isNotEmpty ? enteredTitle : savedTitle;
-      if (effectiveTitle.isEmpty) {
-        _showMessage('Your profile name is missing. Please update your profile once.');
-        return;
-      }
-      if ((userData['liveTitlePreference'] ?? '').toString().trim().isEmpty) {
-        await _firestore.collection('users').doc(user.uid).set({
-          'liveTitlePreference': effectiveTitle,
-          'updatedAt': FieldValue.serverTimestamp(),
-        }, SetOptions(merge: true));
-      }
+      final effectiveTitle = hostName.trim().isEmpty ? 'HUM LIVE' : hostName.trim();
 
       // Release the pre-live camera before Agora opens its own camera session.
       await _releasePreviewCamera();
@@ -410,22 +370,6 @@ class _LivePageState extends State<LivePage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    TextField(
-                      controller: titleController,
-                      enabled: !isLive && !isStarting,
-                      style: const TextStyle(color: Colors.black, fontSize: 15),
-                      decoration: InputDecoration(
-                        hintText: 'Enter your live title',
-                        prefixIcon: const Icon(Icons.edit, color: humPink),
-                        filled: true,
-                        fillColor: Colors.white,
-                        contentPadding: const EdgeInsets.symmetric(vertical: 13, horizontal: 14),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide: BorderSide.none,
-                        ),
-                      ),
-                    ),
                     const SizedBox(height: 12),
                     Container(
                       height: previewHeight,
@@ -513,12 +457,7 @@ class _LivePageState extends State<LivePage> {
                       decoration: BoxDecoration(color: const Color(0xFF302530), borderRadius: BorderRadius.circular(16)),
                       child: Row(
                         children: [
-                          _cameraAction(
-                            icon: Icons.timer_outlined,
-                            label: _startDelaySeconds == 0 ? 'Timer' : '${_startDelaySeconds}s',
-                            onPressed: isLive || isStarting ? null : _showTimerOptions,
-                          ),
-                          _cameraAction(
+                                                    _cameraAction(
                             icon: Icons.filter_alt_outlined,
                             label: 'Filter',
                             onPressed: isLive || isStarting ? null : () => setState(() {
