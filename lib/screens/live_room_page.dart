@@ -46,6 +46,10 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
   DateTime? _liveStartedAt;
   Duration _liveElapsed = Duration.zero;
   Timer? _liveTimer;
+  Timer? _pkPresenceTimer;
+  String? _pkPresenceBattleId;
+  bool _pkSettlementRequested = false;
+  bool _pkResultShown = false;
   String _liveMode = 'standard';
   bool _pkExtraTime = false;
   bool _pkFinished = false;
@@ -105,6 +109,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
         final battleId = data?['pkBattleId'];
         if (battleId is String && battleId.isNotEmpty) {
           _watchPkBattle(battleId);
+          if (!widget.isHost && _joined) _startPkPresence(battleId);
           if (widget.isHost && _joined) {
             _markPkHostReadyIfNeeded(battleId);
           }
@@ -129,6 +134,9 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
       final startedAt = rawStartedAt is Timestamp
           ? rawStartedAt.toDate()
           : DateTime.tryParse(rawStartedAt?.toString() ?? '');
+      if (data['status'] == 'settled' && data['result'] is Map && !_pkResultShown) {
+        _showPkResult(Map<String, dynamic>.from(data['result'] as Map));
+      }
       if (data['status'] == 'live' && startedAt != null &&
           (_pkStartedAt == null || !_pkStartedAt!.isAtSameMomentAs(startedAt))) {
         setState(() => _pkStartedAt = startedAt);
@@ -136,6 +144,71 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
       }
     }, onError: (Object error) {
       debugPrint('PK Battle state listener error: $error');
+    });
+  }
+
+  void _startPkPresence(String battleId) {
+    if (widget.isHost || !_joined || _pkPresenceBattleId == battleId) return;
+    _pkPresenceBattleId = battleId;
+    final api = HumLivePkApi();
+    Future<void> beat() async {
+      try {
+        await api.updatePresence(battleId: battleId, roomId: widget.roomId);
+      } catch (error) {
+        debugPrint('PK audience presence heartbeat failed: $error');
+      }
+    }
+    beat();
+    _pkPresenceTimer?.cancel();
+    _pkPresenceTimer = Timer.periodic(const Duration(seconds: 10), (_) => beat());
+  }
+
+  Future<void> _stopPkPresence() async {
+    _pkPresenceTimer?.cancel();
+    _pkPresenceTimer = null;
+    final battleId = _pkPresenceBattleId;
+    _pkPresenceBattleId = null;
+    if (battleId == null || widget.isHost) return;
+    try {
+      await HumLivePkApi().updatePresence(
+        battleId: battleId, roomId: widget.roomId, active: false,
+      );
+    } catch (error) {
+      debugPrint('PK audience presence leave failed: $error');
+    }
+  }
+
+  void _showPkResult(Map<String, dynamic> result) {
+    if (!mounted || _pkResultShown) return;
+    _pkResultShown = true;
+    final outcome = result['outcome']?.toString() ?? 'draw';
+    final winner = result['winnerUid']?.toString();
+    final loser = result['loserUid']?.toString();
+    final currentUid = FirebaseAuth.instance.currentUser?.uid;
+    final title = outcome == 'draw'
+        ? 'PK Battle Draw'
+        : currentUid == winner ? 'You Won PK Battle'
+        : currentUid == loser ? 'You Lost PK Battle'
+        : 'PK Battle Result';
+    final details = outcome == 'draw'
+        ? 'Both Hosts finished with equal verified scores and equal active viewers.'
+        : 'Winner: ${winner ?? 'Host'}\\nLoser: ${loser ?? 'Host'}';
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      showDialog<void>(
+        context: context,
+        barrierDismissible: true,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(title),
+          content: Text(details),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
     });
   }
 
@@ -536,7 +609,22 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
       _pkFinished = true;
       _pkRemaining = Duration.zero;
     });
-    // The trusted Worker will settle the result at the authoritative deadline.
+    if (widget.isHost && !_pkSettlementRequested) {
+      _pkSettlementRequested = true;
+      _requestPkSettlement();
+    }
+  }
+
+  Future<void> _requestPkSettlement() async {
+    try {
+      final battle = await _roomRef.get();
+      final battleId = battle.data()?['pkBattleId'];
+      if (battleId is! String || battleId.isEmpty) return;
+      await HumLivePkApi().settle(battleId: battleId);
+    } catch (error) {
+      _pkSettlementRequested = false;
+      debugPrint('PK Battle settlement request failed: $error');
+    }
   }
 
   Widget _pkBattleTimerBadge() {
@@ -777,6 +865,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
           'endedAt': FieldValue.serverTimestamp(),
         });
       }
+      await _stopPkPresence();
       await _disposeEngine();
       if (mounted) Navigator.of(context).pop();
     } catch (error) {
@@ -793,6 +882,8 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
   void dispose() {
     _premiumTimer?.cancel();
     _liveTimer?.cancel();
+    _pkPresenceTimer?.cancel();
+    _stopPkPresence();
     _roomPolicySubscription?.cancel();
     _pkBattleSubscription?.cancel();
     _disposeEngine();
