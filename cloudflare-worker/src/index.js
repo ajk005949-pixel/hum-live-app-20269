@@ -12,7 +12,7 @@ import { assignNumericUserId } from "./profile-id-service.js";
 import { seedApprovedDiscoverGames } from "./discover-game-seed-service.js";
 import { invitePkOpponent, respondPkInvitation, markPkHostReady, settlePkBattle, updatePkViewerPresence } from "./pk-battle-service.js";
 import { handleAgoraRtcWebhook, registerAgoraUid } from "./agora-rtc-webhook-service.js";
-import { inviteMultiGuest, respondMultiGuest } from "./multi-guest-service.js";
+import { inviteMultiGuest, respondMultiGuest, leaveMultiGuest } from "./multi-guest-service.js";
 import {
   countFirestoreCollection,
   getFirestoreAccessToken,
@@ -629,6 +629,17 @@ export default {
       } catch (error) {
         const status = error.message?.includes("Firebase ID token") ? 401 : error.status || (error instanceof TypeError ? 400 : 500);
         return json({ error: status === 401 ? "Authentication required." : error.message || "Could not respond to guest invitation." }, status);
+      }
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/multi-guest/leave") {
+      try {
+        const { uid } = await verifyFirebaseToken(request, env);
+        const body = await request.json();
+        return json(await leaveMultiGuest({ uid, roomId: body.roomId, env }));
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 : error.status || (error instanceof TypeError ? 400 : 500);
+        return json({ error: status === 401 ? "Authentication required." : error.message || "Could not release guest seat." }, status);
       }
     }
 
