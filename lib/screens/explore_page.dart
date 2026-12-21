@@ -120,6 +120,23 @@ class _ExplorePageState extends State<ExplorePage> {
     ),
   );
 
+  Widget _tag(String label) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+    decoration: BoxDecoration(
+      color: Colors.black.withValues(alpha: 0.62),
+      borderRadius: BorderRadius.circular(8),
+    ),
+    child: Text(
+      label,
+      style: const TextStyle(
+        color: Colors.white,
+        fontSize: 9,
+        fontWeight: FontWeight.w800,
+        letterSpacing: .4,
+      ),
+    ),
+  );
+
   Widget _postCard(QueryDocumentSnapshot<Map<String, dynamic>> post) {
     final data = post.data();
     final type = (data['mediaType'] ?? 'image').toString().toLowerCase();
