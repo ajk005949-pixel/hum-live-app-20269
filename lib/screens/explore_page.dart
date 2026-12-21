@@ -2,9 +2,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import '../main.dart';
-import 'live_room_page.dart';
 
-/// Discover is a mixed visual feed of live rooms, videos and photos.
+/// Discover is a visual content feed; live rooms are intentionally excluded.
 class ExplorePage extends StatefulWidget {
   final String selectedCountry;
   final String selectedCountryFlag;
@@ -44,16 +43,6 @@ class _ExplorePageState extends State<ExplorePage> {
         .limit(40);
   }
 
-  Query<Map<String, dynamic>> get _liveRooms {
-    Query<Map<String, dynamic>> query = FirebaseFirestore.instance
-        .collection('live_rooms')
-        .where('status', isEqualTo: 'live');
-    if (widget.selectedCountry != 'All Countries') {
-      query = query.where('country', isEqualTo: widget.selectedCountry);
-    }
-    return query.limit(40);
-  }
-
   Widget _header() => Padding(
     padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
     child: Row(children: [
@@ -67,7 +56,7 @@ class _ExplorePageState extends State<ExplorePage> {
         child: TextField(
           onChanged: (value) => setState(() => _search = value.trim().toLowerCase()),
           decoration: InputDecoration(
-            hintText: 'Search videos, photos or live',
+            hintText: 'Search videos, photos or games',
             prefixIcon: const Icon(Icons.search, size: 19),
             contentPadding: EdgeInsets.zero,
             filled: true,
@@ -183,61 +172,6 @@ class _ExplorePageState extends State<ExplorePage> {
     );
   }
 
-  Widget _liveCard(QueryDocumentSnapshot<Map<String, dynamic>> room) {
-    final data = room.data();
-    final title = (data['title'] ?? 'Live now').toString();
-    final host = (data['hostName'] ?? 'HUM LIVE Creator').toString();
-    if (_search.isNotEmpty &&
-        !title.toLowerCase().contains(_search) &&
-        !host.toLowerCase().contains(_search)) {
-      return const SizedBox.shrink();
-    }
-    final cover = (data['thumbnailUrl'] ?? data['coverUrl'] ?? '').toString();
-    return InkWell(
-      onTap: () => Navigator.push(context, MaterialPageRoute(
-        builder: (_) => LiveRoomPage(roomId: room.id, isHost: false))),
-      borderRadius: BorderRadius.circular(14),
-      child: Card(
-        margin: EdgeInsets.zero,
-        clipBehavior: Clip.antiAlias,
-        color: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(child: Stack(fit: StackFit.expand, children: [
-            if (cover.startsWith('https://'))
-              Image.network(cover, fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => _placeholder(live: true))
-            else
-              _placeholder(live: true),
-            Positioned(left: 7, top: 7, child: _tag('LIVE')),
-            const Center(child: Icon(Icons.play_circle_fill,
-              color: Colors.white, size: 35)),
-          ])),
-          Padding(
-            padding: const EdgeInsets.all(9),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(host, maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-              const SizedBox(height: 3),
-              Text(title, maxLines: 2, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 11, color: Colors.black54)),
-            ]),
-          ),
-        ]),
-      ),
-    );
-  }
-
-  Widget _tag(String label) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
-    decoration: BoxDecoration(
-      color: label == 'LIVE' ? humPink : Colors.black54,
-      borderRadius: BorderRadius.circular(20),
-    ),
-    child: Text(label, style: const TextStyle(
-      color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold)),
-  );
-
   Widget _mixedFeed() => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
     stream: _liveRooms.snapshots(),
     builder: (context, liveSnapshot) {
@@ -285,51 +219,73 @@ class _ExplorePageState extends State<ExplorePage> {
             final isGameContent = type == 'game' || type == 'gaming_game' ||
                 type == 'game_video' || type == 'game_clip' ||
                 gameName.isNotEmpty || gameId.isNotEmpty;
-            // Gaming must never fall back to unrelated creator photos/videos.
-            final allowedType = _category == 'Gaming'
-                ? isGameContent
-                : (type == 'image' || type == 'video');
-            if (!allowedType) return false;
-            if (_search.isEmpty) return true;
-            final creator = (data['creatorName'] ?? '').toString().toLowerCase();
-            final searchGameName = (data['gameName'] ?? '').toString().toLowerCase();
-            final caption = (data['caption'] ?? '').toString().toLowerCase();
-            return creator.contains(_search) ||
-                searchGameName.contains(_search) || caption.contains(_search);
-          }).toList();
+            // Gaming must never fall back to unrelated creator pho  Widget _mixedFeed() => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+    stream: _posts.snapshots(),
+    builder: (context, postSnapshot) {
+      if (postSnapshot.hasError) {
+        return _FeedState(
+          icon: Icons.cloud_off_outlined,
+          title: 'Could not load ' + _category.toLowerCase() + ' content',
+          subtitle: 'Check your connection and try again.',
+          onRetry: () => setState(() {}),
+        );
+      }
+      if (postSnapshot.connectionState == ConnectionState.waiting) {
+        return const Padding(
+          padding: EdgeInsets.all(32),
+          child: Center(child: CircularProgressIndicator(color: humPink)),
+        );
+      }
 
+      final posts = (postSnapshot.data?.docs ?? []).where((post) {
+        final data = post.data();
+        final type = (data['mediaType'] ?? '').toString().toLowerCase();
+        final gameName = (data['gameName'] ?? '').toString().trim();
+        final gameId = (data['gameId'] ?? '').toString().trim();
+        final isGameContent = type == 'game' || type == 'gaming_game' ||
+            type == 'game_video' || type == 'game_clip' ||
+            gameName.isNotEmpty || gameId.isNotEmpty;
+        // Gaming contains game content only. Hot and Popular contain creator
+        // videos and photos. No live-room documents are queried or rendered here.
+        final allowedType = _category == 'Gaming'
+            ? isGameContent
+            : (type == 'image' || type == 'video');
+        if (!allowedType) return false;
+        if (_search.isEmpty) return true;
+        final creator = (data['creatorName'] ?? '').toString().toLowerCase();
+        final searchGameName = (data['gameName'] ?? '').toString().toLowerCase();
+        final caption = (data['caption'] ?? '').toString().toLowerCase();
+        return creator.contains(_search) ||
+            searchGameName.contains(_search) || caption.contains(_search);
+      }).toList();
 
+      if (posts.isEmpty) {
+        return _FeedState(
+          icon: _category == 'Gaming'
+              ? Icons.sports_esports_outlined
+              : Icons.photo_library_outlined,
+          title: 'Nothing to show yet',
+          subtitle: _category == 'Gaming'
+              ? 'Games and gaming clips will appear here.'
+              : 'Trending creator videos and photos will appear here.',
+        );
+      }
 
-          if (rooms.isEmpty && posts.isEmpty) {
-            return _FeedState(
-              icon: _category == 'Gaming'
-                  ? Icons.sports_esports_outlined
-                  : Icons.photo_library_outlined,
-              title: 'Nothing to show yet',
-              subtitle: _category == 'Gaming'
-                  ? 'Trending games and approved gaming photos or videos will appear here.'
-                  : 'Trending or popular creators’ photos and videos will appear here.' ,
-            );
-          }
-
-          return GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: rooms.length + posts.length,
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              crossAxisSpacing: 10,
-              mainAxisSpacing: 11,
-              childAspectRatio: .68,
-            ),
-            itemBuilder: (context, index) => index < rooms.length
-                ? _liveCard(rooms[index])
-                : _postCard(posts[index - rooms.length]),
-          );
-        },
+      return GridView.builder(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        itemCount: posts.length,
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 2,
+          crossAxisSpacing: 10,
+          mainAxisSpacing: 11,
+          childAspectRatio: .68,
+        ),
+        itemBuilder: (context, index) => _postCard(posts[index]),
       );
     },
   );
+
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -348,7 +304,7 @@ class _ExplorePageState extends State<ExplorePage> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 15),
           child: Text(
-            _category == 'Gaming' ? 'Trending Games' : (_category == 'Hot' ? 'Trending now' : 'Popular creators'),
+            _category == 'Gaming' ? 'Games' : (_category == 'Hot' ? 'Trending Now' : 'Popular creators'),
             style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
           ),
         ),
