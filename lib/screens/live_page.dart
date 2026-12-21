@@ -31,7 +31,6 @@ class _LivePageState extends State<LivePage> {
   bool isStarting = false;
   bool isEnding = false;
   String? activeRoomId;
-  bool _titleConfirmed = false;
   String _selectedMode = 'Live';
   bool _beautyEnabled = false;
   bool _filtersEnabled = false;
@@ -174,6 +173,10 @@ class _LivePageState extends State<LivePage> {
     setState(() => isStarting = true);
 
     try {
+      if (_countdownSeconds > 0) {
+        await Future.delayed(Duration(seconds: _countdownSeconds));
+        if (!mounted) return;
+      }
       // Prevent the same host from creating multiple active rooms.
       final existing = await _firestore
           .collection('live_rooms')
@@ -245,7 +248,6 @@ class _LivePageState extends State<LivePage> {
         'status': 'live',
         'liveMode': effectiveMode,
         'multiGuestEnabled': effectiveMode == 'multi_guest',
-        'cameraEffect': _beautyEnabled ? 'Beauty' : 'Natural',
         'createdAt': FieldValue.serverTimestamp(),
         'seats': seats,
       });
@@ -449,12 +451,10 @@ class _LivePageState extends State<LivePage> {
                 children: [
                   _cameraTool('Filter', Icons.filter_vintage, _filtersEnabled, () {
                     setState(() => _filtersEnabled = !_filtersEnabled);
-                    _showMessage('Filter preview control selected.');
                   }),
                   const SizedBox(height: 10),
                   _cameraTool('Beauty', Icons.face_retouching_natural, _beautyEnabled, () {
                     setState(() => _beautyEnabled = !_beautyEnabled);
-                    _showMessage('Beauty preview control selected.');
                   }),
                   const SizedBox(height: 10),
                   _cameraTool('Camera', Icons.flip_camera_android, false, _switchPreviewCamera),
