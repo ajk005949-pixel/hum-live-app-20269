@@ -321,205 +321,263 @@ class _LivePageState extends State<LivePage> {
     super.dispose();
   }
 
+  Widget _modeChip(String value, String label, IconData icon, bool isLive) {
+    final selected = selectedLiveMode == value;
+    return Expanded(
+      child: ChoiceChip(
+        avatar: Icon(icon, size: 17, color: selected ? humPink : Colors.white),
+        label: Text(label, overflow: TextOverflow.ellipsis),
+        selected: selected,
+        onSelected: isLive || isStarting ? null : (_) => setState(() => selectedLiveMode = value),
+        selectedColor: Colors.white,
+        backgroundColor: Colors.white24,
+        labelStyle: TextStyle(
+          color: selected ? humPink : Colors.white,
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+        ),
+        showCheckmark: false,
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+      ),
+    );
+  }
+
+  Widget _cameraAction({
+    required IconData icon,
+    required String label,
+    required VoidCallback? onPressed,
+  }) {
+    return Expanded(
+      child: TextButton(
+        onPressed: onPressed,
+        style: TextButton.styleFrom(
+          foregroundColor: Colors.white,
+          padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 3),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 23),
+            const SizedBox(height: 4),
+            Text(label, style: const TextStyle(fontSize: 11)),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final bool isLive = activeRoomId != null;
+    final screenHeight = MediaQuery.sizeOf(context).height;
+    final previewHeight = (screenHeight * 0.43).clamp(250.0, 390.0);
 
     return Scaffold(
+      backgroundColor: const Color(0xFF120D12),
       appBar: AppBar(
-        title: const Text('HUM LIVE'),
+        title: const Text('HUM LIVE', style: TextStyle(fontWeight: FontWeight.bold)),
         backgroundColor: humLightPink,
         foregroundColor: Colors.black,
+        elevation: 0,
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [humPink, humGold],
+      body: SafeArea(
+        child: Column(
+          children: [
+            // Search stays in its own header area, separate from the camera canvas.
+            Container(
+              color: humLightPink,
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
+              child: TextField(
+                readOnly: true,
+                onTap: () => _showMessage('Use Discover to search HUM LIVE content.'),
+                decoration: InputDecoration(
+                  hintText: 'Search HUM LIVE',
+                  prefixIcon: const Icon(Icons.search),
+                  suffixIcon: const Icon(Icons.tune),
+                  filled: true,
+                  fillColor: Colors.white,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    borderSide: BorderSide.none,
+                  ),
+                ),
               ),
-              borderRadius: BorderRadius.circular(18),
             ),
-            child: Column(
-              children: [
-                const Icon(
-                  Icons.live_tv,
-                  color: Colors.white,
-                  size: 45,
-                ),
-                const SizedBox(height: 10),
-                const Text(
-                  'Go Live on HUM LIVE',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 15),
-                TextField(
-                  controller: titleController,
-                  enabled: !isLive && !isStarting,
-                  style: const TextStyle(color: Colors.black),
-                  decoration: InputDecoration(
-                    hintText: 'Enter your live title',
-                    filled: true,
-                    fillColor: Colors.white,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide.none,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 15),
-                Container(
-                  height: 230,
-                  width: double.infinity,
-                  clipBehavior: Clip.antiAlias,
-                  decoration: BoxDecoration(color: Colors.black, borderRadius: BorderRadius.circular(14)),
-                  child: _previewReady && _previewController != null
-                      ? Stack(fit: StackFit.expand, children: [
-                          CameraPreview(_previewController!),
-                          Positioned(left: 10, top: 10, child: Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(20)), child: const Text('CAMERA PREVIEW', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)))),
-                          Positioned(left: 8, bottom: 8, child: IconButton.filled(onPressed: _previewLoading || !_microphoneReady ? null : _togglePreviewMicrophone, icon: Icon(_previewMicrophoneMuted ? Icons.mic_off : Icons.mic), tooltip: _previewMicrophoneMuted ? 'Unmute microphone for live' : 'Mute microphone for live')),
-                          Positioned(right: 8, top: 8, child: IconButton.filled(onPressed: _previewLoading ? null : _switchPreviewCamera, icon: const Icon(Icons.flip_camera_android), tooltip: 'Switch front/rear camera')),
-                        ])
-                      : Center(child: _previewLoading ? const CircularProgressIndicator(color: Colors.white) : Column(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.videocam_off, color: Colors.white70, size: 42), const SizedBox(height: 8), const Text('Camera preview is not enabled', style: TextStyle(color: Colors.white)), const SizedBox(height: 8), OutlinedButton.icon(onPressed: _previewLoading ? null : _prepareCameraPreview, icon: const Icon(Icons.camera_alt), label: const Text('Enable Camera Preview'))])),
-                ),
-                const SizedBox(height: 10),
-                const Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    'Filter & Beauty',
-                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 7,
-                  children: ['Natural', 'Bright', 'Smooth', 'Beauty'].map((effect) {
-                    final selected = selectedCameraEffect == effect;
-                    return ChoiceChip(
-                      label: Text(effect),
-                      selected: selected,
-                      onSelected: isLive || isStarting
-                          ? null
-                          : (_) => setState(() => selectedCameraEffect = effect),
-                      selectedColor: Colors.white,
-                      backgroundColor: Colors.white24,
-                      labelStyle: TextStyle(
-                        color: selected ? humPink : Colors.white,
-                        fontWeight: FontWeight.w600,
-                      ),
-                      showCheckmark: false,
-                    );
-                  }).toList(),
-                ),
-                const SizedBox(height: 4),
-                const Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    'Selected effect is applied to the broadcast when you start streaming.',
-                    style: TextStyle(color: Colors.white70, fontSize: 11),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    OutlinedButton.icon(
-                      onPressed: isStarting || isLive ? null : _showTimerOptions,
-                      icon: const Icon(Icons.timer, color: Colors.white),
-                      label: Text(_startDelaySeconds == 0 ? 'Timer' : '${_startDelaySeconds}s Timer', style: const TextStyle(color: Colors.white)),
-                      style: OutlinedButton.styleFrom(side: const BorderSide(color: Colors.white70)),
+                    TextField(
+                      controller: titleController,
+                      enabled: !isLive && !isStarting,
+                      style: const TextStyle(color: Colors.black, fontSize: 15),
+                      decoration: InputDecoration(
+                        hintText: 'Enter your live title',
+                        prefixIcon: const Icon(Icons.edit, color: humPink),
+                        filled: true,
+                        fillColor: Colors.white,
+                        contentPadding: const EdgeInsets.symmetric(vertical: 13, horizontal: 14),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide.none,
+                        ),
+                      ),
                     ),
-                    OutlinedButton.icon(
-                      onPressed: isStarting || isLive ? null : () => setState(() => selectedCameraEffect = 'Bright'),
-                      icon: const Icon(Icons.filter, color: Colors.white),
-                      label: const Text('Filter', style: TextStyle(color: Colors.white)),
-                      style: OutlinedButton.styleFrom(side: const BorderSide(color: Colors.white70)),
+                    const SizedBox(height: 12),
+                    Container(
+                      height: previewHeight,
+                      clipBehavior: Clip.antiAlias,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF241B24),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: humPink.withValues(alpha: 0.55), width: 1.2),
+                      ),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          if (_previewReady && _previewController != null)
+                            CameraPreview(_previewController!)
+                          else
+                            Center(
+                              child: _previewLoading
+                                  ? const CircularProgressIndicator(color: humPink)
+                                  : Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const Icon(Icons.videocam_outlined, color: Colors.white70, size: 54),
+                                        const SizedBox(height: 10),
+                                        const Text('Camera preview', style: TextStyle(color: Colors.white, fontSize: 15)),
+                                        const SizedBox(height: 10),
+                                        FilledButton.icon(
+                                          onPressed: _prepareCameraPreview,
+                                          icon: const Icon(Icons.camera_alt),
+                                          label: const Text('Enable Camera'),
+                                          style: FilledButton.styleFrom(backgroundColor: humPink, foregroundColor: Colors.white),
+                                        ),
+                                      ],
+                                    ),
+                            ),
+                          Positioned(
+                            top: 12,
+                            left: 12,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                              decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(20)),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.circle, color: Colors.redAccent, size: 8),
+                                  SizedBox(width: 6),
+                                  Text('GO LIVE PREVIEW', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold)),
+                                ],
+                              ),
+                            ),
+                          ),
+                          Positioned(
+                            left: 10,
+                            bottom: 10,
+                            child: IconButton.filled(
+                              tooltip: _previewMicrophoneMuted ? 'Unmute microphone' : 'Mute microphone',
+                              onPressed: _previewLoading ? null : _togglePreviewMicrophone,
+                              icon: Icon(_previewMicrophoneMuted ? Icons.mic_off : Icons.mic),
+                            ),
+                          ),
+                          Positioned(
+                            right: 10,
+                            top: 10,
+                            child: IconButton.filled(
+                              tooltip: 'Switch front/rear camera',
+                              onPressed: _previewLoading ? null : _switchPreviewCamera,
+                              icon: const Icon(Icons.flip_camera_android),
+                            ),
+                          ),
+                          if (_previewReady)
+                            Positioned(
+                              right: 10,
+                              bottom: 10,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                                decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(14)),
+                                child: Text(selectedCameraEffect, style: const TextStyle(color: Colors.white, fontSize: 11)),
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
-                    OutlinedButton.icon(
-                      onPressed: isStarting || isLive ? null : () => setState(() => selectedCameraEffect = 'Beauty'),
-                      icon: const Icon(Icons.face_retouching_natural, color: Colors.white),
-                      label: const Text('Beauty', style: TextStyle(color: Colors.white)),
-                      style: OutlinedButton.styleFrom(side: const BorderSide(color: Colors.white70)),
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
+                      decoration: BoxDecoration(color: const Color(0xFF302530), borderRadius: BorderRadius.circular(16)),
+                      child: Row(
+                        children: [
+                          _cameraAction(
+                            icon: Icons.timer_outlined,
+                            label: _startDelaySeconds == 0 ? 'Timer' : '${_startDelaySeconds}s',
+                            onPressed: isLive || isStarting ? null : _showTimerOptions,
+                          ),
+                          _cameraAction(
+                            icon: Icons.filter_alt_outlined,
+                            label: 'Filter',
+                            onPressed: isLive || isStarting ? null : () => setState(() {
+                              selectedCameraEffect = selectedCameraEffect == 'Bright' ? 'Natural' : 'Bright';
+                            }),
+                          ),
+                          _cameraAction(
+                            icon: Icons.face_retouching_natural,
+                            label: 'Beauty',
+                            onPressed: isLive || isStarting ? null : () => setState(() {
+                              selectedCameraEffect = selectedCameraEffect == 'Beauty' ? 'Natural' : 'Beauty';
+                            }),
+                          ),
+                          _cameraAction(
+                            icon: Icons.cameraswitch_outlined,
+                            label: 'Camera',
+                            onPressed: isLive || isStarting || _availableCameras.length < 2 ? null : _switchPreviewCamera,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    const Text('Choose Live Mode', style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        _modeChip('standard', 'Live', Icons.videocam, isLive),
+                        const SizedBox(width: 5),
+                        _modeChip('premium', 'Premium', Icons.workspace_premium, isLive),
+                        const SizedBox(width: 5),
+                        _modeChip('pk_battle', 'PK Battle', Icons.sports_mma, isLive),
+                        const SizedBox(width: 5),
+                        _modeChip('multi_guest', 'Multiple Guest', Icons.groups, isLive),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    if (!_microphoneReady)
+                      const Text('Allow camera and microphone access before starting.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white70, fontSize: 11)),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      height: 50,
+                      child: FilledButton(
+                        onPressed: isStarting || isEnding ? null : (isLive ? returnToLiveRoom : startLive),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: humPink,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+                        ),
+                        child: isStarting || isEnding
+                            ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                            : Text(isLive ? 'Return to Live Room' : 'START LIVE', style: const TextStyle(fontWeight: FontWeight.bold, letterSpacing: 0.5)),
+                      ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                Text(!_microphoneReady ? 'Microphone permission: Not enabled' : (_previewMicrophoneMuted ? 'Microphone: Muted for live' : 'Microphone: Ready for live'), style: const TextStyle(color: Colors.white, fontSize: 12)),
-                const SizedBox(height: 15),
-                const Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    'Select Live Mode',
-                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-                  ),
-                ),
-                const SizedBox(height: 7),
-                Wrap(
-                  spacing: 7,
-                  runSpacing: 7,
-                  alignment: WrapAlignment.center,
-                  children: [
-                    {'value': 'standard', 'label': 'Live', 'icon': Icons.videocam},
-                    {'value': 'premium', 'label': 'Premium', 'icon': Icons.workspace_premium},
-                    {'value': 'pk_battle', 'label': 'PK Battle', 'icon': Icons.sports_mma},
-                    {'value': 'multi_guest', 'label': 'Multiple Guest', 'icon': Icons.groups},
-                  ].map((mode) {
-                    final selected = selectedLiveMode == mode['value'];
-                    return ChoiceChip(
-                      avatar: Icon(mode['icon'] as IconData, size: 16, color: selected ? humPink : Colors.white),
-                      label: Text(mode['label'] as String),
-                      selected: selected,
-                      onSelected: isLive || isStarting
-                          ? null
-                          : (_) => setState(() => selectedLiveMode = mode['value'] as String),
-                      selectedColor: Colors.white,
-                      backgroundColor: Colors.white24,
-                      labelStyle: TextStyle(
-                        color: selected ? humPink : Colors.white,
-                        fontWeight: FontWeight.w600,
-                      ),
-                      showCheckmark: false,
-                    );
-                  }).toList(),
-                ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.white,
-                      foregroundColor: humPink,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                    ),
-                    onPressed: isStarting || isEnding
-                        ? null
-                        : (isLive ? returnToLiveRoom : startLive),
-                    child: isStarting || isEnding
-                        ? const SizedBox(
-                            height: 20,
-                            width: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                            ),
-                          )
-                        : Text(
-                            isLive ? 'Return to Live Room' : 'Start Live',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                  ),
-                ),
-              ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
