@@ -162,6 +162,8 @@ class _LivePageState extends State<LivePage> {
           activeRoomId = result.docs.first.id;
           titleController.text =
               result.docs.first.data()['title']?.toString() ?? '';
+          _titleConfirmed = titleController.text.trim().isNotEmpty;
+          _checkingSavedTitle = false;
         });
       } else {
         setState(() {
