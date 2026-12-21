@@ -10,6 +10,7 @@ import {
 } from "./premium-entry-transaction-service.js";
 import { assignNumericUserId } from "./profile-id-service.js";
 import { seedApprovedDiscoverGames } from "./discover-game-seed-service.js";
+import { invitePkOpponent, respondPkInvitation, markPkHostReady } from "./pk-battle-service.js";
 import {
   countFirestoreCollection,
   getFirestoreAccessToken,
@@ -477,6 +478,67 @@ export default {
     }
 
 
+
+    if (request.method === "POST" && url.pathname === "/api/pk-battle/invite") {
+      try {
+        const { uid } = await verifyFirebaseToken(request, env);
+        const body = await request.json();
+        const result = await invitePkOpponent({
+          uid, roomId: body.roomId, targetUserId: body.targetUserId, env,
+        });
+        return json(result, 201);
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 :
+          error.status || (error instanceof TypeError ? 400 : 500);
+        return json({ error: status === 401 ? "Authentication required." :
+          status === 400 ? "A valid numeric User ID and room are required." :
+          status === 403 ? "Only the active PK Host can send an invitation." :
+          status === 404 ? "The selected User ID or PK room was not found." :
+          status === 409 ? "The Host or PK room is busy, or an invitation is already pending." :
+          status === 503 ? "PK Battle service is not configured." :
+          "Could not send PK invitation." }, status);
+      }
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/pk-battle/respond") {
+      try {
+        const { uid } = await verifyFirebaseToken(request, env);
+        const body = await request.json();
+        const result = await respondPkInvitation({
+          uid, roomId: body.roomId, accept: body.accept, env,
+        });
+        return json(result);
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 :
+          error.status || (error instanceof TypeError ? 400 : 500);
+        return json({ error: status === 401 ? "Authentication required." :
+          status === 400 ? "A valid invitation response is required." :
+          status === 404 ? "No invitation was found for this Host." :
+          status === 409 ? "The invitation or PK room is no longer available." :
+          status === 410 ? "This PK invitation has expired." :
+          status === 503 ? "PK Battle service is not configured." :
+          "Could not respond to PK invitation." }, status);
+      }
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/pk-battle/ready") {
+      try {
+        const { uid } = await verifyFirebaseToken(request, env);
+        const body = await request.json();
+        const result = await markPkHostReady({ uid, battleId: body.battleId, env });
+        return json(result);
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 :
+          error.status || (error instanceof TypeError ? 400 : 500);
+        return json({ error: status === 401 ? "Authentication required." :
+          status === 400 ? "A valid PK Battle ID is required." :
+          status === 404 ? "PK Battle not found for this Host." :
+          status === 409 ? "PK Battle is not ready for Host confirmation." :
+          status === 503 ? "PK Battle service is not configured." :
+          "Could not confirm PK Host readiness." }, status);
+      }
+    }
+
     if (request.method === "POST" && url.pathname === "/api/gifts/send") {
       try {
         if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON ||
@@ -538,9 +600,18 @@ export default {
         return json({ error: "Live room not found or not active." }, 404);
       }
 
-      const isHost = room.hostUid === uid;
+      const isRoomHost = room.hostUid === uid;
       const seats = room.seats || {};
       const isGuest = Object.values(seats).some(seat => seat && seat.uid === uid);
+      let isPkOpponentHost = false;
+      if (room.liveMode === "pk_battle" && room.pkBattleId) {
+        const accessToken = await getFirestoreAccessToken(env);
+        const battleDocument = await getFirestoreDocument(env, accessToken, "pk_battles/" + room.pkBattleId);
+        const battle = Object.fromEntries(Object.entries(battleDocument.fields || {}).map(([key, value]) => [key, firestoreValue(value)]));
+        isPkOpponentHost = battle.hostBUid === uid &&
+          ["waiting_for_hosts", "live"].includes(battle.status);
+      }
+      const isHost = isRoomHost || isPkOpponentHost;
 
       // Premium viewers must have a server-verified paid access record before an RTC token is issued.
       if (room.premiumEntryEnabled === true && !isHost && !isGuest) {
@@ -580,7 +651,7 @@ export default {
         channelName,
         uid: agoraUid,
         token,
-        role: isHost ? "host" : (isGuest ? "guest" : "viewer"),
+        role: isPkOpponentHost ? "opponent_host" : (isRoomHost ? "host" : (isGuest ? "guest" : "viewer")),
         expiresIn: tokenExpirySeconds
       });
     } catch (error) {
