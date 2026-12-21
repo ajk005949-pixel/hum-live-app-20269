@@ -174,6 +174,12 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
         throw Exception('This live room has already ended.');
       }
       final roomData = room.data() ?? <String, dynamic>{};
+      // Anchor the elapsed live clock to the room's persisted start so it
+      // continues correctly when the host reopens an already-live room.
+      final roomCreatedAt = roomData['createdAt'];
+      if (roomCreatedAt is Timestamp) {
+        _liveStartedAt = roomCreatedAt.toDate();
+      }
       _cameraEffectName = (roomData['cameraEffect'] ?? 'Natural').toString();
       _useBackCamera = roomData['cameraLensDirection'] == 'back';
       final premiumEnabled = roomData['premiumEntryEnabled'] == true;
@@ -249,6 +255,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
           onJoinChannelSuccess: (connection, elapsed) {
             if (!mounted) return;
             _liveStartedAt ??= DateTime.now();
+            _updateLiveElapsed();
             _liveTimer ??= Timer.periodic(const Duration(seconds: 1), (_) => _updateLiveElapsed());
             setState(() { _joined = true; _connecting = false; });
           },
