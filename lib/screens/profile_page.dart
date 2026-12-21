@@ -7,6 +7,7 @@ import 'streamer_dashboard_page.dart';
 import 'agency_dashboard_page.dart';
 import 'super_owner_dashboard_page.dart';
 import 'settings_page.dart';
+import 'wallet_page.dart';
 import 'privacy_security_page.dart';
 import '../services/hum_live_profile_api.dart';
 
@@ -342,6 +343,14 @@ class ProfilePage extends StatelessWidget {
                 fontWeight: FontWeight.bold,
               ),
             ),
+          ),
+
+          _profileTile(
+            Icons.account_balance_wallet_outlined,
+            'Wallet',
+            'Coins, recharge and wallet transactions',
+            onTap: () => Navigator.push(context,
+                MaterialPageRoute(builder: (_) => const WalletPage())),
           ),
 
           _profileTile(
