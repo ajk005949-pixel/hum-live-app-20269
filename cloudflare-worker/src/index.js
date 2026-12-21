@@ -14,6 +14,10 @@ import {
   getFirestoreDocument,
   createFirestoreDocument,
   queryFirestoreCollection,
+  beginFirestoreTransaction,
+  batchGetFirestoreDocuments,
+  commitFirestoreTransaction,
+  abortFirestoreTransaction,
 } from "./firestore-admin.js";
 
 const json = (data, status = 200) =>
@@ -468,6 +472,167 @@ export default {
           status === 503 ? "Gift transaction backend is not configured." :
           "Gift transaction could not be completed.";
         return json({ error: safeMessage }, status);
+      }
+    }
+
+
+    // Multi-Guest invitations are server-authoritative. Clients never write room seats.
+    if (url.pathname === "/api/live-room/invites" && request.method === "GET") {
+      try {
+        if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+          return json({ error: "Guest invitation service is not configured." }, 503);
+        }
+        const { uid } = await verifyFirebaseToken(request, env);
+        const roomId = String(url.searchParams.get("roomId") || "").trim();
+        if (!/^[A-Za-z0-9_-]{1,64}$/.test(roomId)) return json({ error: "A valid roomId is required." }, 400);
+        const accessToken = await getFirestoreAccessToken(env);
+        const roomDoc = await getFirestoreDocument(env, accessToken, "live_rooms/" + roomId);
+        const room = Object.fromEntries(Object.entries(roomDoc.fields || {}).map(([k,v]) => [k, firestoreValue(v)]));
+        if (room.hostUid !== uid) return json({ error: "Only the live host can view guest invitations." }, 403);
+        const rows = await queryFirestoreCollection(env, accessToken, "live_room_invites", [{ field: "roomId", value: roomId }], 20);
+        const invites = rows.map(doc => Object.fromEntries(Object.entries(doc.fields || {}).map(([k,v]) => [k, firestoreValue(v)])));
+        return json({ ok: true, invites });
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 : error.status || 500;
+        return json({ error: status === 401 ? "Authentication required." : "Could not load guest invitations." }, status);
+      }
+    }
+
+    if (url.pathname === "/api/live-room/invite" && request.method === "POST") {
+      let transaction;
+      let accessToken;
+      try {
+        if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+          return json({ error: "Guest invitation service is not configured." }, 503);
+        }
+        const { uid } = await verifyFirebaseToken(request, env);
+        const body = await request.json();
+        const roomId = String(body.roomId || "").trim();
+        const inviteeUid = String(body.inviteeUid || "").trim();
+        const seatId = String(body.seatId || "").trim();
+        if (!/^[A-Za-z0-9_-]{1,64}$/.test(roomId) ||
+            !/^[A-Za-z0-9_-]{1,128}$/.test(inviteeUid) ||
+            !/^seat[1-5]$/.test(seatId) || inviteeUid === uid) {
+          return json({ error: "Room, guest, or seat selection is invalid." }, 400);
+        }
+        accessToken = await getFirestoreAccessToken(env);
+        transaction = await beginFirestoreTransaction(env, accessToken);
+        const roomPath = `projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/live_rooms/${roomId}`;
+        const profilePath = `projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/public_profiles/${inviteeUid}`;
+        const inviteId = `${roomId}_${seatId}_${inviteeUid}`.slice(0, 128);
+        const invitePath = `projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/live_room_invites/${inviteId}`;
+        const docs = await batchGetFirestoreDocuments(env, accessToken, [roomPath, profilePath, invitePath], transaction.transaction);
+        const byName = new Map(docs.filter(x => x.found).map(x => [x.found.name, x.found]));
+        const roomDoc = byName.get(roomPath);
+        const profileDoc = byName.get(profilePath);
+        if (!roomDoc || !profileDoc) {
+          await abortFirestoreTransaction(env, accessToken, transaction.transaction);
+          return json({ error: "Live room or public guest profile was not found." }, 404);
+        }
+        const room = Object.fromEntries(Object.entries(roomDoc.fields || {}).map(([k,v]) => [k, firestoreValue(v)]));
+        const profile = Object.fromEntries(Object.entries(profileDoc.fields || {}).map(([k,v]) => [k, firestoreValue(v)]));
+        if (room.hostUid !== uid || room.status !== "live") {
+          await abortFirestoreTransaction(env, accessToken, transaction.transaction);
+          return json({ error: "Only the host of an active room can invite guests." }, 403);
+        }
+        if (profile.isPrivate === true || profile.uid !== inviteeUid) {
+          await abortFirestoreTransaction(env, accessToken, transaction.transaction);
+          return json({ error: "This user is not available for guest invitations." }, 404);
+        }
+        const seats = room.seats && typeof room.seats === "object" ? room.seats : {};
+        const seat = seats[seatId];
+        if (!seat || (seat.uid && seat.uid !== "") || (seat.inviteUid && seat.inviteUid !== "")) {
+          await abortFirestoreTransaction(env, accessToken, transaction.transaction);
+          return json({ error: "That guest seat is already occupied or has a pending invitation." }, 409);
+        }
+        if (byName.has(invitePath)) {
+          await abortFirestoreTransaction(env, accessToken, transaction.transaction);
+          return json({ error: "An invitation for this guest and seat already exists." }, 409);
+        }
+        const guestName = String(profile.name || "HUM LIVE User").slice(0, 50);
+        seats[seatId] = { ...seat, uid: null, name: null, inviteUid: inviteeUid, inviteId, status: "invited" };
+        const timestamp = new Date().toISOString();
+        await commitFirestoreTransaction(env, accessToken, transaction.transaction, [
+          { update: { name: roomPath, fields: { seats: { mapValue: { fields: Object.fromEntries(Object.entries(seats).map(([key,value]) => [key, { mapValue: { fields: Object.fromEntries(Object.entries(value).map(([field,val]) => [field, val === null ? { nullValue: null } : typeof val === "string" ? { stringValue: val } : { booleanValue: Boolean(val) }])) } }])) } } }, updateMask: { fieldPaths: ["seats"] } },
+          { create: { name: invitePath, fields: {
+            roomId: { stringValue: roomId }, seatId: { stringValue: seatId },
+            hostUid: { stringValue: uid }, inviteeUid: { stringValue: inviteeUid },
+            inviteeName: { stringValue: guestName }, status: { stringValue: "pending" },
+            createdAt: { timestampValue: timestamp }
+          } } }
+        ]);
+        return json({ ok: true, inviteId, seatId, inviteeName: guestName, status: "pending" }, 201);
+      } catch (error) {
+        if (transaction?.transaction && accessToken) {
+          try { await abortFirestoreTransaction(env, accessToken, transaction.transaction); } catch {}
+        }
+        const status = error.message?.includes("Firebase ID token") ? 401 : error.status || 500;
+        return json({ error: status === 401 ? "Authentication required." : "Could not send guest invitation." }, status);
+      }
+    }
+
+    if (url.pathname === "/api/live-room/respond" && request.method === "POST") {
+      let transaction;
+      let accessToken;
+      try {
+        if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+          return json({ error: "Guest invitation service is not configured." }, 503);
+        }
+        const { uid } = await verifyFirebaseToken(request, env);
+        const body = await request.json();
+        const inviteId = String(body.inviteId || "").trim();
+        const decision = String(body.decision || "").trim();
+        if (!/^[A-Za-z0-9_-]{1,128}$/.test(inviteId) || !["accept", "decline"].includes(decision)) {
+          return json({ error: "Invitation response is invalid." }, 400);
+        }
+        accessToken = await getFirestoreAccessToken(env);
+        transaction = await beginFirestoreTransaction(env, accessToken);
+        const invitePath = `projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/live_room_invites/${inviteId}`;
+        const docs = await batchGetFirestoreDocuments(env, accessToken, [invitePath], transaction.transaction);
+        const inviteDoc = docs.find(x => x.found)?.found;
+        if (!inviteDoc) {
+          await abortFirestoreTransaction(env, accessToken, transaction.transaction);
+          return json({ error: "Invitation was not found." }, 404);
+        }
+        const invite = Object.fromEntries(Object.entries(inviteDoc.fields || {}).map(([k,v]) => [k, firestoreValue(v)]));
+        if (invite.inviteeUid !== uid || invite.status !== "pending") {
+          await abortFirestoreTransaction(env, accessToken, transaction.transaction);
+          return json({ error: "This invitation is not available to your account." }, 403);
+        }
+        const roomPath = `projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/live_rooms/${invite.roomId}`;
+        const roomDocs = await batchGetFirestoreDocuments(env, accessToken, [roomPath], transaction.transaction);
+        const roomDoc = roomDocs.find(x => x.found)?.found;
+        if (!roomDoc) {
+          await abortFirestoreTransaction(env, accessToken, transaction.transaction);
+          return json({ error: "The live room is no longer available." }, 404);
+        }
+        const room = Object.fromEntries(Object.entries(roomDoc.fields || {}).map(([k,v]) => [k, firestoreValue(v)]));
+        const seats = room.seats && typeof room.seats === "object" ? room.seats : {};
+        const seat = seats[invite.seatId];
+        if (room.status !== "live" || room.hostUid !== invite.hostUid ||
+            !seat || seat.inviteId !== inviteId || seat.inviteUid !== uid || seat.status !== "invited") {
+          await abortFirestoreTransaction(env, accessToken, transaction.transaction);
+          return json({ error: "This guest seat is no longer available." }, 409);
+        }
+        if (decision === "accept") {
+          const profileDoc = await getFirestoreDocument(env, accessToken, "public_profiles/" + uid);
+          const profile = Object.fromEntries(Object.entries(profileDoc.fields || {}).map(([k,v]) => [k, firestoreValue(v)]));
+          seats[invite.seatId] = { uid, name: String(profile.name || invite.inviteeName || "HUM LIVE User").slice(0, 50), status: "occupied" };
+        } else {
+          seats[invite.seatId] = { uid: null, name: null, status: "empty" };
+        }
+        const decisionAt = new Date().toISOString();
+        await commitFirestoreTransaction(env, accessToken, transaction.transaction, [
+          { update: { name: roomPath, fields: { seats: { mapValue: { fields: Object.fromEntries(Object.entries(seats).map(([key,value]) => [key, { mapValue: { fields: Object.fromEntries(Object.entries(value).map(([field,val]) => [field, val === null ? { nullValue: null } : { stringValue: String(val) }])) } }])) } } }, updateMask: { fieldPaths: ["seats"] } },
+          { update: { name: invitePath, fields: { status: { stringValue: decision === "accept" ? "accepted" : "declined" }, respondedAt: { timestampValue: decisionAt } } }, updateMask: { fieldPaths: ["status", "respondedAt"] } }
+        ]);
+        return json({ ok: true, decision, roomId: invite.roomId, seatId: invite.seatId });
+      } catch (error) {
+        if (transaction?.transaction && accessToken) {
+          try { await abortFirestoreTransaction(env, accessToken, transaction.transaction); } catch {}
+        }
+        const status = error.message?.includes("Firebase ID token") ? 401 : error.status || 500;
+        return json({ error: status === 401 ? "Authentication required." : "Could not update guest invitation." }, status);
       }
     }
 
