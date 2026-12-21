@@ -47,16 +47,41 @@ function firestoreValue(value) {
 }
 
 
+function firestoreValueForWrite(value) {
+  if (value === null) return { nullValue: null };
+  if (typeof value === "string") return { stringValue: value };
+  if (typeof value === "boolean") return { booleanValue: value };
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) throw new TypeError("Firestore values must be finite numbers.");
+    return Number.isInteger(value)
+      ? { integerValue: String(value) }
+      : { doubleValue: value };
+  }
+  if (Array.isArray(value)) {
+    return { arrayValue: { values: value.map(firestoreValueForWrite) } };
+  }
+  if (typeof value === "object" && value !== null) {
+    return {
+      mapValue: {
+        fields: Object.fromEntries(
+          Object.entries(value)
+            .filter(([, nested]) => nested !== undefined)
+            .map(([key, nested]) => [key, firestoreValueForWrite(nested)]),
+        ),
+      },
+    };
+  }
+  throw new TypeError("Unsupported Firestore value type.");
+}
+
 function firestoreMap(fields) {
   return {
     mapValue: {
-      fields: Object.fromEntries(Object.entries(fields).map(([key, value]) => [
-        key,
-        value === null ? { nullValue: null } :
-          typeof value === "string" ? { stringValue: value } :
-          typeof value === "boolean" ? { booleanValue: value } :
-          { stringValue: String(value) },
-      ])),
+      fields: Object.fromEntries(
+        Object.entries(fields)
+          .filter(([, value]) => value !== undefined)
+          .map(([key, value]) => [key, firestoreValueForWrite(value)]),
+      ),
     },
   };
 }
