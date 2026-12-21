@@ -308,28 +308,28 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
     if (normalized == 'natural' || normalized.isEmpty) {
       await engine.setBeautyEffectOptions(
         enabled: false,
-        options: const BeautyOptions(),
+        options: BeautyOptions(),
       );
       return;
     }
 
     final options = switch (normalized) {
-      'bright' => const BeautyOptions(
+      'bright' => BeautyOptions(
           lighteningLevel: 0.65,
           smoothnessLevel: 0.15,
           rednessLevel: 0.10,
         ),
-      'smooth' => const BeautyOptions(
+      'smooth' => BeautyOptions(
           lighteningLevel: 0.25,
           smoothnessLevel: 0.70,
           rednessLevel: 0.08,
         ),
-      'beauty' => const BeautyOptions(
+      'beauty' => BeautyOptions(
           lighteningLevel: 0.50,
           smoothnessLevel: 0.50,
           rednessLevel: 0.18,
         ),
-      _ => const BeautyOptions(),
+      _ => BeautyOptions(),
     };
     try {
       await engine.setBeautyEffectOptions(enabled: true, options: options);
