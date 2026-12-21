@@ -5,7 +5,10 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../main.dart';
 
 class NotificationsPage extends StatefulWidget {
-  const NotificationsPage({super.key});
+  final String? categoryTitle;
+  final List<String> categoryTypes;
+
+  const NotificationsPage({super.key, this.categoryTitle, this.categoryTypes = const []});
 
   @override
   State<NotificationsPage> createState() => _NotificationsPageState();
@@ -158,9 +161,9 @@ class _NotificationsPageState extends State<NotificationsPage> {
     return Scaffold(
       backgroundColor: humLightPink,
       appBar: AppBar(
-        title: const Text(
-          'Notifications',
-          style: TextStyle(fontWeight: FontWeight.bold),
+        title: Text(
+          widget.categoryTitle ?? 'Notifications',
+          style: const TextStyle(fontWeight: FontWeight.bold),
         ),
         backgroundColor: humPink,
         foregroundColor: Colors.white,
@@ -170,7 +173,10 @@ class _NotificationsPageState extends State<NotificationsPage> {
             builder: (context, snapshot) {
               final docs = snapshot.data?.docs ?? [];
 
-              final hasUnread = docs.any(
+              final scopedDocs = widget.categoryTitle == null
+                  ? docs
+                  : docs.where((doc) => widget.categoryTypes.contains(doc.data()['type'])).toList();
+              final hasUnread = scopedDocs.any(
                 (doc) => doc.data()['read'] != true,
               );
 
@@ -178,7 +184,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
                 tooltip: 'Mark all as read',
                 icon: const Icon(Icons.done_all),
                 onPressed: hasUnread
-                    ? () => markAllAsRead(docs)
+                    ? () => markAllAsRead(scopedDocs)
                     : null,
               );
             },
@@ -189,7 +195,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
         children: [
           const SizedBox(height: 12),
 
-          SizedBox(
+          if (widget.categoryTitle == null) SizedBox(
             height: 45,
             child: ListView(
               scrollDirection: Axis.horizontal,
@@ -248,8 +254,10 @@ class _NotificationsPageState extends State<NotificationsPage> {
                 final allDocuments = snapshot.data?.docs ?? [];
 
                 final filteredDocuments = allDocuments.where((doc) {
+                  if (widget.categoryTitle != null) {
+                    return widget.categoryTypes.contains(doc.data()['type']);
+                  }
                   if (selectedFilter == 'All') return true;
-
                   return doc.data()['type'] == selectedFilter;
                 }).toList();
 
