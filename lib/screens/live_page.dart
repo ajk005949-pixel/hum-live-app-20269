@@ -6,7 +6,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../main.dart';
 import 'live_room_page.dart';
-import '../services/premium_entry_page.dart';
 
 class LivePage extends StatefulWidget {
   const LivePage({super.key});
@@ -27,11 +26,13 @@ class _LivePageState extends State<LivePage> {
   bool _previewReady = false;
   bool _previewLoading = false;
   bool _microphoneReady = false;
+  bool _previewMicrophoneMuted = false;
   bool isStarting = false;
   bool isEnding = false;
   String? activeRoomId;
   String selectedCameraEffect = 'Natural';
   String selectedLiveMode = 'standard';
+  int _startDelaySeconds = 0;
 
   @override
   void initState() {
@@ -76,6 +77,37 @@ class _LivePageState extends State<LivePage> {
     await controller.initialize();
     if (!mounted) { await controller.dispose(); return; }
     setState(() => _previewReady = true);
+  }
+
+  Future<void> _togglePreviewMicrophone() async {
+    if (!_microphoneReady) {
+      await _prepareCameraPreview();
+      if (!_microphoneReady) return;
+    }
+    if (!mounted) return;
+    setState(() => _previewMicrophoneMuted = !_previewMicrophoneMuted);
+  }
+
+  Future<void> _showTimerOptions() async {
+    final selected = await showDialog<int>(
+      context: context,
+      builder: (dialogContext) => SimpleDialog(
+        title: const Text('Live Start Timer'),
+        children: [0, 3, 5, 10].map((seconds) => SimpleDialogOption(
+          onPressed: () => Navigator.pop(dialogContext, seconds),
+          child: Row(
+            children: [
+              Icon(_startDelaySeconds == seconds ? Icons.radio_button_checked : Icons.radio_button_unchecked, color: humPink),
+              const SizedBox(width: 10),
+              Text(seconds == 0 ? 'Start immediately' : '$seconds seconds'),
+            ],
+          ),
+        )).toList(),
+      ),
+    );
+    if (selected != null && mounted) {
+      setState(() => _startDelaySeconds = selected);
+    }
   }
 
   Future<void> _switchPreviewCamera() async {
@@ -134,7 +166,11 @@ class _LivePageState extends State<LivePage> {
     await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => LiveRoomPage(roomId: roomId, isHost: true),
+        builder: (_) => LiveRoomPage(
+          roomId: roomId,
+          isHost: true,
+          initialMicrophoneMuted: _previewMicrophoneMuted,
+        ),
       ),
     );
     await _findMyActiveRoom();
@@ -160,6 +196,11 @@ class _LivePageState extends State<LivePage> {
     setState(() => isStarting = true);
 
     try {
+      if (_startDelaySeconds > 0) {
+        _showMessage('Live will start in $_startDelaySeconds seconds.');
+        await Future.delayed(Duration(seconds: _startDelaySeconds));
+        if (!mounted) return;
+      }
       // Prevent the same host from creating multiple active rooms.
       final existing = await _firestore
           .collection('live_rooms')
@@ -227,6 +268,8 @@ class _LivePageState extends State<LivePage> {
         'country': country,
         'status': 'live',
         'cameraEffect': selectedCameraEffect,
+        'microphoneMuted': _previewMicrophoneMuted,
+        'cameraLensDirection': _availableCameras[_previewCameraIndex].lensDirection.name,
         'liveMode': effectiveMode,
         'multiGuestEnabled': effectiveMode == 'multi_guest',
         'createdAt': FieldValue.serverTimestamp(),
@@ -278,361 +321,263 @@ class _LivePageState extends State<LivePage> {
     super.dispose();
   }
 
+  Widget _modeChip(String value, String label, IconData icon, bool isLive) {
+    final selected = selectedLiveMode == value;
+    return Expanded(
+      child: ChoiceChip(
+        avatar: Icon(icon, size: 17, color: selected ? humPink : Colors.white),
+        label: Text(label, overflow: TextOverflow.ellipsis),
+        selected: selected,
+        onSelected: isLive || isStarting ? null : (_) => setState(() => selectedLiveMode = value),
+        selectedColor: Colors.white,
+        backgroundColor: Colors.white24,
+        labelStyle: TextStyle(
+          color: selected ? humPink : Colors.white,
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+        ),
+        showCheckmark: false,
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+      ),
+    );
+  }
+
+  Widget _cameraAction({
+    required IconData icon,
+    required String label,
+    required VoidCallback? onPressed,
+  }) {
+    return Expanded(
+      child: TextButton(
+        onPressed: onPressed,
+        style: TextButton.styleFrom(
+          foregroundColor: Colors.white,
+          padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 3),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 23),
+            const SizedBox(height: 4),
+            Text(label, style: const TextStyle(fontSize: 11)),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final bool isLive = activeRoomId != null;
+    final screenHeight = MediaQuery.sizeOf(context).height;
+    final previewHeight = (screenHeight * 0.43).clamp(250.0, 390.0).toDouble();
 
     return Scaffold(
+      backgroundColor: const Color(0xFF120D12),
       appBar: AppBar(
-        title: const Text('HUM LIVE'),
+        title: const Text('HUM LIVE', style: TextStyle(fontWeight: FontWeight.bold)),
         backgroundColor: humLightPink,
         foregroundColor: Colors.black,
+        elevation: 0,
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [humPink, humGold],
-              ),
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Column(
-              children: [
-                const Icon(
-                  Icons.live_tv,
-                  color: Colors.white,
-                  size: 45,
-                ),
-                const SizedBox(height: 10),
-                const Text(
-                  'Go Live on HUM LIVE',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 15),
-                Container(
-                  height: 230,
-                  width: double.infinity,
-                  clipBehavior: Clip.antiAlias,
-                  decoration: BoxDecoration(color: Colors.black, borderRadius: BorderRadius.circular(14)),
-                  child: _previewReady && _previewController != null
-                      ? Stack(fit: StackFit.expand, children: [
-                          CameraPreview(_previewController!),
-                          Positioned(left: 10, top: 10, child: Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(20)), child: const Text('CAMERA PREVIEW', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)))),
-                          Positioned(right: 8, top: 8, child: IconButton.filled(onPressed: _previewLoading ? null : _switchPreviewCamera, icon: const Icon(Icons.flip_camera_android), tooltip: 'Switch front/rear camera')),
-                        ])
-                      : Center(child: _previewLoading ? const CircularProgressIndicator(color: Colors.white) : Column(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.videocam_off, color: Colors.white70, size: 42), const SizedBox(height: 8), const Text('Camera preview is not enabled', style: TextStyle(color: Colors.white)), const SizedBox(height: 8), OutlinedButton.icon(onPressed: _previewLoading ? null : _prepareCameraPreview, icon: const Icon(Icons.camera_alt), label: const Text('Enable Camera Preview'))])),
-                ),
-                const SizedBox(height: 10),
-                const Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    'Live camera effect',
-                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 7,
-                  children: ['Natural', 'Bright', 'Smooth', 'Beauty'].map((effect) {
-                    final selected = selectedCameraEffect == effect;
-                    return ChoiceChip(
-                      label: Text(effect),
-                      selected: selected,
-                      onSelected: isLive || isStarting
-                          ? null
-                          : (_) => setState(() => selectedCameraEffect = effect),
-                      selectedColor: Colors.white,
-                      backgroundColor: Colors.white24,
-                      labelStyle: TextStyle(
-                        color: selected ? humPink : Colors.white,
-                        fontWeight: FontWeight.w600,
-                      ),
-                      showCheckmark: false,
-                    );
-                  }).toList(),
-                ),
-                const SizedBox(height: 4),
-                const Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    'Selected effect is applied to the broadcast when you start streaming.',
-                    style: TextStyle(color: Colors.white70, fontSize: 11),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(_microphoneReady ? 'Microphone permission: Ready' : 'Microphone permission: Not enabled', style: const TextStyle(color: Colors.white, fontSize: 12)),
-                const SizedBox(height: 15),
-                TextField(
-                  controller: titleController,
-                  enabled: !isLive && !isStarting,
-                  style: const TextStyle(color: Colors.black),
-                  decoration: InputDecoration(
-                    hintText: 'Enter your live title',
-                    filled: true,
-                    fillColor: Colors.white,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide.none,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 15),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.white,
-                      foregroundColor: humPink,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                    ),
-                    onPressed: isStarting || isEnding
-                        ? null
-                        : (isLive ? returnToLiveRoom : startLive),
-                    child: isStarting || isEnding
-                        ? const SizedBox(
-                            height: 20,
-                            width: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                            ),
-                          )
-                        : Text(
-                            isLive ? 'Return to Live Room' : 'Start Live',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 18),
-
-          if (isLive)
+      body: SafeArea(
+        child: Column(
+          children: [
+            // Search stays in its own header area, separate from the camera canvas.
             Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Colors.black87,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Column(
-                children: [
-                  const Row(
-                    children: [
-                      Icon(Icons.circle, color: Colors.red, size: 12),
-                      SizedBox(width: 6),
-                      Text(
-                        'LIVE NOW',
-                        style: TextStyle(color: Colors.white),
-                      ),
-                    ],
+              color: humLightPink,
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
+              child: TextField(
+                readOnly: true,
+                onTap: () => _showMessage('Use Discover to search HUM LIVE content.'),
+                decoration: InputDecoration(
+                  hintText: 'Search HUM LIVE',
+                  prefixIcon: const Icon(Icons.search),
+                  suffixIcon: const Icon(Icons.tune),
+                  filled: true,
+                  fillColor: Colors.white,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    borderSide: BorderSide.none,
                   ),
-                  const SizedBox(height: 20),
-                  const Icon(
-                    Icons.videocam,
-                    color: Colors.white,
-                    size: 55,
-                  ),
-                  const SizedBox(height: 12),
-                  ElevatedButton.icon(
-                    onPressed: isEnding ? null : _openActiveRoom,
-                    icon: const Icon(Icons.play_arrow),
-                    label: const Text('Open Live Room'),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    titleController.text,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'Your room is visible in the live room list.',
-                    style: TextStyle(color: Colors.white70),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'Open the room to start your camera and microphone stream.',
-                    style: TextStyle(
-                      color: Colors.white70,
-                      fontSize: 11,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                ],
+                ),
               ),
             ),
-
-          const SizedBox(height: 20),
-
-          const Text(
-            'Multi Guest Live',
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.groups, color: humPink, size: 32),
-              title: const Text('Multiple Guest Live'),
-              subtitle: const Text(
-                'Start a room with exactly 1 host and 5 guest seats.',
-              ),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: isStarting || isEnding
-                  ? null
-                  : (isLive
-                      ? () => _showMessage('End your current room before starting Multiple Guest Live.')
-                      : () => startLive(mode: 'multi_guest')),
-            ),
-          ),
-
-          const SizedBox(height: 20),
-
-          const Text(
-            'Premium Gift Entry',
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.workspace_premium, color: humGold),
-              title: const Text('Host Premium Room'),
-              subtitle: Text(isLive
-                  ? 'Choose one coin entry price for your active room.'
-                  : 'Start a live room to configure its Premium Entry price.'),
-              trailing: isLive
-                  ? const Icon(Icons.chevron_right)
-                  : const Icon(Icons.lock_outline),
-              onTap: isStarting || isEnding
-                  ? null
-                  : (isLive
-                      ? () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) =>
-                                  PremiumEntryPage(roomId: activeRoomId!),
-                            ),
-                          )
-                      : () => startLive(mode: 'premium')),
-            ),
-          ),
-
-          const SizedBox(height: 20),
-
-          const Text(
-            'Popular Live Rooms',
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 10),
-
-          StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-            stream: FirebaseFirestore.instance
-                .collection('live_rooms')
-                .where('status', isEqualTo: 'live')
-                .snapshots(),
-            builder: (context, snapshot) {
-              if (snapshot.hasError) {
-                return const Card(
-                  child: ListTile(
-                    leading: Icon(Icons.error_outline),
-                    title: Text('Could not load live rooms'),
-                    subtitle: Text('Please check your connection.'),
-                  ),
-                );
-              }
-
-              if (snapshot.connectionState == ConnectionState.waiting) {
-                return const Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(20),
-                    child: CircularProgressIndicator(),
-                  ),
-                );
-              }
-
-              final rooms = snapshot.data?.docs ?? [];
-
-              if (rooms.isEmpty) {
-                return const Card(
-                  child: ListTile(
-                    leading: Icon(Icons.live_tv, color: humPink),
-                    title: Text('No live rooms right now'),
-                    subtitle: Text('Be the first to start a live room.'),
-                  ),
-                );
-              }
-
-              return Column(
-                children: rooms.map((roomDoc) {
-                  final room = roomDoc.data();
-                  final title =
-                      (room['title'] ?? 'Untitled Live').toString();
-                  final host =
-                      (room['hostName'] ?? 'HUM LIVE User').toString();
-                  final hostUid = room['hostUid']?.toString() ?? '';
-
-                  return Card(
-                    child: ListTile(
-                      leading: const CircleAvatar(
-                        backgroundColor: humPink,
-                        child: Icon(
-                          Icons.person,
-                          color: Colors.white,
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TextField(
+                      controller: titleController,
+                      enabled: !isLive && !isStarting,
+                      style: const TextStyle(color: Colors.black, fontSize: 15),
+                      decoration: InputDecoration(
+                        hintText: 'Enter your live title',
+                        prefixIcon: const Icon(Icons.edit, color: humPink),
+                        filled: true,
+                        fillColor: Colors.white,
+                        contentPadding: const EdgeInsets.symmetric(vertical: 13, horizontal: 14),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide.none,
                         ),
                       ),
-                      title: Text(title),
-                      subtitle: Text('Host: $host'),
-                      trailing: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.circle, color: Colors.red, size: 10),
-                          SizedBox(width: 5),
-                          Text('LIVE'),
-                        ],
+                    ),
+                    const SizedBox(height: 12),
+                    Container(
+                      height: previewHeight,
+                      clipBehavior: Clip.antiAlias,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF241B24),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: humPink.withValues(alpha: 0.55), width: 1.2),
                       ),
-                      onTap: () async {
-                        if (hostUid == _auth.currentUser?.uid) {
-                          await _openActiveRoom();
-                          return;
-                        }
-                        await Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => LiveRoomPage(
-                              roomId: roomDoc.id,
-                              isHost: false,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          if (_previewReady && _previewController != null)
+                            CameraPreview(_previewController!)
+                          else
+                            Center(
+                              child: _previewLoading
+                                  ? const CircularProgressIndicator(color: humPink)
+                                  : Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const Icon(Icons.videocam_outlined, color: Colors.white70, size: 54),
+                                        const SizedBox(height: 10),
+                                        const Text('Camera preview', style: TextStyle(color: Colors.white, fontSize: 15)),
+                                        const SizedBox(height: 10),
+                                        FilledButton.icon(
+                                          onPressed: _prepareCameraPreview,
+                                          icon: const Icon(Icons.camera_alt),
+                                          label: const Text('Enable Camera'),
+                                          style: FilledButton.styleFrom(backgroundColor: humPink, foregroundColor: Colors.white),
+                                        ),
+                                      ],
+                                    ),
+                            ),
+                          Positioned(
+                            top: 12,
+                            left: 12,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                              decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(20)),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.circle, color: Colors.redAccent, size: 8),
+                                  SizedBox(width: 6),
+                                  Text('GO LIVE PREVIEW', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold)),
+                                ],
+                              ),
                             ),
                           ),
-                        );
-                      },
+                          Positioned(
+                            left: 10,
+                            bottom: 10,
+                            child: IconButton.filled(
+                              tooltip: _previewMicrophoneMuted ? 'Unmute microphone' : 'Mute microphone',
+                              onPressed: _previewLoading ? null : _togglePreviewMicrophone,
+                              icon: Icon(_previewMicrophoneMuted ? Icons.mic_off : Icons.mic),
+                            ),
+                          ),
+                          Positioned(
+                            right: 10,
+                            top: 10,
+                            child: IconButton.filled(
+                              tooltip: 'Switch front/rear camera',
+                              onPressed: _previewLoading ? null : _switchPreviewCamera,
+                              icon: const Icon(Icons.flip_camera_android),
+                            ),
+                          ),
+                          if (_previewReady)
+                            Positioned(
+                              right: 10,
+                              bottom: 10,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                                decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(14)),
+                                child: Text(selectedCameraEffect, style: const TextStyle(color: Colors.white, fontSize: 11)),
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
-                  );
-                }).toList(),
-              );
-            },
-          ),
-        ],
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
+                      decoration: BoxDecoration(color: const Color(0xFF302530), borderRadius: BorderRadius.circular(16)),
+                      child: Row(
+                        children: [
+                          _cameraAction(
+                            icon: Icons.timer_outlined,
+                            label: _startDelaySeconds == 0 ? 'Timer' : '${_startDelaySeconds}s',
+                            onPressed: isLive || isStarting ? null : _showTimerOptions,
+                          ),
+                          _cameraAction(
+                            icon: Icons.filter_alt_outlined,
+                            label: 'Filter',
+                            onPressed: isLive || isStarting ? null : () => setState(() {
+                              selectedCameraEffect = selectedCameraEffect == 'Bright' ? 'Natural' : 'Bright';
+                            }),
+                          ),
+                          _cameraAction(
+                            icon: Icons.face_retouching_natural,
+                            label: 'Beauty',
+                            onPressed: isLive || isStarting ? null : () => setState(() {
+                              selectedCameraEffect = selectedCameraEffect == 'Beauty' ? 'Natural' : 'Beauty';
+                            }),
+                          ),
+                          _cameraAction(
+                            icon: Icons.cameraswitch_outlined,
+                            label: 'Camera',
+                            onPressed: isLive || isStarting || _availableCameras.length < 2 ? null : _switchPreviewCamera,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    const Text('Choose Live Mode', style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        _modeChip('standard', 'Live', Icons.videocam, isLive),
+                        const SizedBox(width: 5),
+                        _modeChip('premium', 'Premium', Icons.workspace_premium, isLive),
+                        const SizedBox(width: 5),
+                        _modeChip('pk_battle', 'PK Battle', Icons.sports_mma, isLive),
+                        const SizedBox(width: 5),
+                        _modeChip('multi_guest', 'Multiple Guest', Icons.groups, isLive),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    if (!_microphoneReady)
+                      const Text('Allow camera and microphone access before starting.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white70, fontSize: 11)),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      height: 50,
+                      child: FilledButton(
+                        onPressed: isStarting || isEnding ? null : (isLive ? returnToLiveRoom : startLive),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: humPink,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+                        ),
+                        child: isStarting || isEnding
+                            ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                            : Text(isLive ? 'Return to Live Room' : 'START LIVE', style: const TextStyle(fontWeight: FontWeight.bold, letterSpacing: 0.5)),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
