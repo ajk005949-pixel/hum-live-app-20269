@@ -167,3 +167,31 @@ export async function respondMultiGuest({ uid: actor, roomId, accept, env, now =
     throw error;
   }
 }
+
+
+/** Release only the authenticated guest's own seat when they leave the room. */
+export async function leaveMultiGuest({ uid: actor, roomId, env }) {
+  assertConfigured(env);
+  const guestUid = validUid(actor);
+  if (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(roomId)) throw new TypeError("Invalid room.");
+  const token = await getFirestoreAccessToken(env);
+  const path = docName(env.FIREBASE_PROJECT_ID, "live_rooms", roomId);
+  const tx = await beginFirestoreTransaction(env, token);
+  try {
+    const docs = await readDocs(env, token, [path], tx.transaction);
+    const room = decode(docs.get(path));
+    if (!room) throw Object.assign(new Error("Live room not found."), { status: 404 });
+    const seats = room.seats || {};
+    const seatKey = Object.keys(seats).find((key) => seats[key]?.uid === guestUid);
+    if (!seatKey) {
+      await abortFirestoreTransaction(env, token, tx.transaction).catch(() => {});
+      return { ok: true, status: "already_left" };
+    }
+    const updatedSeats = { ...seats, [seatKey]: { uid: null, name: null } };
+    await commitFirestoreTransaction(env, token, tx.transaction, [update(path, { seats: updatedSeats })]);
+    return { ok: true, status: "left", seat: seatKey };
+  } catch (error) {
+    await abortFirestoreTransaction(env, token, tx.transaction).catch(() => {});
+    throw error;
+  }
+}
