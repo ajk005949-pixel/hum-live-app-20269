@@ -251,7 +251,6 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
             _liveStartedAt ??= DateTime.now();
             _liveTimer ??= Timer.periodic(const Duration(seconds: 1), (_) => _updateLiveElapsed());
             setState(() { _joined = true; _connecting = false; });
-            _markRoomConnected();
           },
           onUserJoined: (connection, remoteUid, elapsed) {
             if (!mounted) return;
@@ -313,19 +312,8 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
       if (mounted) {
         setState(() { _error = error.toString().replaceFirst('Exception: ', ''); _connecting = false; });
       }
-      if (widget.isHost && !_joined) {
-        try { await _roomRef.update({'status': 'failed', 'connectionState': 'failed', 'endedAt': FieldValue.serverTimestamp()}); }
-        catch (stateError) { debugPrint('Could not mark failed live room: $stateError'); }
-      }
       await _disposeEngine();
     }
-  }
-
-  Future<void> _markRoomConnected() async {
-    if (!widget.isHost) return;
-    try {
-      await _roomRef.update({'connectionState': 'connected', 'startedAt': FieldValue.serverTimestamp()});
-    } catch (error) { debugPrint('Could not record live connection state: $error'); }
   }
 
   void _updateLiveElapsed() {
@@ -673,7 +661,6 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
                             ElevatedButton(
                               onPressed: _connecting ? null : () async {
                                 setState(() { _error = null; _connecting = true; });
-                                if (widget.isHost) await _roomRef.update({'status': 'live', 'connectionState': 'connecting', 'endedAt': FieldValue.delete()});
                                 await _connect();
                               },
                               child: const Text('Retry connection'),
