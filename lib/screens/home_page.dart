@@ -150,13 +150,6 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  void _openSettings() {
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => const SettingsPage()),
-    );
-  }
-
   void _openStreamerDashboard() {
     Navigator.push(
       context,
@@ -422,12 +415,6 @@ class _HomePageState extends State<HomePage> {
             style: const TextStyle(
                 color: Colors.black, fontWeight: FontWeight.bold)),
         iconTheme: const IconThemeData(color: humPink),
-        actions: [
-          IconButton(
-              onPressed: _openSettings,
-              icon: const Icon(Icons.settings_outlined),
-              tooltip: 'Settings'),
-        ],
       ),
       body: _selectedPage(),
       bottomNavigationBar: BottomNavigationBar(
