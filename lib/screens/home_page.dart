@@ -5,9 +5,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'explore_page.dart';
 import 'live_page.dart';
 import 'chat_page.dart';
-import 'wallet_page.dart';
 import 'profile_page.dart';
-import 'settings_page.dart';
+import 'messages_hub_page.dart';
 import 'super_owner_dashboard_page.dart';
 import 'agency_dashboard_page.dart';
 import 'streamer_dashboard_page.dart';
@@ -138,10 +137,8 @@ class _HomePageState extends State<HomePage> {
       case 2:
         return const LivePage();
       case 3:
-        return const ChatPage();
+        return const MessagesHubPage();
       case 4:
-        return const WalletPage();
-      case 5:
         return ProfilePage(
           name: userName,
           role: currentRole,
@@ -412,7 +409,6 @@ class _HomePageState extends State<HomePage> {
       'Discover',
       'Go Live',
       'Messages',
-      'Wallet',
       'My Profile',
     ];
 
@@ -460,10 +456,6 @@ class _HomePageState extends State<HomePage> {
               icon: Icon(Icons.chat_bubble_outline),
               activeIcon: Icon(Icons.chat),
               label: 'Message'),
-          BottomNavigationBarItem(
-              icon: Icon(Icons.account_balance_wallet_outlined),
-              activeIcon: Icon(Icons.account_balance_wallet),
-              label: 'Wallet'),
           BottomNavigationBarItem(
               icon: Icon(Icons.person_outline),
               activeIcon: Icon(Icons.person),
