@@ -48,6 +48,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
   Timer? _liveTimer;
   Timer? _pkPresenceTimer;
   String? _pkPresenceBattleId;
+  HumLivePkApi? _pkPresenceApi;
   bool _pkSettlementRequested = false;
   bool _pkResultShown = false;
   String _liveMode = 'standard';
@@ -147,10 +148,24 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
     });
   }
 
+  Future<void> _startPkPresenceFromRoom() async {
+    if (widget.isHost || !_joined) return;
+    try {
+      final snapshot = await _roomRef.get();
+      final battleId = snapshot.data()?['pkBattleId'];
+      if (battleId is String && battleId.isNotEmpty && mounted) {
+        _startPkPresence(battleId);
+      }
+    } catch (error) {
+      debugPrint('PK audience presence initialization failed: $error');
+    }
+  }
+
   void _startPkPresence(String battleId) {
     if (widget.isHost || !_joined || _pkPresenceBattleId == battleId) return;
     _pkPresenceBattleId = battleId;
     final api = HumLivePkApi();
+    _pkPresenceApi = api;
     Future<void> beat() async {
       try {
         await api.updatePresence(battleId: battleId, roomId: widget.roomId);
@@ -170,11 +185,14 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
     _pkPresenceBattleId = null;
     if (battleId == null || widget.isHost) return;
     try {
-      await HumLivePkApi().updatePresence(
+      await (_pkPresenceApi ?? HumLivePkApi()).updatePresence(
         battleId: battleId, roomId: widget.roomId, active: false,
       );
     } catch (error) {
       debugPrint('PK audience presence leave failed: $error');
+    } finally {
+      _pkPresenceApi?.close();
+      _pkPresenceApi = null;
     }
   }
 
@@ -512,7 +530,11 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
               _updatePkBattleTimer();
             });
             setState(() { _joined = true; _connecting = false; });
-            if (widget.isHost) _markPkHostReadyIfNeededFromRoom();
+            if (widget.isHost) {
+              _markPkHostReadyIfNeededFromRoom();
+            } else {
+              _startPkPresenceFromRoom();
+            }
           },
           onUserJoined: (connection, remoteUid, elapsed) {
             if (!mounted) return;
