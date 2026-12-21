@@ -70,6 +70,15 @@ function assertConfigured(env) {
     throw Object.assign(new Error("PK Battle service is not configured."), { status: 503 });
   }
 }
+async function queryAllFirestoreCollection(env, token, collection, filters) {
+  const all = [];
+  for (let offset = 0; offset < 10000; offset += 200) {
+    const page = await queryFirestoreCollection(env, token, collection, filters, 200, fetch, offset);
+    all.push(...page);
+    if (page.length < 200) return all;
+  }
+  throw Object.assign(new Error('PK Battle reconciliation limit exceeded.'), { status: 503 });
+}
 async function readDocs(env, token, names, transaction) {
   const rows = await batchGetFirestoreDocuments(env, token, names, transaction);
   return found(rows);
@@ -309,14 +318,10 @@ export async function settlePkBattle({ battleId: rawBattleId, env, now = Date.no
   }
 
   async function verifiedCoins(roomId, hostUid) {
-    const rows = await queryFirestoreCollection(env, accessToken, "gift_transactions", [
+    const rows = await queryAllFirestoreCollection(env, accessToken, "gift_transactions", [
       { field: "roomId", value: roomId },
       { field: "receiverUid", value: hostUid },
-    ], 200);
-    // A capped result is ambiguous: never settle using a truncated ledger.
-    if (rows.length >= 200) {
-      throw Object.assign(new Error("PK Battle gift ledger requires paginated reconciliation."), { status: 503 });
-    }
+    ]);
     let total = 0;
     for (const row of rows) {
       const gift = decode(row);
@@ -343,16 +348,13 @@ export async function settlePkBattle({ battleId: rawBattleId, env, now = Date.no
   let tieBreakMethod = "verified_gift_coins";
   if (giftCoinsA === giftCoinsB) {
     const [presenceA, presenceB] = await Promise.all([
-      queryFirestoreCollection(env, accessToken, "pk_battle_presence", [
+      queryAllFirestoreCollection(env, accessToken, "pk_battle_presence", [
         { field: "battleId", value: rawBattleId }, { field: "roomId", value: battle.roomAId },
-      ], 200),
-      queryFirestoreCollection(env, accessToken, "pk_battle_presence", [
+      ]),
+      queryAllFirestoreCollection(env, accessToken, "pk_battle_presence", [
         { field: "battleId", value: rawBattleId }, { field: "roomId", value: battle.roomBId },
-      ], 200),
+      ]),
     ]);
-    if (presenceA.length >= 200 || presenceB.length >= 200) {
-      throw Object.assign(new Error("PK Battle audience presence requires paginated reconciliation."), { status: 503 });
-    }
     const countAtBattleEnd = (rows, roomId, hostUid) => {
       const unique = new Set();
       const endMs = Date.parse(battle.endsAt);
