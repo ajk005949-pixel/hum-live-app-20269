@@ -12,9 +12,8 @@ import {
   buildGiftRevenueLedgerEntries,
 } from "./finance-policy.js";
 
-const APPROVED_ENTRY_PRICES = new Set([
-  10, 20, 30, 50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1500, 2000,
-]);
+const MIN_PREMIUM_ENTRY_PRICE = 1;
+const MAX_PREMIUM_ENTRY_PRICE = 1_000_000;
 
 function documentName(projectId, collection, id) {
   if (!/^[A-Za-z0-9_-]{1,150}$/.test(id)) {
@@ -178,7 +177,9 @@ export async function purchasePremiumRoomEntry({ uid, roomId, idempotencyKey, en
       throw Object.assign(new Error("The host does not need to purchase entry."), { status: 400 });
     }
     if (room.premiumEntryEnabled !== true ||
-        !APPROVED_ENTRY_PRICES.has(room.premiumEntryPrice)) {
+        !Number.isSafeInteger(room.premiumEntryPrice) ||
+        room.premiumEntryPrice < MIN_PREMIUM_ENTRY_PRICE ||
+        room.premiumEntryPrice > MAX_PREMIUM_ENTRY_PRICE) {
       throw Object.assign(new Error("This room does not have an active Premium Entry price."), { status: 409 });
     }
 
