@@ -84,3 +84,13 @@ This source package is not a completed deployment. It must be installed, configu
 - `POST /api/account/deletion-request` — accepts a verified Firebase ID token only when the user's last sign-in is within five minutes. It creates a create-only `deletion_requests/{uid}` record with status `pending`; repeat requests are rejected rather than overwriting the first request.
 - The endpoint does **not** immediately delete the Firebase Auth account or user data. A trusted review/fulfillment process must first check wallet balances, withdrawals, disputes, agency obligations, and legally required financial records, then perform secure data cleanup and Auth deletion. Do not claim account deletion is complete when only a request has been submitted.
 - The Flutter Settings action uses the existing `HUM_LIVE_API_BASE_URL` build define. The service-account secret must be configured in Cloudflare for the endpoint to accept requests. The endpoint remains source code until the Worker is deployed.
+
+## Live-room multiplayer gaming foundation
+
+The Worker now defines a room-scoped SQLite Durable Object for the live-room game lobby:
+
+- `GET /api/live-room/games/socket?roomId=<live-room-id>` — authenticated WebSocket connection. The Worker verifies the Firebase ID token, checks that the room is still live, and enforces the existing Premium entry-access check before routing the connection to the room's Durable Object.
+- Only the verified live host can send a `start` message to select one of the six approved game IDs: `ludo`, `carrom`, `chess`, `8_ball_pool`, `dominoes`, or `snake`.
+- Connected room participants receive lobby snapshots and player/session updates. State is isolated by live-room ID and persisted in Durable Object SQLite storage.
+
+This is the multiplayer lobby/session foundation only. It does **not** yet implement playable rules, turns, scoring, board rendering, or Flutter controls for the six games. Do not advertise the games as playable until those game engines and the Flutter Live Room integration are completed and tested. Deploying this Worker change requires applying the `v1-live-room-games` Durable Object migration.
