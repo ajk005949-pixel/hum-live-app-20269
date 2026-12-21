@@ -623,11 +623,11 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
         content: Text('$hostName invited you to join their live as a guest.'),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(dialogContext, 'rejected'),
+            onPressed: () => Navigator.pop(dialogContext, 'decline'),
             child: const Text('Reject'),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, 'accepted'),
+            onPressed: () => Navigator.pop(dialogContext, 'accept'),
             child: const Text('Accept'),
           ),
         ],
@@ -1171,7 +1171,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
       if (response.statusCode != 200 || result is! Map<String, dynamic> || result['ok'] != true) {
         throw Exception(result is Map ? (result['error'] ?? 'Could not respond to invitation.') : 'Could not respond to invitation.');
       }
-      if (decision == 'accepted' && roomId == widget.roomId && seatId.isNotEmpty) {
+      if (decision == 'accept' && roomId == widget.roomId && seatId.isNotEmpty) {
         await _disposeEngine();
         if (!mounted) return;
         setState(() {
@@ -1180,7 +1180,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
           _error = null;
         });
         await _connect();
-      } else if (decision == 'accepted') {
+      } else if (decision == 'accept') {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('Invitation accepted. Open the host live room to join.')),
