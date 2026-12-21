@@ -600,18 +600,9 @@ export default {
         return json({ error: "Live room not found or not active." }, 404);
       }
 
-      const isRoomHost = room.hostUid === uid;
+      const isHost = room.hostUid === uid;
       const seats = room.seats || {};
       const isGuest = Object.values(seats).some(seat => seat && seat.uid === uid);
-      let isPkOpponentHost = false;
-      if (room.liveMode === "pk_battle" && room.pkBattleId) {
-        const accessToken = await getFirestoreAccessToken(env);
-        const battleDocument = await getFirestoreDocument(env, accessToken, "pk_battles/" + room.pkBattleId);
-        const battle = Object.fromEntries(Object.entries(battleDocument.fields || {}).map(([key, value]) => [key, firestoreValue(value)]));
-        isPkOpponentHost = battle.hostBUid === uid &&
-          ["waiting_for_hosts", "live"].includes(battle.status);
-      }
-      const isHost = isRoomHost || isPkOpponentHost;
 
       // Premium viewers must have a server-verified paid access record before an RTC token is issued.
       if (room.premiumEntryEnabled === true && !isHost && !isGuest) {
@@ -651,7 +642,7 @@ export default {
         channelName,
         uid: agoraUid,
         token,
-        role: isPkOpponentHost ? "opponent_host" : (isRoomHost ? "host" : (isGuest ? "guest" : "viewer")),
+        role: isHost ? "host" : (isGuest ? "guest" : "viewer"),
         expiresIn: tokenExpirySeconds
       });
     } catch (error) {
