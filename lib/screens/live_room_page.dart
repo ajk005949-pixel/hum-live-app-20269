@@ -103,9 +103,11 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
           _connectOpponentRoom(opponentRoomId);
         }
         final battleId = data?['pkBattleId'];
-        if (widget.isHost && battleId is String && battleId.isNotEmpty && _joined) {
+        if (battleId is String && battleId.isNotEmpty) {
           _watchPkBattle(battleId);
-          _markPkHostReadyIfNeeded(battleId);
+          if (widget.isHost && _joined) {
+            _markPkHostReadyIfNeeded(battleId);
+          }
         }
       },
       onError: (Object error) {
