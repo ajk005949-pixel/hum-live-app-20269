@@ -72,5 +72,19 @@ class HumLivePkApi {
         'battleId': battleId,
       });
 
+
+  Future<Map<String, dynamic>> updatePresence({
+    required String battleId,
+    required String roomId,
+    bool active = true,
+  }) => _post('/api/pk-battle/presence', {
+        'battleId': battleId,
+        'roomId': roomId,
+        'active': active,
+      });
+
+  Future<Map<String, dynamic>> settle({required String battleId}) =>
+      _post('/api/pk-battle/settle', {'battleId': battleId});
+
   void close() => _client.close();
 }
