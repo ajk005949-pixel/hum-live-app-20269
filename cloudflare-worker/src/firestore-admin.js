@@ -277,11 +277,23 @@ export async function patchFirestoreDocument(env, accessToken, collectionId, doc
   if (!fieldNames.length || fieldNames.some((name) => !/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(name))) {
     throw new TypeError("Invalid Firestore patch fields.");
   }
+  const encodeValue = (value) => {
+    if (value === null) return { nullValue: null };
+    if (typeof value === "string") return { stringValue: value };
+    if (typeof value === "boolean") return { booleanValue: value };
+    if (Number.isSafeInteger(value)) return { integerValue: String(value) };
+    if (typeof value === "number" && Number.isFinite(value)) return { doubleValue: value };
+    if (Array.isArray(value)) return { arrayValue: { values: value.map(encodeValue) } };
+    if (value && typeof value === "object") return { mapValue: { fields: Object.fromEntries(Object.entries(value).map(([key, item]) => [key, encodeValue(item)])) } };
+    throw new TypeError("Unsupported Firestore patch value.");
+  };
+  const encodedFields = Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, encodeValue(value)]));
   const mask = fieldNames.map((name) => "updateMask.fieldPaths=" + encodeURIComponent(name)).join("&");
+  const documentUrl = databaseRoot(env) + "/documents/" + encodeURIComponent(collectionId) + "/" + encodeURIComponent(documentId) + "?" + mask;
   return firestoreRequest(
-    `${databaseRoot(env)}/documents/${encodeURIComponent(collectionId)}/${encodeURIComponent(documentId)}?${mask}`,
+    documentUrl,
     accessToken,
-    { method: "PATCH", body: JSON.stringify({ fields }) },
+    { method: "PATCH", body: JSON.stringify({ fields: encodedFields }) },
     fetchImpl,
   );
 }
