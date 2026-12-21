@@ -485,10 +485,11 @@ export default {
         const { uid } = await verifyFirebaseToken(request, env);
         const accessToken = await getFirestoreAccessToken(env);
         const rows = await queryFirestoreCollection(env, accessToken, "live_room_invites", [
-          { field: "inviteeUid", value: uid },
-          { field: "status", value: "pending" }
-        ], 20);
-        const invites = rows.map(doc => Object.fromEntries(Object.entries(doc.fields || {}).map(([k,v]) => [k, firestoreValue(v)])));
+          { field: "inviteeUid", value: uid }
+        ], 50);
+        const invites = rows
+          .map(doc => Object.fromEntries(Object.entries(doc.fields || {}).map(([k,v]) => [k, firestoreValue(v)])))
+          .filter(invite => invite.status === "pending");
         return json({ ok: true, invites });
       } catch (error) {
         const status = error.message?.includes("Firebase ID token") ? 401 : error.status || 500;
@@ -539,7 +540,7 @@ export default {
         transaction = await beginFirestoreTransaction(env, accessToken);
         const roomPath = `projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/live_rooms/${roomId}`;
         const profilePath = `projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/public_profiles/${inviteeUid}`;
-        const inviteId = `${roomId}_${seatId}_${inviteeUid}`.slice(0, 128);
+        const inviteId = crypto.randomUUID().replaceAll("-", "");
         const invitePath = `projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/live_room_invites/${inviteId}`;
         const docs = await batchGetFirestoreDocuments(env, accessToken, [roomPath, profilePath, invitePath], transaction.transaction);
         const byName = new Map(docs.filter(x => x.found).map(x => [x.found.name, x.found]));
@@ -555,12 +556,19 @@ export default {
           await abortFirestoreTransaction(env, accessToken, transaction.transaction);
           return json({ error: "Only the host of an active room can invite guests." }, 403);
         }
-        if (profile.isPrivate === true || profile.uid !== inviteeUid) {
+        if (profile.isPrivate !== false || profile.uid !== inviteeUid) {
           await abortFirestoreTransaction(env, accessToken, transaction.transaction);
           return json({ error: "This user is not available for guest invitations." }, 404);
         }
         const seats = room.seats && typeof room.seats === "object" ? room.seats : {};
         const seat = seats[seatId];
+        const alreadyInRoom = Object.values(seats).some(
+          existing => existing && (existing.uid === inviteeUid || existing.inviteUid === inviteeUid),
+        );
+        if (alreadyInRoom) {
+          await abortFirestoreTransaction(env, accessToken, transaction.transaction);
+          return json({ error: "This user already has a seat or pending invitation in this room." }, 409);
+        }
         if (!seat || (seat.uid && seat.uid !== "") || (seat.inviteUid && seat.inviteUid !== "")) {
           await abortFirestoreTransaction(env, accessToken, transaction.transaction);
           return json({ error: "That guest seat is already occupied or has a pending invitation." }, 409);
@@ -575,7 +583,7 @@ export default {
         await commitFirestoreTransaction(env, accessToken, transaction.transaction, [
           { update: { name: roomPath, fields: { seats: { mapValue: { fields: Object.fromEntries(Object.entries(seats).map(([key,value]) => [key, { mapValue: { fields: Object.fromEntries(Object.entries(value).map(([field,val]) => [field, val === null ? { nullValue: null } : typeof val === "string" ? { stringValue: val } : { booleanValue: Boolean(val) }])) } }])) } } }, updateMask: { fieldPaths: ["seats"] } },
           { create: { name: invitePath, fields: {
-            roomId: { stringValue: roomId }, seatId: { stringValue: seatId },
+            inviteId: { stringValue: inviteId }, roomId: { stringValue: roomId }, seatId: { stringValue: seatId },
             hostUid: { stringValue: uid }, inviteeUid: { stringValue: inviteeUid },
             inviteeName: { stringValue: guestName }, status: { stringValue: "pending" },
             createdAt: { timestampValue: timestamp }
@@ -629,6 +637,13 @@ export default {
         const room = Object.fromEntries(Object.entries(roomDoc.fields || {}).map(([k,v]) => [k, firestoreValue(v)]));
         const seats = room.seats && typeof room.seats === "object" ? room.seats : {};
         const seat = seats[invite.seatId];
+        const alreadySeated = Object.entries(seats).some(
+          ([key, existing]) => key !== invite.seatId && existing && existing.uid === uid,
+        );
+        if (alreadySeated) {
+          await abortFirestoreTransaction(env, accessToken, transaction.transaction);
+          return json({ error: "You already occupy a guest seat in this room." }, 409);
+        }
         if (room.status !== "live" || room.hostUid !== invite.hostUid ||
             !seat || seat.inviteId !== inviteId || seat.inviteUid !== uid || seat.status !== "invited") {
           await abortFirestoreTransaction(env, accessToken, transaction.transaction);
