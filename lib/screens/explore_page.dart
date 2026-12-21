@@ -24,6 +24,17 @@ class _ExplorePageState extends State<ExplorePage> {
   static const _categories = ['Hot', 'Popular', 'Gaming'];
   String _category = 'Hot';
   String _search = '';
+  String? _selectedGameId;
+  String? _selectedGameName;
+
+  static const _games = [
+    {'id': 'ludo', 'name': 'Ludo', 'icon': Icons.casino_outlined},
+    {'id': 'carrom', 'name': 'Carrom', 'icon': Icons.sports_handball_outlined},
+    {'id': 'chess', 'name': 'Chess', 'icon': Icons.grid_on_outlined},
+    {'id': '8_ball_pool', 'name': '8 Ball Pool', 'icon': Icons.sports_bar_outlined},
+    {'id': 'dominoes', 'name': 'Dominoes', 'icon': Icons.view_module_outlined},
+    {'id': 'snake', 'name': 'Snake', 'icon': Icons.videogame_asset_outlined},
+  ];
 
   Query<Map<String, dynamic>> get _posts {
     final storedCategory = _category.toLowerCase();
@@ -34,6 +45,9 @@ class _ExplorePageState extends State<ExplorePage> {
         .collection('discover_posts')
         .where('isPublished', isEqualTo: true)
         .where('category', isEqualTo: storedCategory);
+    if (_selectedGameId != null) {
+      query = query.where('gameId', isEqualTo: _selectedGameId);
+    }
     if (widget.selectedCountry != 'All Countries') {
       query = query.where('country', isEqualTo: widget.selectedCountry);
     }
@@ -189,6 +203,42 @@ class _ExplorePageState extends State<ExplorePage> {
     );
   }
 
+  Widget _gamesCatalog() => GridView.builder(
+    shrinkWrap: true,
+    physics: const NeverScrollableScrollPhysics(),
+    itemCount: _games.length,
+    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+      crossAxisCount: 2,
+      crossAxisSpacing: 10,
+      mainAxisSpacing: 11,
+      childAspectRatio: 1.35,
+    ),
+    itemBuilder: (context, index) {
+      final game = _games[index];
+      return Card(
+        margin: EdgeInsets.zero,
+        color: Colors.white,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        child: InkWell(
+          onTap: () => setState(() {
+            _selectedGameId = game['id'] as String;
+            _selectedGameName = game['name'] as String;
+          }),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(game['icon'] as IconData, color: humPink, size: 38),
+              const SizedBox(height: 9),
+              Text(game['name'] as String,
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+
   Widget _mixedFeed() => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
     stream: _posts.snapshots(),
     builder: (context, snapshot) {
@@ -221,6 +271,7 @@ class _ExplorePageState extends State<ExplorePage> {
             ? isGame
             : (type == 'image' || type == 'video');
         if (!allowedType) return false;
+        if (_selectedGameId != null && gameId != _selectedGameId) return false;
         if (_search.isEmpty) return true;
         final creator = (data['creatorName'] ?? '').toString().toLowerCase();
         final caption = (data['caption'] ?? '').toString().toLowerCase();
@@ -236,7 +287,9 @@ class _ExplorePageState extends State<ExplorePage> {
               : Icons.photo_library_outlined,
           title: 'Nothing to show yet',
           subtitle: _category == 'Gaming'
-              ? 'Games and gaming clips will appear here.'
+              ? (_selectedGameName == null
+                  ? 'Choose a game above to explore its content.'
+                  : 'Gaming clips for $_selectedGameName will appear here.')
               : 'Trending creator videos and photos will appear here.',
         );
       }
@@ -272,14 +325,28 @@ class _ExplorePageState extends State<ExplorePage> {
         const SizedBox(height: 13),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 15),
-          child: Text(
-            _category == 'Gaming' ? 'Games' : (_category == 'Hot' ? 'Trending Now' : 'Popular creators'),
-            style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
-          ),
+          child: Row(children: [
+            Expanded(child: Text(
+              _category == 'Gaming'
+                  ? (_selectedGameName ?? 'Games')
+                  : (_category == 'Hot' ? 'Trending Now' : 'Popular creators'),
+              style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
+            )),
+            if (_category == 'Gaming' && _selectedGameId != null)
+              TextButton(
+                onPressed: () => setState(() {
+                  _selectedGameId = null;
+                  _selectedGameName = null;
+                }),
+                child: const Text('All Games'),
+              ),
+          ]),
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 15),
-          child: _mixedFeed(),
+          child: _category == 'Gaming' && _selectedGameId == null
+              ? _gamesCatalog()
+              : _mixedFeed(),
         ),
       ],
     ),
