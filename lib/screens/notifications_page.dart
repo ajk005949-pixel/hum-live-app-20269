@@ -130,6 +130,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
         for (final doc in items.sublist(i, end)) {
           batch.update(doc.reference, {
             'read': true,
+            'isRead': true,
             'readAt': FieldValue.serverTimestamp(),
           });
         }
