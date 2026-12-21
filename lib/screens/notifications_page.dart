@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../main.dart';
+import '../services/hum_live_pk_api.dart';
+import 'live_room_page.dart';
 
 class NotificationsPage extends StatefulWidget {
   final String? categoryTitle;
@@ -142,6 +144,39 @@ class _NotificationsPageState extends State<NotificationsPage> {
     } catch (e) {
       _showMessage('Could not update notifications.');
       debugPrint('Mark all read error: $e');
+    }
+  }
+
+  Future<void> _respondToPkInvitation(
+    QueryDocumentSnapshot<Map<String, dynamic>> notification,
+    bool accept,
+  ) async {
+    final data = notification.data();
+    final roomId = data['roomId']?.toString() ?? '';
+    if (roomId.isEmpty) {
+      _showMessage('This PK invitation is invalid.');
+      return;
+    }
+    try {
+      final result = await HumLivePkApi().respond(roomId: roomId, accept: accept);
+      await notification.reference.update({
+        'read': true,
+        'isRead': true,
+        'readAt': FieldValue.serverTimestamp(),
+      });
+      if (!mounted) return;
+      if (accept && result['status'] == 'accepted') {
+        await Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => LiveRoomPage(roomId: roomId, isHost: true),
+          ),
+        );
+      } else {
+        _showMessage(accept ? 'PK invitation accepted.' : 'PK invitation declined.');
+      }
+    } catch (error) {
+      if (mounted) _showMessage(error.toString().replaceFirst('FormatException: ', ''));
     }
   }
 
@@ -335,6 +370,27 @@ class _NotificationsPageState extends State<NotificationsPage> {
                           children: [
                             const SizedBox(height: 5),
                             Text(message),
+                            if (item['actionType'] == 'pk_invitation' && !isRead) ...[
+                              const SizedBox(height: 10),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: OutlinedButton(
+                                      onPressed: () => _respondToPkInvitation(doc, false),
+                                      child: const Text('Reject'),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: FilledButton(
+                                      onPressed: () => _respondToPkInvitation(doc, true),
+                                      style: FilledButton.styleFrom(backgroundColor: humPink),
+                                      child: const Text('Accept'),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
                             const SizedBox(height: 5),
                             Text(
                               time,
