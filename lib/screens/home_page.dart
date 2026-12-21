@@ -329,13 +329,13 @@ class _HomePageState extends State<HomePage> {
           child: Row(
             children: [
               const Text('HUM LIVE', style: TextStyle(
-                fontSize: 20, fontWeight: FontWeight.w900, color: humPink,
+                fontSize: 16, fontWeight: FontWeight.w900, color: humPink,
                 letterSpacing: .3,
               )),
-              const SizedBox(width: 12),
+              const SizedBox(width: 8),
               Expanded(
                 child: SizedBox(
-                  height: 42,
+                  height: 44,
                   child: TextField(
                     controller: _homeSearchController,
                     onChanged: (value) async {
@@ -387,7 +387,7 @@ class _HomePageState extends State<HomePage> {
                   width: 42, height: 42,
                   alignment: Alignment.center,
                   decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-                  child: Text(_countryFlag(selectedCountry), style: const TextStyle(fontSize: 22)),
+                  child: const Icon(Icons.public, size: 24, color: humPink),
                 ),
               ),
             ],
@@ -640,7 +640,7 @@ class _HomePageState extends State<HomePage> {
             style: const TextStyle(
                 color: Colors.black, fontWeight: FontWeight.bold)),
         iconTheme: const IconThemeData(color: humPink),
-        actions: [
+        actions: selectedIndex == 0 ? const [] : [
           IconButton(
               onPressed: _openWallet,
               icon: const Icon(Icons.account_balance_wallet_outlined),
