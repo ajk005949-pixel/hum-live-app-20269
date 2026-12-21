@@ -977,9 +977,21 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return PopScope<void>(
+      canPop: !widget.isHost || _ending,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop && widget.isHost && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('End your live stream using the red End Live button.'),
+            ),
+          );
+        }
+      },
+      child: Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
+        automaticallyImplyLeading: !widget.isHost,
         backgroundColor: Colors.black,
         foregroundColor: Colors.white,
         title: Text(widget.isHost ? 'Your Live Room' : 'Live Room'),
@@ -1187,6 +1199,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
               ),
           ],
         ),
+      ),
       ),
     );
   }
