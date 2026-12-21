@@ -75,7 +75,7 @@ class _LoginPageState extends State<LoginPage> {
     'Uganda':'UG','Ukraine':'UA','United Arab Emirates':'AE','United Kingdom':'GB','United States':'US',
     'Uruguay':'UY','Uzbekistan':'UZ','Vanuatu':'VU','Vatican City':'VA','Venezuela':'VE',
     'Vietnam':'VN','Yemen':'YE','Zambia':'ZM','Zimbabwe':'ZW',
-  };;
+  };
 
   // Calling codes are optional profile metadata; the country selector itself
   // stays country-name-only and supports the full worldwide country list.
