@@ -393,7 +393,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
             const SizedBox(height: 3),
             Text(
               _formatClock(_pkRemaining),
-              style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold, fontFeatures: []),
+              style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
             ),
             if (_pkExtraTime && !_pkFinished)
               const Text('Both sides can keep earning points', style: TextStyle(color: Colors.white70, fontSize: 9)),
@@ -407,7 +407,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
     decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.78), borderRadius: BorderRadius.circular(20), border: Border.all(color: humPink.withValues(alpha: 0.8))),
     child: Padding(padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6), child: Row(mainAxisSize: MainAxisSize.min, children: [
       const Icon(Icons.circle, color: Colors.redAccent, size: 8), const SizedBox(width: 6),
-      Text('LIVE  ${_formatClock(_liveElapsed)}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
+      Text('${_liveMode == 'multi_guest' ? 'MULTIPLE GUEST' : 'LIVE'}  ${_formatClock(_liveElapsed)}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
     ])),
   );
 
@@ -755,7 +755,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
                         ),
                       ),
                     ),
-                  if (_joined && widget.isHost)
+                  if (_joined)
                     Positioned(
                       right: 16,
                       top: 16,
