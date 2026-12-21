@@ -102,5 +102,8 @@ class HumLivePkApi {
         'accept': accept,
       });
 
+  Future<Map<String, dynamic>> leaveMultiGuest({required String roomId}) =>
+      _post('/api/multi-guest/leave', {'roomId': roomId});
+
   void close() => _client.close();
 }
