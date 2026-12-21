@@ -92,15 +92,21 @@ class _LoginPageState extends State<LoginPage> {
       };
 
       await userRef.set(newProfile);
-      await firestore.collection('public_profiles').doc(user.uid).set({
-        'uid': user.uid,
-        'name': newProfile['name'],
-        'country': newProfile['country'],
-        'photoUrl': newProfile['photoUrl'],
-        'aboutMe': newProfile['aboutMe'],
-        'isPrivate': false,
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
+      // Public discovery data is secondary. A failure here must not block
+      // a valid Firebase sign-in or the user's private profile recovery.
+      try {
+        await firestore.collection('public_profiles').doc(user.uid).set({
+          'uid': user.uid,
+          'name': newProfile['name'],
+          'country': newProfile['country'],
+          'photoUrl': newProfile['photoUrl'],
+          'aboutMe': newProfile['aboutMe'],
+          'isPrivate': false,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      } catch (error) {
+        debugPrint('HUM LIVE public profile sync skipped: $error');
+      }
       return newProfile;
     }
 
@@ -113,16 +119,21 @@ class _LoginPageState extends State<LoginPage> {
       if (user.photoURL != null) 'photoUrl': user.photoURL,
     });
 
-    // Keep a separate, email-free public profile for Explore.
-    await firestore.collection('public_profiles').doc(user.uid).set({
-      'uid': user.uid,
-      'name': user.displayName ?? existingData['name'] ?? name,
-      'country': existingData['country'] ?? 'Not set',
-      'photoUrl': user.photoURL ?? existingData['photoUrl'] ?? '',
-      'aboutMe': existingData['aboutMe'] ?? '',
-      'isPrivate': existingData['isPrivate'] == true,
-      'updatedAt': FieldValue.serverTimestamp(),
-    });
+    // Keep a separate, email-free public profile for Explore. This
+    // secondary write must never prevent the authenticated user entering Home.
+    try {
+      await firestore.collection('public_profiles').doc(user.uid).set({
+        'uid': user.uid,
+        'name': user.displayName ?? existingData['name'] ?? name,
+        'country': existingData['country'] ?? 'Not set',
+        'photoUrl': user.photoURL ?? existingData['photoUrl'] ?? '',
+        'aboutMe': existingData['aboutMe'] ?? '',
+        'isPrivate': existingData['isPrivate'] == true,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    } catch (error) {
+      debugPrint('HUM LIVE public profile sync skipped: $error');
+    }
 
     return existingData;
   }
@@ -163,9 +174,11 @@ class _LoginPageState extends State<LoginPage> {
           ),
         ),
       );
-    } catch (e) {
+    } catch (e, stackTrace) {
+      debugPrint('HUM LIVE authenticated profile recovery failed: $e');
+      debugPrintStack(stackTrace: stackTrace);
       message(
-        'Login succeeded, but your profile could not be loaded. Please check your connection and try again.',
+        'Login succeeded, but your account profile needs recovery. Please try again or contact support.',
       );
     }
   }
@@ -213,10 +226,27 @@ class _LoginPageState extends State<LoginPage> {
       }
 
       if (result.user != null) {
+        final user = result.user!;
+        String? recoveryCountry = isCreatingAccount ? signupCountry : null;
+        String? recoveryCallingCode = isCreatingAccount ? signupCallingCode : null;
+
+        // Some older accounts may have Firebase Auth but no Firestore profile.
+        // Ask for the immutable signup country only when that profile is absent.
+        if (!isCreatingAccount) {
+          final existing = await firestore.collection('users').doc(user.uid).get();
+          if (!existing.exists) {
+            final selection = await _chooseCountryForGoogleSignup();
+            if (!mounted) return;
+            if (selection == null) return;
+            recoveryCountry = selection['country'];
+            recoveryCallingCode = selection['callingCode'];
+          }
+        }
+
         await completeAuthentication(
-          result.user!,
-          signupCountry: isCreatingAccount ? signupCountry : null,
-          signupCallingCode: isCreatingAccount ? signupCallingCode : null,
+          user,
+          signupCountry: recoveryCountry,
+          signupCallingCode: recoveryCallingCode,
         );
       }
     } on FirebaseAuthException catch (e) {
