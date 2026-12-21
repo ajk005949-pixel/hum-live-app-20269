@@ -61,7 +61,7 @@ function roomId(value) {
 }
 function numericId(value) {
   const id = String(value ?? "").trim();
-  if (!/^\\d{7,9}$/.test(id)) throw new TypeError("A valid numeric User ID is required.");
+  if (!/^[0-9]{7,9}$/.test(id)) throw new TypeError("A valid numeric User ID is required.");
   return id;
 }
 function assertConfigured(env) {
