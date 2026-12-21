@@ -476,6 +476,26 @@ export default {
     }
 
 
+
+    if (url.pathname === "/api/live-room/my-invites" && request.method === "GET") {
+      try {
+        if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+          return json({ error: "Guest invitation service is not configured." }, 503);
+        }
+        const { uid } = await verifyFirebaseToken(request, env);
+        const accessToken = await getFirestoreAccessToken(env);
+        const rows = await queryFirestoreCollection(env, accessToken, "live_room_invites", [
+          { field: "inviteeUid", value: uid },
+          { field: "status", value: "pending" }
+        ], 20);
+        const invites = rows.map(doc => Object.fromEntries(Object.entries(doc.fields || {}).map(([k,v]) => [k, firestoreValue(v)])));
+        return json({ ok: true, invites });
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 : error.status || 500;
+        return json({ error: status === 401 ? "Authentication required." : "Could not load your guest invitations." }, status);
+      }
+    }
+
     // Multi-Guest invitations are server-authoritative. Clients never write room seats.
     if (url.pathname === "/api/live-room/invites" && request.method === "GET") {
       try {
