@@ -321,7 +321,7 @@ class _LivePageState extends State<LivePage> {
               onChanged: (value) {
                 final parsed = int.tryParse(value);
                 if (parsed != null && parsed >= 1 && parsed <= 1000000) {
-                  selectedPremiumPrice = parsed;
+                  setState(() => selectedPremiumPrice = parsed);
                 }
               },
             ),
