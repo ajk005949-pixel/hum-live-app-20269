@@ -39,6 +39,11 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
   DateTime? _liveStartedAt;
   Duration _liveElapsed = Duration.zero;
   Timer? _liveTimer;
+  String _liveMode = 'standard';
+  bool _pkExtraTime = false;
+  bool _pkFinished = false;
+  bool _pkAutoEnding = false;
+  Duration _pkRemaining = const Duration(minutes: 20);
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _roomPolicySubscription;
   bool _isPremiumRoom = false;
   bool _connecting = true;
@@ -174,6 +179,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
         throw Exception('This live room has already ended.');
       }
       final roomData = room.data() ?? <String, dynamic>{};
+      _liveMode = (roomData['liveMode'] ?? 'standard').toString();
       // Anchor the elapsed live clock to the room's persisted start so it
       // continues correctly when the host reopens an already-live room.
       final roomCreatedAt = roomData['createdAt'];
@@ -256,7 +262,10 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
             if (!mounted) return;
             _liveStartedAt ??= DateTime.now();
             _updateLiveElapsed();
-            _liveTimer ??= Timer.periodic(const Duration(seconds: 1), (_) => _updateLiveElapsed());
+            _liveTimer ??= Timer.periodic(const Duration(seconds: 1), (_) {
+              _updateLiveElapsed();
+              _updatePkBattleTimer();
+            });
             setState(() { _joined = true; _connecting = false; });
           },
           onUserJoined: (connection, remoteUid, elapsed) {
@@ -328,6 +337,70 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
     if (startedAt == null || !mounted) return;
     final elapsed = DateTime.now().difference(startedAt);
     setState(() => _liveElapsed = elapsed.isNegative ? Duration.zero : elapsed);
+  }
+
+  void _updatePkBattleTimer() {
+    if (!mounted || _liveMode != 'pk_battle' || _liveStartedAt == null || _pkFinished) return;
+    const battleDuration = Duration(minutes: 20);
+    const extraDuration = Duration(minutes: 5);
+    final elapsed = DateTime.now().difference(_liveStartedAt!);
+    if (elapsed < battleDuration) {
+      setState(() {
+        _pkExtraTime = false;
+        _pkRemaining = battleDuration - elapsed;
+      });
+      return;
+    }
+    if (elapsed < battleDuration + extraDuration) {
+      setState(() {
+        _pkExtraTime = true;
+        _pkRemaining = battleDuration + extraDuration - elapsed;
+      });
+      return;
+    }
+    setState(() {
+      _pkExtraTime = true;
+      _pkFinished = true;
+      _pkRemaining = Duration.zero;
+    });
+    // The host closes the room automatically when the 20-minute battle and
+    // its automatically-started 5-minute extra period have both elapsed.
+    if (widget.isHost && !_pkAutoEnding && !_ending) {
+      _pkAutoEnding = true;
+      _endRoom();
+    }
+  }
+
+  Widget _pkBattleTimerBadge() {
+    final label = _pkFinished
+        ? 'PK FINISHED'
+        : _pkExtraTime
+            ? 'EXTRA TIME'
+            : 'PK BATTLE';
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.82),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: _pkExtraTime ? humGold : humPink, width: 1.2),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(label, style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 3),
+            Text(
+              _formatClock(_pkRemaining),
+              style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold, fontFeatures: []),
+            ),
+            if (_pkExtraTime && !_pkFinished)
+              const Text('Both sides can keep earning points', style: TextStyle(color: Colors.white70, fontSize: 9)),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _liveElapsedBadge() => DecoratedBox(
@@ -683,7 +756,15 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
                       ),
                     ),
                   if (_joined && widget.isHost)
-                    Positioned(right: 16, top: 16, child: _liveElapsedBadge()),
+                    Positioned(
+                      right: 16,
+                      top: 16,
+                      child: _liveMode == 'pk_battle'
+                          ? _pkBattleTimerBadge()
+                          : _isPremiumRoom
+                              ? _premiumTimerBadge()
+                              : _liveElapsedBadge(),
+                    ),
                   Positioned(
                     left: 16,
                     top: 16,
