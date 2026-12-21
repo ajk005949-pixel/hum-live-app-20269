@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../main.dart';
 
 class PremiumEntryPage extends StatefulWidget {
@@ -20,7 +21,7 @@ class _PremiumEntryPageState extends State<PremiumEntryPage> {
   );
 
   static const List<int> entryPrices = [
-    10, 20, 30, 50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000,
+    10, 20, 30, 40, 50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000,
     1500, 2000,
   ];
 
@@ -215,6 +216,9 @@ class _PremiumEntryPageState extends State<PremiumEntryPage> {
                         TextField(
                           controller: priceController,
                           keyboardType: TextInputType.number,
+                          inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(7)],
+                          maxLength: 7,
+                          buildCounter: (context, {required currentLength, required isFocused, maxLength}) => const SizedBox.shrink(),
                           onChanged: (value) {
                             final amount = int.tryParse(value.trim());
                             if (amount != null && amount > 0 && mounted) {
@@ -222,7 +226,8 @@ class _PremiumEntryPageState extends State<PremiumEntryPage> {
                             }
                           },
                           decoration: InputDecoration(
-                            hintText: 'Enter any amount',
+                            hintText: 'Enter 1 to 1,000,000',
+                            helperText: 'Any whole-number price from 1 to 1,000,000 Coins is accepted.',
                             suffixText: 'Coins',
                             prefixIcon: const Icon(Icons.monetization_on, color: humPink),
                             filled: true,
