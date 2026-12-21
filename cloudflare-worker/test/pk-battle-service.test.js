@@ -57,7 +57,22 @@ function harness(seed = {}) {
         return found ? { found: documentFromStored(name, found) } : { missing: name };
       }));
     }
-    if (url.endsWith("/documents:runQuery")) return Response.json([]);
+    if (url.endsWith("/documents:runQuery")) {
+      const request = JSON.parse(options.body);
+      const collectionId = request.structuredQuery.from[0].collectionId;
+      const filters = request.structuredQuery.where?.compositeFilter?.filters || [];
+      const matches = [...docs.entries()].filter(([name, data]) => {
+        if (!name.includes("/" + collectionId + "/")) return false;
+        return filters.every((filter) => {
+          const item = filter.fieldFilter;
+          const value = item.value.stringValue;
+          return data[item.field.fieldPath] === value;
+        });
+      });
+      return Response.json(matches.map(([name, data]) => ({
+        document: documentFromStored(name, data),
+      })));
+    }
     if (url.endsWith(":commit")) {
       const writes = JSON.parse(options.body).writes;
       for (const write of writes) {
