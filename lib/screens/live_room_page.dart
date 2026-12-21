@@ -1158,6 +1158,8 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
                     IconButton.filled(onPressed: _joined ? _toggleMicrophone : null, icon: Icon(_muted ? Icons.mic_off : Icons.mic)),
                     const SizedBox(width: 30),
                     IconButton.filled(onPressed: _joined ? _toggleCamera : null, icon: Icon(_cameraOff ? Icons.videocam_off : Icons.videocam)),
+                    const SizedBox(width: 18),
+                    IconButton.filled(tooltip: 'Switch front / rear camera', onPressed: _joined ? _switchCamera : null, icon: const Icon(Icons.cameraswitch)),
                   ],
                 ),
               )
