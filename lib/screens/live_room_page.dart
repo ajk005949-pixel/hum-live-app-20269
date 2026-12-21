@@ -894,6 +894,19 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
                 ],
               ),
             ),
+            if (widget.isHost && _liveMode == 'pk_battle' && _pkStartedAt == null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: OutlinedButton.icon(
+                  onPressed: _joined ? _sendPkInvitation : null,
+                  icon: const Icon(Icons.person_add_alt_1),
+                  label: const Text('Invite PK Host'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    side: const BorderSide(color: humPink),
+                  ),
+                ),
+              ),
             if (widget.isHost)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 18),
