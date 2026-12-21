@@ -100,18 +100,26 @@ export async function invitePkOpponent({ uid: actorUid, roomId: rawRoomId, targe
       throw Object.assign(new Error("A PK invitation is already pending for this room."), { status: 409 });
     }
     const targetUid = uid(registry.uid, "targetUid");
-    const notificationName = docName(projectId, `users/${targetUid}/notifications`, `pk_${id}`);
-    const notificationDocs = await readDocs(env, accessToken, [notificationName], tx.transaction);
-    const busyRooms = await queryFirestoreCollection(env, accessToken, "live_rooms", [
+    const targetRooms = await queryFirestoreCollection(env, accessToken, "live_rooms", [
       { field: "hostUid", value: targetUid }, { field: "status", value: "live" },
     ], 2);
-    if (busyRooms.length) throw Object.assign(new Error("This Host is already live or busy."), { status: 409 });
+    if (targetRooms.length !== 1) {
+      throw Object.assign(new Error("The invited Host must have exactly one active Live Room."), { status: 409 });
+    }
+    const targetRoomDocument = targetRooms[0];
+    const targetRoomId = targetRoomDocument.name?.split("/").pop();
+    const targetRoom = decode(targetRoomDocument);
+    if (!targetRoomId || targetRoom.liveMode === "pk_battle" || targetRoom.pkBattleId) {
+      throw Object.assign(new Error("This Host is already in a PK Battle."), { status: 409 });
+    }
+    const notificationName = docName(projectId, `users/${targetUid}/notifications`, `pk_${id}`);
+    const notificationDocs = await readDocs(env, accessToken, [notificationName], tx.transaction);
     const invitationId = `pk_invite_${id}`;
     const createdAt = new Date(now).toISOString();
     const expiresAt = new Date(now + 30_000).toISOString();
     const invitation = {
       invitationId, roomId: id, fromUid: hostUid, toUid: targetUid,
-      targetUserId: Number(targetId), status: "pending", createdAt, expiresAt,
+      targetUserId: Number(targetId), targetRoomId, status: "pending", createdAt, expiresAt,
     };
     const notification = {
       type: "Live", title: "PK Battle Invitation",
@@ -159,6 +167,14 @@ export async function respondPkInvitation({ uid: actorUid, roomId: rawRoomId, ac
     if (!room || room.status !== "live" || room.liveMode !== "pk_battle" || room.hostUid !== invitation.fromUid) {
       throw Object.assign(new Error("The inviting PK room is no longer active."), { status: 409 });
     }
+    const targetRoomId = roomId(invitation.targetRoomId);
+    const targetRoomName = docName(projectId, "live_rooms", targetRoomId);
+    const targetDocs = await readDocs(env, accessToken, [targetRoomName], tx.transaction);
+    const targetRoom = decode(targetDocs.get(targetRoomName));
+    if (!targetRoom || targetRoom.status !== "live" || targetRoom.hostUid !== hostUid ||
+        targetRoom.liveMode === "pk_battle" || targetRoom.pkBattleId) {
+      throw Object.assign(new Error("Your Live Room is no longer available for PK Battle."), { status: 409 });
+    }
     if (!accept) {
       await commitFirestoreTransaction(env, accessToken, tx.transaction, [
         update(inviteName, { status: "rejected", respondedAt: new Date(now).toISOString() }, ["status", "respondedAt"]),
@@ -166,22 +182,22 @@ export async function respondPkInvitation({ uid: actorUid, roomId: rawRoomId, ac
       return { ok: true, status: "rejected", roomId: id };
     }
     if (docs.get(battleName)) throw Object.assign(new Error("This PK Battle has already been paired."), { status: 409 });
-    const otherLiveRooms = await queryFirestoreCollection(env, accessToken, "live_rooms", [
-      { field: "hostUid", value: hostUid }, { field: "status", value: "live" },
-    ], 2);
-    if (otherLiveRooms.length) throw Object.assign(new Error("You must end your current Live before accepting a PK invitation."), { status: 409 });
     const acceptedAt = new Date(now).toISOString();
     const battle = {
-      battleId, roomId: id, hostAUid: invitation.fromUid, hostBUid: hostUid,
+      battleId, roomAId: id, roomBId: targetRoomId,
+      hostAUid: invitation.fromUid, hostBUid: hostUid,
       status: "waiting_for_hosts", hostAReady: false, hostBReady: false,
       createdAt: acceptedAt, giftCoinsA: 0, giftCoinsB: 0,
     };
     await commitFirestoreTransaction(env, accessToken, tx.transaction, [
       update(inviteName, { status: "accepted", respondedAt: acceptedAt }, ["status", "respondedAt"]),
       create(battleName, battle),
-      update(roomName, { pkBattleId: battleId, pkOpponentUid: hostUid }, ["pkBattleId", "pkOpponentUid"]),
+      update(roomName, { pkBattleId: battleId, pkOpponentUid: hostUid, pkOpponentRoomId: targetRoomId },
+        ["pkBattleId", "pkOpponentUid", "pkOpponentRoomId"]),
+      update(targetRoomName, { pkBattleId: battleId, pkOpponentUid: invitation.fromUid, pkOpponentRoomId: id },
+        ["pkBattleId", "pkOpponentUid", "pkOpponentRoomId"]),
     ]);
-    return { ok: true, status: "accepted", battleId, roomId: id, channelName: id, role: "opponent_host" };
+    return { ok: true, status: "accepted", battleId, roomId: targetRoomId, opponentRoomId: id, role: "opponent_host" };
   } catch (error) {
     await abortFirestoreTransaction(env, accessToken, tx.transaction).catch(() => {});
     throw error;
