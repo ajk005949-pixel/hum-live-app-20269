@@ -525,6 +525,14 @@ class _HomePageState extends State<HomePage> {
                   final imageUrl = (data['coverUrl'] ?? data['thumbnailUrl'] ?? '').toString();
                   final roomId = rooms[index].id;
                   final hostUid = (data['hostUid'] ?? '').toString();
+                  // PK rooms remain part of the ordinary Home live feed.
+                  // Recognize the active-mode markers used by room documents.
+                  final isPkRoom = data['isPkRoom'] == true ||
+                      data['pkActive'] == true ||
+                      data['liveMode'] == 'pk' ||
+                      data['roomMode'] == 'pk' ||
+                      data['roomType'] == 'pk' ||
+                      data['battleStatus'] == 'active';
                   return InkWell(
                     borderRadius: BorderRadius.circular(16),
                     onTap: () async {
@@ -568,6 +576,22 @@ class _HomePageState extends State<HomePage> {
                                 child: const Text('LIVE', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold)),
                               ),
                             ),
+                            if (isPkRoom)
+                              Positioned(
+                                top: 8, right: 8,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color: humPink,
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(color: Colors.white, width: 1),
+                                  ),
+                                  child: const Text(
+                                    'PK',
+                                    style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                                  ),
+                                ),
+                              ),
                           ]),
                         ),
                         Padding(
