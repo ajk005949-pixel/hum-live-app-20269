@@ -90,8 +90,8 @@ function harness(seed = {}) {
       const id = decodeURIComponent(parsed.pathname.split("/").pop());
       const data = JSON.parse(options.body);
       const patch = Object.fromEntries(Object.entries(data.fields).map(([k, v]) => [k, decode(v)]));
-      docs.set(key("pk_battle_presence", id), { ...(docs.get(key("pk_battle_presence", id)) || {}), ...patch });
-      return Response.json({ name: key("pk_battle_presence", id), fields: data.fields });
+      docs.set(key("pk_battle_client_presence", id), { ...(docs.get(key("pk_battle_client_presence", id)) || {}), ...patch });
+      return Response.json({ name: key("pk_battle_client_presence", id), fields: data.fields });
     }
     if (url.endsWith(":rollback")) return Response.json({});
     throw new Error("Unexpected fetch URL: " + url);
