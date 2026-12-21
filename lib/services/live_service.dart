@@ -5,10 +5,10 @@ import '../models/live_room_model.dart';
 class LiveService {
   final Map<String, LiveRoom> _rooms = {};
 
-  // Maximum guests allowed in one live room.
-  static const int maxGuests = 6;
+  // Six seats total means one host plus five guest seats.
+  static const int maxGuests = 5;
 
-  // Create a demo live room.
+  // Create a live room model.
   LiveRoom createLiveRoom({
     required String hostId,
     required String hostName,
@@ -24,13 +24,8 @@ class LiveService {
       throw ArgumentError('Host and room title are required.');
     }
 
-    const allowedPrices = [
-      10, 20, 30, 50, 100, 200, 300,
-      400, 500, 700, 800, 900, 1000,
-    ];
-
     if (isPremiumEnabled &&
-        !allowedPrices.contains(premiumEntryPrice)) {
+        (premiumEntryPrice < 1 || premiumEntryPrice > 1000000)) {
       throw ArgumentError('Invalid premium entry price.');
     }
 
@@ -93,7 +88,7 @@ class LiveService {
   }
 
   // Invite/accept a guest.
-  // Actual camera and microphone streaming needs a live SDK.
+  // Guest slots are capped at five because the host occupies the sixth seat.
   bool addGuest(String roomId, String guestId) {
     final room = _rooms[roomId];
 
