@@ -577,4 +577,3 @@ class _LivePageState extends State<LivePage> {
     );
   }
 }
-}
