@@ -68,6 +68,34 @@ jobs:
       - name: Create Android platform
         run: flutter create --platforms=android .
 
+      - name: Apply approved HUM LIVE launcher icon
+        run: |
+          python3 -m pip install --quiet cairosvg pillow
+          python3 - <<'PY'
+          from pathlib import Path
+          import cairosvg
+          from PIL import Image
+          import re
+          source = Path('assets/branding/hum_live_approved_icon.svg')
+          if not source.exists():
+              raise SystemExit('Approved HUM LIVE launcher artwork is missing')
+          rendered = Path('/tmp/hum_live_launcher.png')
+          cairosvg.svg2png(url=str(source), write_to=str(rendered), output_width=1024, output_height=1024)
+          sizes = {'mipmap-mdpi':48, 'mipmap-hdpi':72, 'mipmap-xhdpi':96, 'mipmap-xxhdpi':144, 'mipmap-xxxhdpi':192}
+          for folder, size in sizes.items():
+              target = Path('android/app/src/main/res') / folder / 'ic_launcher.png'
+              target.parent.mkdir(parents=True, exist_ok=True)
+              with Image.open(rendered) as image:
+                  image.resize((size, size), Image.Resampling.LANCZOS).save(target, format='PNG', optimize=True)
+          manifest = Path('android/app/src/main/AndroidManifest.xml')
+          text = manifest.read_text()
+          text, count = re.subn(r'android:icon="[^"]+"', 'android:icon="@mipmap/ic_launcher"', text, count=1)
+          if count == 0:
+              text = text.replace('<application', '<application android:icon="@mipmap/ic_launcher"', 1)
+          manifest.write_text(text)
+          print('Approved HUM LIVE launcher icon installed.')
+          PY
+
       - name: Add camera and microphone permissions
         run: |
           python3 - <<'PY'
