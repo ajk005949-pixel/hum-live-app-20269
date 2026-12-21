@@ -30,6 +30,7 @@ class _LivePageState extends State<LivePage> {
   bool isStarting = false;
   bool isEnding = false;
   String? activeRoomId;
+  String selectedCameraEffect = 'Natural';
 
   @override
   void initState() {
@@ -223,6 +224,7 @@ class _LivePageState extends State<LivePage> {
         'hostName': hostName,
         'country': country,
         'status': 'live',
+        'cameraEffect': selectedCameraEffect,
         'createdAt': FieldValue.serverTimestamp(),
         'seats': seats,
       });
@@ -322,6 +324,43 @@ class _LivePageState extends State<LivePage> {
                           Positioned(right: 8, top: 8, child: IconButton.filled(onPressed: _previewLoading ? null : _switchPreviewCamera, icon: const Icon(Icons.flip_camera_android), tooltip: 'Switch front/rear camera')),
                         ])
                       : Center(child: _previewLoading ? const CircularProgressIndicator(color: Colors.white) : Column(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.videocam_off, color: Colors.white70, size: 42), const SizedBox(height: 8), const Text('Camera preview is not enabled', style: TextStyle(color: Colors.white)), const SizedBox(height: 8), OutlinedButton.icon(onPressed: _previewLoading ? null : _prepareCameraPreview, icon: const Icon(Icons.camera_alt), label: const Text('Enable Camera Preview'))])),
+                ),
+                const SizedBox(height: 10),
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Live camera effect',
+                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 7,
+                  children: ['Natural', 'Bright', 'Smooth', 'Beauty'].map((effect) {
+                    final selected = selectedCameraEffect == effect;
+                    return ChoiceChip(
+                      label: Text(effect),
+                      selected: selected,
+                      onSelected: isLive || isStarting
+                          ? null
+                          : (_) => setState(() => selectedCameraEffect = effect),
+                      selectedColor: Colors.white,
+                      backgroundColor: Colors.white24,
+                      labelStyle: TextStyle(
+                        color: selected ? humPink : Colors.white,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      showCheckmark: false,
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 4),
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Selected effect is applied to the broadcast when you start streaming.',
+                    style: TextStyle(color: Colors.white70, fontSize: 11),
+                  ),
                 ),
                 const SizedBox(height: 8),
                 Text(_microphoneReady ? 'Microphone permission: Ready' : 'Microphone permission: Not enabled', style: const TextStyle(color: Colors.white, fontSize: 12)),
