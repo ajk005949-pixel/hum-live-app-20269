@@ -376,7 +376,7 @@ class _ChatPageState extends State<ChatPage> {
       stream: stream,
       builder: (context, snapshot) {
         final unread = (snapshot.data?.docs ?? [])
-            .where((doc) => doc.data()['read'] != true)
+            .where((doc) => doc.data()['read'] != true && doc.data()['isRead'] != true)
             .length;
         return _buildCategoryTile(
           title, subtitle, icon, color, tint, unread, onTap,
@@ -445,7 +445,7 @@ class _ChatPageState extends State<ChatPage> {
         'icon': Icons.forum_rounded,
         'color': const Color(0xFFBE4B83),
         'tint': const Color(0xFFFCE7F3),
-        'types': <String>[],
+        'types': <String>['chat'],
       },
       {
         'title': 'Company Notifications',
@@ -453,7 +453,7 @@ class _ChatPageState extends State<ChatPage> {
         'icon': Icons.campaign_rounded,
         'color': const Color(0xFF4779CC),
         'tint': const Color(0xFFE8F0FF),
-        'types': <String>['System', 'Live'],
+        'types': <String>['general', 'system', 'live'],
       },
       {
         'title': 'Events & Rewards',
@@ -461,7 +461,7 @@ class _ChatPageState extends State<ChatPage> {
         'icon': Icons.card_giftcard_rounded,
         'color': const Color(0xFFC58A24),
         'tint': const Color(0xFFFFF2D9),
-        'types': <String>['Events', 'Gifts'],
+        'types': <String>['gift'],
       },
       {
         'title': 'Account & Wallet',
@@ -469,7 +469,7 @@ class _ChatPageState extends State<ChatPage> {
         'icon': Icons.account_balance_wallet_rounded,
         'color': const Color(0xFF29966A),
         'tint': const Color(0xFFE5F7EF),
-        'types': <String>['Account', 'Security', 'Recharge', 'Payments', 'Withdrawals', 'Wallet'],
+        'types': <String>['agency', 'wallet', 'withdrawal', 'premium'],
       },
     ];
     final visible = items.where((item) {
