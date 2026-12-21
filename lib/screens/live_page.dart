@@ -1,5 +1,4 @@
 
-import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:camera/camera.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -7,7 +6,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../main.dart';
 import 'live_room_page.dart';
-import '../services/premium_entry_page.dart';
 
 class LivePage extends StatefulWidget {
   const LivePage({super.key});
@@ -34,9 +32,6 @@ class _LivePageState extends State<LivePage> {
   String _selectedMode = 'Live';
   bool _beautyEnabled = false;
   bool _filtersEnabled = false;
-  Timer? _previewClock;
-  final Stopwatch _previewWatch = Stopwatch();
-  int _elapsedSeconds = 0;
   int _countdownSeconds = 0;
 
   @override
@@ -81,13 +76,6 @@ class _LivePageState extends State<LivePage> {
     await controller.initialize();
     if (!mounted) { await controller.dispose(); return; }
     setState(() => _previewReady = true);
-    if (!_previewWatch.isRunning) {
-      _previewWatch.start();
-      _previewClock ??= Timer.periodic(const Duration(seconds: 1), (_) {
-        if (!mounted) return;
-        setState(() => _elapsedSeconds = _previewWatch.elapsed.inSeconds);
-      });
-    }
   }
 
   Future<void> _switchPreviewCamera() async {
@@ -299,19 +287,10 @@ class _LivePageState extends State<LivePage> {
 
   @override
   void dispose() {
-    _previewClock?.cancel();
-    _previewWatch.stop();
     _previewController?.dispose();
     titleController.dispose();
     super.dispose();
   }
-
-  String _formatElapsed() {
-    final minutes = (_elapsedSeconds ~/ 60).toString().padLeft(2, '0');
-    final seconds = (_elapsedSeconds % 60).toString().padLeft(2, '0');
-    return '$minutes:$seconds';
-  }
-
 
   Future<void> _chooseTimer() async {
     final selected = await showModalBottomSheet<int>(
