@@ -1,0 +1,146 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { generateKeyPairSync } from "node:crypto";
+import {
+  invitePkOpponent,
+  respondPkInvitation,
+  markPkHostReady,
+} from "../src/pk-battle-service.js";
+
+const { privateKey } = generateKeyPairSync("rsa", {
+  modulusLength: 2048,
+  privateKeyEncoding: { type: "pkcs8", format: "pem" },
+  publicKeyEncoding: { type: "spki", format: "pem" },
+});
+const env = {
+  FIREBASE_PROJECT_ID: "hum-live-pk-test",
+  FIREBASE_SERVICE_ACCOUNT_JSON: JSON.stringify({
+    project_id: "hum-live-pk-test",
+    client_email: "worker-test@hum-live-pk-test.iam.gserviceaccount.com",
+    private_key: privateKey,
+    token_uri: "https://oauth2.googleapis.com/token",
+  }),
+};
+const prefix = `projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/`;
+
+function encode(value) {
+  if (value === null) return { nullValue: null };
+  if (typeof value === "string") return { stringValue: value };
+  if (typeof value === "boolean") return { booleanValue: value };
+  if (typeof value === "number") return { integerValue: String(value) };
+  return { mapValue: { fields: Object.fromEntries(Object.entries(value).map(([k, v]) => [k, encode(v)])) } };
+}
+function decode(value) {
+  if ("stringValue" in value) return value.stringValue;
+  if ("booleanValue" in value) return value.booleanValue;
+  if ("integerValue" in value) return Number(value.integerValue);
+  if ("nullValue" in value) return null;
+  if ("mapValue" in value) return Object.fromEntries(Object.entries(value.mapValue.fields || {}).map(([k, v]) => [k, decode(v)]));
+  return null;
+}
+function fields(value) {
+  return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, encode(v)]));
+}
+function document(collection, id, data) {
+  return { name: prefix + collection + "/" + id, fields: fields(data) };
+}
+function harness(seed = {}) {
+  const docs = new Map(Object.entries(seed));
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, options = {}) => {
+    if (url === "https://oauth2.googleapis.com/token") return Response.json({ access_token: "test-token" });
+    if (url.endsWith(":beginTransaction")) return Response.json({ transaction: "tx" });
+    if (url.endsWith("/documents:batchGet")) {
+      const request = JSON.parse(options.body);
+      return Response.json(request.documents.map((name) => {
+        const found = docs.get(name);
+        return found ? { found: documentFromStored(name, found) } : { missing: name };
+      }));
+    }
+    if (url.endsWith("/documents:runQuery")) return Response.json([]);
+    if (url.endsWith(":commit")) {
+      const writes = JSON.parse(options.body).writes;
+      for (const write of writes) {
+        const name = write.update.name;
+        const existing = docs.get(name) || {};
+        const patch = Object.fromEntries(Object.entries(write.update.fields).map(([k, v]) => [k, decode(v)]));
+        docs.set(name, { ...existing, ...patch });
+      }
+      return Response.json({ writeResults: writes.map(() => ({})) });
+    }
+    if (url.endsWith(":rollback")) return Response.json({});
+    throw new Error("Unexpected fetch URL: " + url);
+  };
+  return {
+    docs,
+    restore() { globalThis.fetch = originalFetch; },
+    get(collection, id) { return docs.get(prefix + collection + "/" + id); },
+  };
+}
+function documentFromStored(name, data) {
+  return { name, fields: fields(data) };
+}
+const key = (collection, id) => prefix + collection + "/" + id;
+
+test("PK invite resolves the immutable numeric User ID registry and creates a short-lived invite", async () => {
+  const h = harness({
+    [key("live_rooms", "room-1")]: { roomId: "room-1", hostUid: "host-a", liveMode: "pk_battle", status: "live" },
+    [key("user_id_registry", "1234567")]: { uid: "host-b" },
+  });
+  try {
+    const result = await invitePkOpponent({
+      uid: "host-a", roomId: "room-1", targetUserId: "1234567", env, now: 1_800_000_000_000,
+    });
+    assert.equal(result.status, "pending");
+    assert.equal(result.toUid, "host-b");
+    assert.equal(Date.parse(result.expiresAt) - Date.parse(result.createdAt), 30_000);
+    assert.equal(h.get("pk_invitations", "room-1").status, "pending");
+  } finally { h.restore(); }
+});
+
+test("only the invited Host can accept; accepted battle waits for both Hosts to connect", async () => {
+  const invitation = {
+    invitationId: "pk_invite_room-1", roomId: "room-1",
+    fromUid: "host-a", toUid: "host-b", status: "pending",
+    createdAt: new Date(1_800_000_000_000).toISOString(),
+    expiresAt: new Date(1_800_000_030_000).toISOString(),
+  };
+  const h = harness({
+    [key("live_rooms", "room-1")]: { roomId: "room-1", hostUid: "host-a", liveMode: "pk_battle", status: "live" },
+    [key("pk_invitations", "room-1")]: invitation,
+  });
+  try {
+    await assert.rejects(
+      respondPkInvitation({ uid: "intruder", roomId: "room-1", accept: true, env, now: 1_800_000_001_000 }),
+      (error) => error.status === 404,
+    );
+    const accepted = await respondPkInvitation({
+      uid: "host-b", roomId: "room-1", accept: true, env, now: 1_800_000_001_000,
+    });
+    assert.equal(accepted.status, "accepted");
+    assert.equal(h.get("pk_battles", "pk_room-1").status, "waiting_for_hosts");
+    assert.equal(h.get("live_rooms", "room-1").pkOpponentUid, "host-b");
+  } finally { h.restore(); }
+});
+
+test("20+5 minute Battle clock starts only after both Hosts mark themselves ready", async () => {
+  const h = harness({
+    [key("pk_battles", "pk_room-1")]: {
+      battleId: "pk_room-1", roomId: "room-1",
+      hostAUid: "host-a", hostBUid: "host-b",
+      status: "waiting_for_hosts", hostAReady: false, hostBReady: false,
+    },
+  });
+  try {
+    const first = await markPkHostReady({
+      uid: "host-a", battleId: "pk_room-1", env, now: 1_800_000_000_000,
+    });
+    assert.equal(first.status, "waiting_for_hosts");
+    const second = await markPkHostReady({
+      uid: "host-b", battleId: "pk_room-1", env, now: 1_800_000_001_000,
+    });
+    assert.equal(second.status, "live");
+    assert.equal(Date.parse(h.get("pk_battles", "pk_room-1").endsAt) -
+      Date.parse(h.get("pk_battles", "pk_room-1").startedAt), 25 * 60_000);
+  } finally { h.restore(); }
+});
