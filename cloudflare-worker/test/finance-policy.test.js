@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   APPROVED_GIFT_CATALOG,
   APPLICATION_FUND_ACCOUNT_ID,
+  PREMIUM_PENALTY_REWARD_FUND_ACCOUNT_ID,
   buildGiftRevenueLedgerEntries,
   calculateRevenueAllocation,
   validateGiftIntent,
@@ -135,4 +136,10 @@ test("ledger rejects an unbalanced allocation", () => {
       configVersion: 1,
     },
   }), /unbalanced/);
+});
+
+
+test("Premium penalty proceeds have a dedicated fund, separate from regular revenue funds", () => {
+  assert.equal(PREMIUM_PENALTY_REWARD_FUND_ACCOUNT_ID, "HUM-LIVE-PREMIUM-PENALTY-REWARD-FUND");
+  assert.notEqual(PREMIUM_PENALTY_REWARD_FUND_ACCOUNT_ID, APPLICATION_FUND_ACCOUNT_ID);
 });

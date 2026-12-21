@@ -29,6 +29,9 @@ dependencies:
   shared_preferences: ^2.5.3
   http: ^1.2.2
 
+  # Camera preview before creating a live room
+  camera: ^0.11.0+2
+
   # Agora Live Streaming
   agora_rtc_engine: ^6.6.4
   permission_handler: ^11.3.1
