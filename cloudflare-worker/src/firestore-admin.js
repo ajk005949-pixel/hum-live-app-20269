@@ -264,3 +264,36 @@ export async function countFirestoreCollection(
   }
   return count;
 }
+
+
+/** Server-authorized merge write for one project-local Firestore document. */
+export async function patchFirestoreDocument(env, accessToken, collectionId, documentId, fields, fetchImpl = fetch) {
+  if (typeof collectionId !== "string" || !/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(collectionId) ||
+      typeof documentId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(documentId) ||
+      !fields || typeof fields !== "object" || Array.isArray(fields)) {
+    throw new TypeError("Invalid Firestore document patch.");
+  }
+  const fieldNames = Object.keys(fields);
+  if (!fieldNames.length || fieldNames.some((name) => !/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(name))) {
+    throw new TypeError("Invalid Firestore patch fields.");
+  }
+  const encodeValue = (value) => {
+    if (value === null) return { nullValue: null };
+    if (typeof value === "string") return { stringValue: value };
+    if (typeof value === "boolean") return { booleanValue: value };
+    if (Number.isSafeInteger(value)) return { integerValue: String(value) };
+    if (typeof value === "number" && Number.isFinite(value)) return { doubleValue: value };
+    if (Array.isArray(value)) return { arrayValue: { values: value.map(encodeValue) } };
+    if (value && typeof value === "object") return { mapValue: { fields: Object.fromEntries(Object.entries(value).map(([key, item]) => [key, encodeValue(item)])) } };
+    throw new TypeError("Unsupported Firestore patch value.");
+  };
+  const encodedFields = Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, encodeValue(value)]));
+  const mask = fieldNames.map((name) => "updateMask.fieldPaths=" + encodeURIComponent(name)).join("&");
+  const documentUrl = databaseRoot(env) + "/documents/" + encodeURIComponent(collectionId) + "/" + encodeURIComponent(documentId) + "?" + mask;
+  return firestoreRequest(
+    documentUrl,
+    accessToken,
+    { method: "PATCH", body: JSON.stringify({ fields: encodedFields }) },
+    fetchImpl,
+  );
+}

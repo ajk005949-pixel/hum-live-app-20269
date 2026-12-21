@@ -10,6 +10,9 @@ import {
 } from "./premium-entry-transaction-service.js";
 import { assignNumericUserId } from "./profile-id-service.js";
 import { seedApprovedDiscoverGames } from "./discover-game-seed-service.js";
+import { invitePkOpponent, respondPkInvitation, markPkHostReady, settlePkBattle, updatePkViewerPresence } from "./pk-battle-service.js";
+import { handleAgoraRtcWebhook, registerAgoraUid } from "./agora-rtc-webhook-service.js";
+import { inviteMultiGuest, respondMultiGuest, leaveMultiGuest } from "./multi-guest-service.js";
 import {
   countFirestoreCollection,
   getFirestoreAccessToken,
@@ -106,6 +109,19 @@ export default {
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/health") {
       return json({ ok: true, service: "HUM LIVE API Worker" });
+    }
+
+    if (request.method === "POST" && url.pathname === "/webhooks/agora/rtc") {
+      try {
+        const result = await handleAgoraRtcWebhook({ request, env });
+        return json(result, 200);
+      } catch (error) {
+        const status = error.status || 500;
+        return json({ error: status === 401 ? "Invalid Agora webhook signature." :
+          status === 400 ? "Invalid Agora webhook payload." :
+          status === 503 ? "Agora webhook is not configured." :
+          "Agora webhook could not be processed." }, status);
+      }
     }
 
     if (request.method === "POST" && url.pathname === "/api/profile/user-id") {
@@ -477,6 +493,156 @@ export default {
     }
 
 
+
+    if (request.method === "POST" && url.pathname === "/api/pk-battle/presence") {
+      try {
+        const { uid } = await verifyFirebaseToken(request, env);
+        const body = await request.json();
+        const result = await updatePkViewerPresence({
+          viewerUid: uid,
+          battleId: String(body.battleId || ""),
+          roomId: String(body.roomId || ""),
+          active: body.active !== false,
+          env,
+        });
+        return json(result);
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 :
+          error.status || (error instanceof TypeError ? 400 : 500);
+        return json({ error: status === 401 ? "Authentication required." :
+          status === 403 ? "Only an active audience member can report PK presence." :
+          status === 409 ? "PK Battle audience presence is closed." :
+          status === 503 ? "PK Battle presence service is not configured." :
+          "Could not update PK Battle presence." }, status);
+      }
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/pk-battle/settle") {
+      try {
+        const { uid } = await verifyFirebaseToken(request, env);
+        const body = await request.json();
+        const battleId = String(body.battleId || "");
+        if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+          return json({ error: "PK Battle settlement backend is not configured." }, 503);
+        }
+        const accessToken = await getFirestoreAccessToken(env);
+        const rows = await queryFirestoreCollection(env, accessToken, "pk_battles", [
+          { field: "battleId", value: battleId },
+        ], 1);
+        const battle = rows[0];
+        if (!battle) return json({ error: "PK Battle not found." }, 404);
+        const data = Object.fromEntries(Object.entries(battle.fields || {}).map(([key, value]) => [key, firestoreValue(value)]));
+        if (![data.hostAUid, data.hostBUid].includes(uid)) {
+          return json({ error: "Only a participating Host can request settlement." }, 403);
+        }
+        const result = await settlePkBattle({ battleId, env });
+        return json(result);
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 :
+          error.status || (error instanceof TypeError ? 400 : 500);
+        return json({ error: status === 401 ? "Authentication required." :
+          status === 400 ? "A valid PK Battle ID is required." :
+          status === 403 ? "Only a participating Host can request settlement." :
+          status === 404 ? "PK Battle not found." :
+          status === 409 ? "PK Battle is not ready to settle." :
+          status === 503 ? "PK Battle settlement is awaiting reliable server data." :
+          "Could not settle PK Battle." }, status);
+      }
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/pk-battle/invite") {
+      try {
+        const { uid } = await verifyFirebaseToken(request, env);
+        const body = await request.json();
+        const result = await invitePkOpponent({
+          uid, roomId: body.roomId, targetUserId: body.targetUserId, env,
+        });
+        return json(result, 201);
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 :
+          error.status || (error instanceof TypeError ? 400 : 500);
+        return json({ error: status === 401 ? "Authentication required." :
+          status === 400 ? "A valid numeric User ID and room are required." :
+          status === 403 ? "Only the active PK Host can send an invitation." :
+          status === 404 ? "The selected User ID or PK room was not found." :
+          status === 409 ? "The Host or PK room is busy, or an invitation is already pending." :
+          status === 503 ? "PK Battle service is not configured." :
+          "Could not send PK invitation." }, status);
+      }
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/pk-battle/respond") {
+      try {
+        const { uid } = await verifyFirebaseToken(request, env);
+        const body = await request.json();
+        const result = await respondPkInvitation({
+          uid, roomId: body.roomId, accept: body.accept, env,
+        });
+        return json(result);
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 :
+          error.status || (error instanceof TypeError ? 400 : 500);
+        return json({ error: status === 401 ? "Authentication required." :
+          status === 400 ? "A valid invitation response is required." :
+          status === 404 ? "No invitation was found for this Host." :
+          status === 409 ? "The invitation or PK room is no longer available." :
+          status === 410 ? "This PK invitation has expired." :
+          status === 503 ? "PK Battle service is not configured." :
+          "Could not respond to PK invitation." }, status);
+      }
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/pk-battle/ready") {
+      try {
+        const { uid } = await verifyFirebaseToken(request, env);
+        const body = await request.json();
+        const result = await markPkHostReady({ uid, battleId: body.battleId, env });
+        return json(result);
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 :
+          error.status || (error instanceof TypeError ? 400 : 500);
+        return json({ error: status === 401 ? "Authentication required." :
+          status === 400 ? "A valid PK Battle ID is required." :
+          status === 404 ? "PK Battle not found for this Host." :
+          status === 409 ? "PK Battle is not ready for Host confirmation." :
+          status === 503 ? "PK Battle service is not configured." :
+          "Could not confirm PK Host readiness." }, status);
+      }
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/multi-guest/invite") {
+      try {
+        const { uid } = await verifyFirebaseToken(request, env);
+        const body = await request.json();
+        return json(await inviteMultiGuest({ uid, roomId: body.roomId, targetUserId: body.targetUserId, env }));
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 : error.status || (error instanceof TypeError ? 400 : 500);
+        return json({ error: status === 401 ? "Authentication required." : error.message || "Could not send guest invitation." }, status);
+      }
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/multi-guest/respond") {
+      try {
+        const { uid } = await verifyFirebaseToken(request, env);
+        const body = await request.json();
+        return json(await respondMultiGuest({ uid, roomId: body.roomId, accept: body.accept, env }));
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 : error.status || (error instanceof TypeError ? 400 : 500);
+        return json({ error: status === 401 ? "Authentication required." : error.message || "Could not respond to guest invitation." }, status);
+      }
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/multi-guest/leave") {
+      try {
+        const { uid } = await verifyFirebaseToken(request, env);
+        const body = await request.json();
+        return json(await leaveMultiGuest({ uid, roomId: body.roomId, env }));
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 : error.status || (error instanceof TypeError ? 400 : 500);
+        return json({ error: status === 401 ? "Authentication required." : error.message || "Could not release guest seat." }, status);
+      }
+    }
+
     if (request.method === "POST" && url.pathname === "/api/gifts/send") {
       try {
         if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON ||
@@ -574,6 +740,12 @@ export default {
         now + tokenExpirySeconds,
         now + tokenExpirySeconds
       );
+      if (room.pkBattleId) {
+        if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+          return json({ error: "PK Battle presence verification is unavailable." }, 503);
+        }
+        await registerAgoraUid({ env, channelName, agoraUid, firebaseUid: uid });
+      }
 
       return json({
         appId: env.AGORA_APP_ID,
@@ -586,6 +758,30 @@ export default {
     } catch (error) {
       return json({ error: "Token request failed.", detail: error.message }, 401);
     }
+  },
+  async scheduled(controller, env, ctx) {
+    if (!env.FIREBASE_SERVICE_ACCOUNT_JSON || !env.FIREBASE_PROJECT_ID) return;
+    const settleExpiredBattles = async () => {
+      const accessToken = await getFirestoreAccessToken(env);
+      const documents = await queryFirestoreCollection(env, accessToken, "pk_battles", [
+        { field: "status", value: "live" },
+      ], 200);
+      const now = controller.scheduledTime || Date.now();
+      const expired = documents.filter((document) => {
+        const data = Object.fromEntries(Object.entries(document.fields || {}).map(
+          ([key, value]) => [key, firestoreValue(value)],
+        ));
+        return Number.isFinite(Date.parse(data.endsAt || "")) &&
+          Date.parse(data.endsAt) <= now;
+      });
+      await Promise.allSettled(expired.map((document) => {
+        const data = Object.fromEntries(Object.entries(document.fields || {}).map(
+          ([key, value]) => [key, firestoreValue(value)],
+        ));
+        return settlePkBattle({ battleId: data.battleId, env, now });
+      }));
+    };
+    ctx.waitUntil(settleExpiredBattles());
   }
 };
 

@@ -44,7 +44,17 @@ void main() {
           hostName: 'Host',
           title: 'Room',
           isPremiumEnabled: true,
-          premiumEntryPrice: 15,
+          premiumEntryPrice: 0,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => service.createLiveRoom(
+          hostId: 'host-1',
+          hostName: 'Host',
+          title: 'Room',
+          isPremiumEnabled: true,
+          premiumEntryPrice: 1000001,
         ),
         throwsArgumentError,
       );

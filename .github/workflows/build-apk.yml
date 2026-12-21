@@ -68,6 +68,11 @@ jobs:
       - name: Create Android platform
         run: flutter create --platforms=android .
 
+      - name: Generate HUM LIVE Android launcher icons
+        run: |
+          python3 -m pip install --quiet Pillow
+          python3 tools/generate_android_launcher_icons.py
+
       - name: Add camera and microphone permissions
         run: |
           python3 - <<'PY'

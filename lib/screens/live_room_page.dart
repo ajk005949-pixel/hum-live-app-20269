@@ -11,15 +11,20 @@ import 'package:permission_handler/permission_handler.dart';
 
 import '../main.dart';
 import 'gift_page.dart';
+import '../services/hum_live_pk_api.dart';
 
 class LiveRoomPage extends StatefulWidget {
   final String roomId;
   final bool isHost;
+  final bool initialMicrophoneMuted;
+  final String? opponentRoomId;
 
   const LiveRoomPage({
     super.key,
     required this.roomId,
     required this.isHost,
+    this.initialMicrophoneMuted = false,
+    this.opponentRoomId,
   });
 
   @override
@@ -31,14 +36,40 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
       String.fromEnvironment('HUM_LIVE_API_BASE_URL');
 
   RtcEngine? _engine;
+  RtcEngine? _opponentEngine;
+  int? _opponentRemoteUid;
+  int? _opponentLocalUid;
+  String? _opponentRoomId;
   DateTime? _premiumStartedAt;
   Duration _premiumElapsed = Duration.zero;
   Timer? _premiumTimer;
+  DateTime? _liveStartedAt;
+  Duration _liveElapsed = Duration.zero;
+  Timer? _liveTimer;
+  Timer? _pkPresenceTimer;
+  String? _pkPresenceBattleId;
+  HumLivePkApi? _pkPresenceApi;
+  bool _pkSettlementRequested = false;
+  bool _pkResultShown = false;
+  String _liveMode = 'standard';
+  bool _pkExtraTime = false;
+  bool _pkFinished = false;
+  bool _pkAutoEnding = false;
+  DateTime? _pkStartedAt;
+  String? _pkReadyBattleId;
+  final TextEditingController _pkUserIdController = TextEditingController();
+  final TextEditingController _multiGuestUserIdController = TextEditingController();
+  bool _isGuestPublisher = false;
+  final Set<int> _multiGuestRemoteUids = <int>{};
+  Duration _pkRemaining = const Duration(minutes: 20);
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _roomPolicySubscription;
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _pkBattleSubscription;
+  String? _pkWatchedBattleId;
   bool _isPremiumRoom = false;
   bool _connecting = true;
   bool _joined = false;
   bool _muted = false;
+  bool _useBackCamera = false;
   bool _cameraOff = false;
   String _cameraEffectName = 'Natural';
   bool _ending = false;
@@ -57,6 +88,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
   @override
   void initState() {
     super.initState();
+    _muted = widget.initialMicrophoneMuted;
     _roomPolicySubscription = _roomRef.snapshots().listen(
       (snapshot) {
         final data = snapshot.data();
@@ -74,12 +106,241 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
             );
           }
         }
+        final opponentRoomId = data?['pkOpponentRoomId'];
+        if (opponentRoomId is String && opponentRoomId.isNotEmpty) {
+          _connectOpponentRoom(opponentRoomId);
+        }
+        final battleId = data?['pkBattleId'];
+        if (battleId is String && battleId.isNotEmpty) {
+          _watchPkBattle(battleId);
+          if (!widget.isHost && _joined) _startPkPresence(battleId);
+          if (widget.isHost && _joined) {
+            _markPkHostReadyIfNeeded(battleId);
+          }
+        }
       },
       onError: (Object error) {
         debugPrint('Live room policy listener error: $error');
       },
     );
     _connect();
+  }
+
+  void _watchPkBattle(String battleId) {
+    if (_pkWatchedBattleId == battleId) return;
+    _pkWatchedBattleId = battleId;
+    _pkBattleSubscription?.cancel();
+    _pkBattleSubscription = FirebaseFirestore.instance
+        .collection('pk_battles').doc(battleId).snapshots().listen((snapshot) {
+      final data = snapshot.data();
+      if (data == null || !mounted) return;
+      final rawStartedAt = data['startedAt'];
+      final startedAt = rawStartedAt is Timestamp
+          ? rawStartedAt.toDate()
+          : DateTime.tryParse(rawStartedAt?.toString() ?? '');
+      if (data['status'] == 'settled' && data['result'] is Map && !_pkResultShown) {
+        _showPkResult(Map<String, dynamic>.from(data['result'] as Map));
+      }
+      if (data['status'] == 'live' && startedAt != null &&
+          (_pkStartedAt == null || !_pkStartedAt!.isAtSameMomentAs(startedAt))) {
+        setState(() => _pkStartedAt = startedAt);
+        _updatePkBattleTimer();
+      }
+    }, onError: (Object error) {
+      debugPrint('PK Battle state listener error: $error');
+    });
+  }
+
+  Future<void> _startPkPresenceFromRoom() async {
+    if (widget.isHost || !_joined) return;
+    try {
+      final snapshot = await _roomRef.get();
+      final battleId = snapshot.data()?['pkBattleId'];
+      if (battleId is String && battleId.isNotEmpty && mounted) {
+        _startPkPresence(battleId);
+      }
+    } catch (error) {
+      debugPrint('PK audience presence initialization failed: $error');
+    }
+  }
+
+  void _startPkPresence(String battleId) {
+    if (widget.isHost || !_joined || _pkPresenceBattleId == battleId) return;
+    _pkPresenceBattleId = battleId;
+    final api = HumLivePkApi();
+    _pkPresenceApi = api;
+    Future<void> beat() async {
+      try {
+        await api.updatePresence(battleId: battleId, roomId: widget.roomId);
+      } catch (error) {
+        debugPrint('PK audience presence heartbeat failed: $error');
+      }
+    }
+    beat();
+    _pkPresenceTimer?.cancel();
+    _pkPresenceTimer = Timer.periodic(const Duration(seconds: 10), (_) => beat());
+  }
+
+  Future<void> _stopPkPresence() async {
+    _pkPresenceTimer?.cancel();
+    _pkPresenceTimer = null;
+    final battleId = _pkPresenceBattleId;
+    _pkPresenceBattleId = null;
+    if (battleId == null || widget.isHost) return;
+    try {
+      await (_pkPresenceApi ?? HumLivePkApi()).updatePresence(
+        battleId: battleId, roomId: widget.roomId, active: false,
+      );
+    } catch (error) {
+      debugPrint('PK audience presence leave failed: $error');
+    } finally {
+      _pkPresenceApi?.close();
+      _pkPresenceApi = null;
+    }
+  }
+
+  void _showPkResult(Map<String, dynamic> result) {
+    if (!mounted || _pkResultShown) return;
+    _pkResultShown = true;
+    final outcome = result['outcome']?.toString() ?? 'draw';
+    final winner = result['winnerUid']?.toString();
+    final loser = result['loserUid']?.toString();
+    final currentUid = FirebaseAuth.instance.currentUser?.uid;
+    final title = outcome == 'draw'
+        ? 'PK Battle Draw'
+        : currentUid == winner ? 'You Won PK Battle'
+        : currentUid == loser ? 'You Lost PK Battle'
+        : 'PK Battle Result';
+    final details = outcome == 'draw'
+        ? 'Both Hosts finished with equal verified scores and equal active viewers.'
+        : 'Winner: ${winner ?? 'Host'}\\nLoser: ${loser ?? 'Host'}';
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      showDialog<void>(
+        context: context,
+        barrierDismissible: true,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(title),
+          content: Text(details),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
+    });
+  }
+
+  Future<void> _markPkHostReadyIfNeededFromRoom() async {
+    if (_liveMode != 'pk_battle' || !widget.isHost) return;
+    try {
+      final snapshot = await _roomRef.get();
+      final battleId = snapshot.data()?['pkBattleId'];
+      if (battleId is String && battleId.isNotEmpty) {
+        await _markPkHostReadyIfNeeded(battleId);
+      }
+    } catch (error) {
+      debugPrint('PK readiness check failed: $error');
+    }
+  }
+
+  Future<void> _markPkHostReadyIfNeeded(String battleId) async {
+    if (_pkReadyBattleId == battleId || !widget.isHost || !_joined) return;
+    _pkReadyBattleId = battleId;
+    try {
+      final result = await HumLivePkApi().markReady(battleId: battleId);
+      if (result['status'] == 'live' && mounted) {
+        final battle = await FirebaseFirestore.instance
+            .collection('pk_battles').doc(battleId).get();
+        final startedAt = battle.data()?['startedAt'];
+        final parsed = startedAt is Timestamp
+            ? startedAt.toDate()
+            : DateTime.tryParse(startedAt?.toString() ?? '');
+        if (parsed != null) {
+          setState(() => _pkStartedAt = parsed);
+          _updatePkBattleTimer();
+        }
+      }
+    } catch (error) {
+      _pkReadyBattleId = null;
+      debugPrint('PK Host readiness update failed: $error');
+    }
+  }
+
+  Future<void> _sendPkInvitation() async {
+    _pkUserIdController.clear();
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Invite PK Host'),
+        content: TextField(
+          controller: _pkUserIdController,
+          keyboardType: TextInputType.number,
+          maxLength: 9,
+          decoration: const InputDecoration(
+            labelText: 'Host User ID',
+            hintText: 'Enter numeric User ID',
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Send Invitation')),
+        ],
+      ),
+    );
+    if (accepted != true || !mounted) return;
+    try {
+      final result = await HumLivePkApi().invite(
+        roomId: widget.roomId,
+        targetUserId: _pkUserIdController.text,
+      );
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('PK invitation sent to User ID ${result['targetUserId']}. It expires in 30 seconds.')),
+      );
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.toString().replaceFirst('FormatException: ', ''))),
+      );
+    }
+  }
+
+  Future<void> _sendMultiGuestInvitation() async {
+    _multiGuestUserIdController.clear();
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Invite Guest'),
+        content: TextField(
+          controller: _multiGuestUserIdController,
+          keyboardType: TextInputType.number,
+          maxLength: 9,
+          decoration: const InputDecoration(
+            labelText: 'Guest User ID',
+            hintText: 'Enter numeric User ID',
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Send Invitation')),
+        ],
+      ),
+    );
+    if (accepted != true || !mounted) return;
+    try {
+      await HumLivePkApi().inviteMultiGuest(
+        roomId: widget.roomId,
+        targetUserId: _multiGuestUserIdController.text,
+      );
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Guest invitation sent. It expires in 60 seconds.')),
+      );
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.toString().replaceFirst('FormatException: ', ''))),
+      );
+    }
   }
 
   Future<Map<String, dynamic>> _requestPremiumAccess() async {
@@ -124,7 +385,8 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
       if (mounted) setState(() => _purchasingEntry = false);
     }
   }
-  Future<Map<String, dynamic>> _requestRtcToken() async {
+  Future<Map<String, dynamic>> _requestRtcToken([String? requestedRoomId]) async {
+    final channelToJoin = requestedRoomId ?? widget.roomId;
     final base = _apiBaseUrl.trim().replaceAll(RegExp(r'/+$'), '');
     if (base.isEmpty) {
       throw Exception(
@@ -143,7 +405,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
             'Authorization': 'Bearer $idToken',
             'Content-Type': 'application/json',
           },
-          body: jsonEncode({'channelName': widget.roomId}),
+          body: jsonEncode({'channelName': channelToJoin}),
         )
         .timeout(const Duration(seconds: 20));
 
@@ -157,7 +419,56 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
             .toString(),
       );
     }
+    if (decoded['channelName'] != channelToJoin) {
+      throw Exception('Streaming server returned an unexpected channel.');
+    }
     return decoded;
+  }
+
+  Future<void> _connectOpponentRoom(String roomId) async {
+    if (roomId == widget.roomId || _opponentRoomId == roomId || !mounted) return;
+    _opponentRoomId = roomId;
+    try {
+      final tokenData = await _requestRtcToken(roomId);
+      final appId = tokenData['appId']?.toString() ?? '';
+      final token = tokenData['token']?.toString() ?? '';
+      final uid = tokenData['uid'];
+      if (appId.isEmpty || token.isEmpty || uid is! num || uid <= 0) {
+        throw Exception('Invalid opponent streaming credentials.');
+      }
+      final engine = createAgoraRtcEngine();
+      _opponentEngine = engine;
+      _opponentLocalUid = uid.toInt();
+      await engine.initialize(RtcEngineContext(appId: appId));
+      await engine.enableVideo();
+      engine.registerEventHandler(RtcEngineEventHandler(
+        onUserJoined: (connection, remoteUid, elapsed) {
+          if (mounted) setState(() => _opponentRemoteUid = remoteUid);
+        },
+        onUserOffline: (connection, remoteUid, reason) {
+          if (mounted && _opponentRemoteUid == remoteUid) {
+            setState(() => _opponentRemoteUid = null);
+          }
+        },
+        onError: (error, message) => debugPrint('Opponent Agora error: $error $message'),
+      ));
+      await engine.joinChannel(
+        token: token,
+        channelId: roomId,
+        uid: _opponentLocalUid!,
+        options: const ChannelMediaOptions(
+          channelProfile: ChannelProfileType.channelProfileLiveBroadcasting,
+          clientRoleType: ClientRoleType.clientRoleAudience,
+          publishCameraTrack: false,
+          publishMicrophoneTrack: false,
+          autoSubscribeAudio: true,
+          autoSubscribeVideo: true,
+        ),
+      );
+    } catch (error) {
+      debugPrint('Could not connect opponent room: $error');
+      _opponentRoomId = null;
+    }
   }
 
   Future<void> _connect() async {
@@ -167,7 +478,19 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
         throw Exception('This live room has already ended.');
       }
       final roomData = room.data() ?? <String, dynamic>{};
+      _liveMode = (roomData['liveMode'] ?? 'standard').toString();
+      final linkedOpponentRoom = widget.opponentRoomId ?? roomData['pkOpponentRoomId'];
+      if (linkedOpponentRoom is String && linkedOpponentRoom.isNotEmpty) {
+        _connectOpponentRoom(linkedOpponentRoom);
+      }
+      // Anchor the elapsed live clock to the room's persisted start so it
+      // continues correctly when the host reopens an already-live room.
+      final roomCreatedAt = roomData['createdAt'];
+      if (roomCreatedAt is Timestamp) {
+        _liveStartedAt = roomCreatedAt.toDate();
+      }
       _cameraEffectName = (roomData['cameraEffect'] ?? 'Natural').toString();
+      _useBackCamera = roomData['cameraLensDirection'] == 'back';
       final premiumEnabled = roomData['premiumEntryEnabled'] == true;
       final premiumStartedAt = roomData['premiumStartedAt'];
       if (premiumEnabled && premiumStartedAt is Timestamp) {
@@ -228,6 +551,17 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
         throw Exception('Streaming server returned invalid credentials.');
       }
 
+      _isGuestPublisher = !widget.isHost && tokenData['role'] == 'guest';
+      if (_isGuestPublisher) {
+        final permissions = await [Permission.camera, Permission.microphone].request();
+        final cameraGranted = permissions[Permission.camera]?.isGranted ?? false;
+        final microphoneGranted = permissions[Permission.microphone]?.isGranted ?? false;
+        if (!cameraGranted || !microphoneGranted) {
+          _permissionSettingsRequired = permissions[Permission.camera]?.isPermanentlyDenied == true ||
+              permissions[Permission.microphone]?.isPermanentlyDenied == true;
+          throw Exception('Camera and microphone permissions are required to join as a guest.');
+        }
+      }
       _localUid = uid.toInt();
       final engine = createAgoraRtcEngine();
       _engine = engine;
@@ -240,20 +574,34 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
       _eventHandler = RtcEngineEventHandler(
           onJoinChannelSuccess: (connection, elapsed) {
             if (!mounted) return;
-            setState(() {
-              _joined = true;
-              _connecting = false;
+            _liveStartedAt ??= DateTime.now();
+            _updateLiveElapsed();
+            _liveTimer ??= Timer.periodic(const Duration(seconds: 1), (_) {
+              _updateLiveElapsed();
+              _updatePkBattleTimer();
             });
+            setState(() { _joined = true; _connecting = false; });
+            if (widget.isHost) {
+              _markPkHostReadyIfNeededFromRoom();
+            } else {
+              _startPkPresenceFromRoom();
+            }
           },
           onUserJoined: (connection, remoteUid, elapsed) {
             if (!mounted) return;
-            setState(() => _hostRemoteUid = remoteUid);
+            setState(() {
+              _hostRemoteUid = remoteUid;
+              _multiGuestRemoteUids.add(remoteUid);
+            });
           },
           onUserOffline: (connection, remoteUid, reason) {
             if (!mounted) return;
-            if (_hostRemoteUid == remoteUid) {
-              setState(() => _hostRemoteUid = null);
-            }
+            setState(() {
+              _multiGuestRemoteUids.remove(remoteUid);
+              if (_hostRemoteUid == remoteUid) {
+                _hostRemoteUid = _multiGuestRemoteUids.isEmpty ? null : _multiGuestRemoteUids.first;
+              }
+            });
           },
           onError: (error, message) {
             debugPrint('Agora error: $error $message');
@@ -266,8 +614,11 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
         );
       engine.registerEventHandler(_eventHandler!);
 
-      if (widget.isHost) {
+      if (widget.isHost || _isGuestPublisher) {
         await engine.startPreview();
+        if (_useBackCamera) {
+          await engine.switchCamera();
+        }
 
         // Rebuild immediately after the local preview is started. Without
         // this update, _engine is assigned but the widget can remain on its
@@ -282,26 +633,120 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
         options: ChannelMediaOptions(
           channelProfile:
               ChannelProfileType.channelProfileLiveBroadcasting,
-          clientRoleType: widget.isHost
+          clientRoleType: (widget.isHost || _isGuestPublisher)
               ? ClientRoleType.clientRoleBroadcaster
               : ClientRoleType.clientRoleAudience,
-          publishCameraTrack: widget.isHost,
-          publishMicrophoneTrack: widget.isHost,
+          publishCameraTrack: widget.isHost || _isGuestPublisher,
+          publishMicrophoneTrack: widget.isHost || _isGuestPublisher,
           autoSubscribeAudio: true,
           autoSubscribeVideo: true,
         ),
       );
+
+      // Always create the host microphone track, then apply the user's
+      // pre-live mute choice so it can be unmuted later in the live room.
+      if (widget.isHost && _muted) {
+        await engine.muteLocalAudioStream(true);
+      }
     } catch (error) {
       debugPrint('Live connection error: $error');
       if (mounted) {
-        setState(() {
-          _error = error.toString().replaceFirst('Exception: ', '');
-          _connecting = false;
-        });
+        setState(() { _error = error.toString().replaceFirst('Exception: ', ''); _connecting = false; });
       }
       await _disposeEngine();
     }
   }
+
+  void _updateLiveElapsed() {
+    final startedAt = _liveStartedAt;
+    if (startedAt == null || !mounted) return;
+    final elapsed = DateTime.now().difference(startedAt);
+    setState(() => _liveElapsed = elapsed.isNegative ? Duration.zero : elapsed);
+  }
+
+  void _updatePkBattleTimer() {
+    if (!mounted || _liveMode != 'pk_battle' || _pkStartedAt == null || _pkFinished) return;
+    const battleDuration = Duration(minutes: 20);
+    const extraDuration = Duration(minutes: 5);
+    final elapsed = DateTime.now().difference(_pkStartedAt!);
+    if (elapsed < battleDuration) {
+      setState(() {
+        _pkExtraTime = false;
+        _pkRemaining = battleDuration - elapsed;
+      });
+      return;
+    }
+    if (elapsed < battleDuration + extraDuration) {
+      setState(() {
+        _pkExtraTime = true;
+        _pkRemaining = battleDuration + extraDuration - elapsed;
+      });
+      return;
+    }
+    setState(() {
+      _pkExtraTime = true;
+      _pkFinished = true;
+      _pkRemaining = Duration.zero;
+    });
+    if (widget.isHost && !_pkSettlementRequested) {
+      _pkSettlementRequested = true;
+      _requestPkSettlement();
+    }
+  }
+
+  Future<void> _requestPkSettlement() async {
+    try {
+      final battle = await _roomRef.get();
+      final battleId = battle.data()?['pkBattleId'];
+      if (battleId is! String || battleId.isEmpty) return;
+      await HumLivePkApi().settle(battleId: battleId);
+    } catch (error) {
+      _pkSettlementRequested = false;
+      debugPrint('PK Battle settlement request failed: $error');
+    }
+  }
+
+  Widget _pkBattleTimerBadge() {
+    final label = _pkFinished
+        ? 'PK FINISHED'
+        : _pkStartedAt == null
+            ? 'WAITING FOR HOST'
+            : _pkExtraTime
+            ? 'EXTRA TIME'
+            : 'PK BATTLE';
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.82),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: _pkExtraTime ? humGold : humPink, width: 1.2),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(label, style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 3),
+            Text(
+              _formatClock(_pkRemaining),
+              style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+            if (_pkExtraTime && !_pkFinished)
+              const Text('Both sides can keep earning points', style: TextStyle(color: Colors.white70, fontSize: 9)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _liveElapsedBadge() => DecoratedBox(
+    decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.78), borderRadius: BorderRadius.circular(20), border: Border.all(color: humPink.withValues(alpha: 0.8))),
+    child: Padding(padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6), child: Row(mainAxisSize: MainAxisSize.min, children: [
+      const Icon(Icons.circle, color: Colors.redAccent, size: 8), const SizedBox(width: 6),
+      Text('${_liveMode == 'multi_guest' ? 'MULTIPLE GUEST' : 'LIVE'}  ${_formatClock(_liveElapsed)}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
+    ])),
+  );
 
   Future<void> _applyCameraEffect(RtcEngine engine, String effect) async {
     final normalized = effect.trim().toLowerCase();
@@ -406,7 +851,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
 
   Future<void> _toggleMicrophone() async {
     final engine = _engine;
-    if (engine == null || !widget.isHost) return;
+    if (engine == null || !(widget.isHost || _isGuestPublisher)) return;
     final next = !_muted;
     await engine.muteLocalAudioStream(next);
     if (mounted) setState(() => _muted = next);
@@ -422,7 +867,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
 
   Future<void> _switchCamera() async {
     final engine = _engine;
-    if (engine == null || !widget.isHost || !_joined) return;
+    if (engine == null || !(widget.isHost || _isGuestPublisher) || !_joined) return;
     try {
       await engine.switchCamera();
     } catch (error) {
@@ -499,6 +944,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
           'endedAt': FieldValue.serverTimestamp(),
         });
       }
+      await _stopPkPresence();
       await _disposeEngine();
       if (mounted) Navigator.of(context).pop();
     } catch (error) {
@@ -513,18 +959,63 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
 
   @override
   void dispose() {
+    if (_isGuestPublisher) {
+      final api = HumLivePkApi();
+      unawaited(api.leaveMultiGuest(roomId: widget.roomId).then<void>(
+        (_) => api.close(),
+        onError: (Object error) {
+          api.close();
+          debugPrint('Could not release Multi-Guest seat: $error');
+        },
+      ));
+    }
     _premiumTimer?.cancel();
+    _liveTimer?.cancel();
+    _pkPresenceTimer?.cancel();
+    _stopPkPresence();
     _roomPolicySubscription?.cancel();
+    _pkBattleSubscription?.cancel();
     _disposeEngine();
+    _opponentEngine?.leaveChannel();
+    _opponentEngine?.release();
     super.dispose();
   }
 
   Widget _videoSurface() {
     final engine = _engine;
 
+    if (_liveMode == 'multi_guest' && engine != null) {
+      final tiles = <Widget>[];
+      if (widget.isHost || _isGuestPublisher) {
+        tiles.add(AgoraVideoView(
+          controller: VideoViewController(
+            rtcEngine: engine,
+            canvas: const VideoCanvas(uid: 0),
+          ),
+        ));
+      }
+      for (final remoteUid in _multiGuestRemoteUids) {
+        tiles.add(AgoraVideoView(
+          controller: VideoViewController.remote(
+            rtcEngine: engine,
+            canvas: VideoCanvas(uid: remoteUid),
+            connection: RtcConnection(channelId: widget.roomId, localUid: _localUid!),
+          ),
+        ));
+      }
+      if (tiles.isNotEmpty) {
+        return GridView.count(
+          crossAxisCount: tiles.length <= 2 ? 1 : 2,
+          childAspectRatio: tiles.length == 1 ? 1 : 0.82,
+          physics: const NeverScrollableScrollPhysics(),
+          children: tiles,
+        );
+      }
+    }
+
     // The host's local camera preview must be visible as soon as the Agora
     // engine is initialized; it should not wait for onJoinChannelSuccess.
-    if (widget.isHost && engine != null) {
+    if ((widget.isHost || _isGuestPublisher) && engine != null) {
       return AgoraVideoView(
         controller: VideoViewController(
           rtcEngine: engine,
@@ -561,22 +1052,45 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
     );
   }
 
+  Widget _opponentVideoSurface() {
+    final engine = _opponentEngine;
+    final remoteUid = _opponentRemoteUid;
+    final roomId = _opponentRoomId;
+    final localUid = _opponentLocalUid;
+    if (engine == null || remoteUid == null || roomId == null || localUid == null) {
+      return const Center(
+        child: Text('Opponent', style: TextStyle(color: Colors.white70, fontSize: 11)),
+      );
+    }
+    return AgoraVideoView(
+      controller: VideoViewController.remote(
+        rtcEngine: engine,
+        canvas: VideoCanvas(uid: remoteUid),
+        connection: RtcConnection(channelId: roomId, localUid: localUid),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return PopScope<void>(
+      canPop: !widget.isHost || _ending,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop && widget.isHost && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('End your live stream using the red End Live button.'),
+            ),
+          );
+        }
+      },
+      child: Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
+        automaticallyImplyLeading: !widget.isHost,
         backgroundColor: Colors.black,
         foregroundColor: Colors.white,
         title: Text(widget.isHost ? 'Your Live Room' : 'Live Room'),
-        actions: [
-          if (widget.isHost)
-            IconButton(
-              tooltip: 'End live',
-              onPressed: _ending ? null : _endRoom,
-              icon: const Icon(Icons.call_end, color: Colors.redAccent),
-            ),
-        ],
       ),
       body: SafeArea(
         child: Column(
@@ -586,6 +1100,34 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
                 fit: StackFit.expand,
                 children: [
                   _videoSurface(),
+                  if (_liveMode == 'pk_battle' && _opponentRoomId != null)
+                    Positioned(
+                      right: 12,
+                      bottom: 12,
+                      width: 116,
+                      height: 154,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: Colors.black87,
+                            border: Border.all(color: humPink, width: 1.5),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              _opponentVideoSurface(),
+                              const Positioned(
+                                left: 6,
+                                top: 5,
+                                child: Text('OPPONENT', style: TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold)),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
                   if (_connecting)
                     const Center(
                       child: CircularProgressIndicator(color: humPink),
@@ -630,12 +1172,9 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
                             ),
                             const SizedBox(height: 16),
                             ElevatedButton(
-                              onPressed: () {
-                                setState(() {
-                                  _error = null;
-                                  _connecting = true;
-                                });
-                                _connect();
+                              onPressed: _connecting ? null : () async {
+                                setState(() { _error = null; _connecting = true; });
+                                await _connect();
                               },
                               child: const Text('Retry connection'),
                             ),
@@ -657,11 +1196,15 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
                         ),
                       ),
                     ),
-                  if (_isPremiumRoom && _premiumStartedAt != null)
+                  if (_joined)
                     Positioned(
                       right: 16,
                       top: 16,
-                      child: _premiumTimerBadge(),
+                      child: _liveMode == 'pk_battle'
+                          ? _pkBattleTimerBadge()
+                          : _isPremiumRoom
+                              ? _premiumTimerBadge()
+                              : _liveElapsedBadge(),
                     ),
                   Positioned(
                     left: 16,
@@ -687,37 +1230,45 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
                 ],
               ),
             ),
+            if (widget.isHost && _liveMode == 'multi_guest')
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: OutlinedButton.icon(
+                  onPressed: _joined ? _sendMultiGuestInvitation : null,
+                  icon: const Icon(Icons.person_add_alt_1),
+                  label: const Text('Invite Guest'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    side: const BorderSide(color: humPink),
+                  ),
+                ),
+              ),
+            if (widget.isHost && _liveMode == 'pk_battle' && _pkStartedAt == null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: OutlinedButton.icon(
+                  onPressed: _joined ? _sendPkInvitation : null,
+                  icon: const Icon(Icons.person_add_alt_1),
+                  label: const Text('Invite PK Host'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    side: const BorderSide(color: humPink),
+                  ),
+                ),
+              ),
             if (widget.isHost)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 18),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    IconButton.filled(
-                      onPressed: _toggleMicrophone,
-                      icon: Icon(_muted ? Icons.mic_off : Icons.mic),
-                    ),
-                    const SizedBox(width: 24),
-                    IconButton.filled(
-                      onPressed: _toggleCamera,
-                      icon: Icon(
-                        _cameraOff ? Icons.videocam_off : Icons.videocam,
-                      ),
-                    ),
-                    const SizedBox(width: 24),
-                    IconButton.filled(
-                      tooltip: 'Switch front/rear camera',
-                      onPressed: _ending || !_joined ? null : _switchCamera,
-                      icon: const Icon(Icons.flip_camera_android),
-                    ),
-                    const SizedBox(width: 24),
-                    IconButton.filled(
-                      onPressed: _ending ? null : _endRoom,
-                      style: IconButton.styleFrom(
-                        backgroundColor: Colors.red,
-                      ),
-                      icon: const Icon(Icons.call_end),
-                    ),
+                    IconButton.filled(onPressed: _ending ? null : _endRoom, style: IconButton.styleFrom(backgroundColor: Colors.red), icon: const Icon(Icons.call_end)),
+                    const SizedBox(width: 30),
+                    IconButton.filled(onPressed: _joined ? _toggleMicrophone : null, icon: Icon(_muted ? Icons.mic_off : Icons.mic)),
+                    const SizedBox(width: 30),
+                    IconButton.filled(onPressed: _joined ? _toggleCamera : null, icon: Icon(_cameraOff ? Icons.videocam_off : Icons.videocam)),
+                    const SizedBox(width: 18),
+                    IconButton.filled(tooltip: 'Switch front / rear camera', onPressed: _joined ? _switchCamera : null, icon: const Icon(Icons.cameraswitch)),
                   ],
                 ),
               )
@@ -727,10 +1278,27 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
-                      'You are watching live',
-                      style: TextStyle(color: Colors.white70),
-                    ),
+                    if (_isGuestPublisher) ...[
+                      IconButton.filled(
+                        onPressed: _joined ? _toggleMicrophone : null,
+                        icon: Icon(_muted ? Icons.mic_off : Icons.mic),
+                        tooltip: 'Mute microphone',
+                      ),
+                      IconButton.filled(
+                        onPressed: _joined ? _toggleCamera : null,
+                        icon: Icon(_cameraOff ? Icons.videocam_off : Icons.videocam),
+                        tooltip: 'Turn camera on/off',
+                      ),
+                      IconButton.filled(
+                        onPressed: _joined ? _switchCamera : null,
+                        icon: const Icon(Icons.cameraswitch),
+                        tooltip: 'Switch camera',
+                      ),
+                    ] else
+                      const Text(
+                        'You are watching live',
+                        style: TextStyle(color: Colors.white70),
+                      ),
                     FilledButton.icon(
                       onPressed: !_joined || _ending
                           ? null
@@ -759,6 +1327,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
               ),
           ],
         ),
+      ),
       ),
     );
   }
