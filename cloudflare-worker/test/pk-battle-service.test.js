@@ -102,7 +102,7 @@ test("PK invite resolves the immutable numeric User ID registry and creates a sh
 test("only the invited Host can accept; accepted battle waits for both Hosts to connect", async () => {
   const invitation = {
     invitationId: "pk_invite_room-1", roomId: "room-1",
-    fromUid: "host-a", toUid: "host-b", status: "pending",
+    fromUid: "host-a", toUid: "host-b", targetRoomId: "room-b", status: "pending",
     createdAt: new Date(1_800_000_000_000).toISOString(),
     expiresAt: new Date(1_800_000_030_000).toISOString(),
   };
