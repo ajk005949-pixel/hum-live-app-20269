@@ -49,6 +49,15 @@ export async function registerAgoraUid({ env, channelName, agoraUid, firebaseUid
   if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) return;
   const token = await getFirestoreAccessToken(env);
   const id = await digestId(`${channelName}:${agoraUid}`);
+  let existing = null;
+  try {
+    existing = unpack(await getFirestoreDocument(env, token, "agora_uid_registry/" + id));
+  } catch (error) {
+    if (error.status !== 404) throw error;
+  }
+  if (existing?.firebaseUid && existing.firebaseUid !== firebaseUid) {
+    throw Object.assign(new Error("Agora numeric UID collision detected for this channel."), { status: 409 });
+  }
   await putDocument(env, token, "agora_uid_registry", id, {
     channelName, agoraUid: Number(agoraUid), firebaseUid, updatedAt: new Date().toISOString(),
   });
