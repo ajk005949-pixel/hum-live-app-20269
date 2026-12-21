@@ -332,6 +332,21 @@ class _LivePageState extends State<LivePage> {
                   ),
                 ),
                 const SizedBox(height: 15),
+                TextField(
+                  controller: titleController,
+                  enabled: !isLive && !isStarting,
+                  style: const TextStyle(color: Colors.black),
+                  decoration: InputDecoration(
+                    hintText: 'Enter your live title',
+                    filled: true,
+                    fillColor: Colors.white,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 15),
                 Container(
                   height: 230,
                   width: double.infinity,
@@ -423,21 +438,6 @@ class _LivePageState extends State<LivePage> {
                   }).toList(),
                 ),
                 const SizedBox(height: 12),
-                TextField(
-                  controller: titleController,
-                  enabled: !isLive && !isStarting,
-                  style: const TextStyle(color: Colors.black),
-                  decoration: InputDecoration(
-                    hintText: 'Enter your live title',
-                    filled: true,
-                    fillColor: Colors.white,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide.none,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 15),
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton(
@@ -467,224 +467,6 @@ class _LivePageState extends State<LivePage> {
                 ),
               ],
             ),
-          ),
-          const SizedBox(height: 18),
-
-          if (isLive)
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Colors.black87,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Column(
-                children: [
-                  const Row(
-                    children: [
-                      Icon(Icons.circle, color: Colors.red, size: 12),
-                      SizedBox(width: 6),
-                      Text(
-                        'LIVE NOW',
-                        style: TextStyle(color: Colors.white),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 20),
-                  const Icon(
-                    Icons.videocam,
-                    color: Colors.white,
-                    size: 55,
-                  ),
-                  const SizedBox(height: 12),
-                  ElevatedButton.icon(
-                    onPressed: isEnding ? null : _openActiveRoom,
-                    icon: const Icon(Icons.play_arrow),
-                    label: const Text('Open Live Room'),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    titleController.text,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'Your room is visible in the live room list.',
-                    style: TextStyle(color: Colors.white70),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'Open the room to start your camera and microphone stream.',
-                    style: TextStyle(
-                      color: Colors.white70,
-                      fontSize: 11,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                ],
-              ),
-            ),
-
-          const SizedBox(height: 20),
-
-          const Text(
-            'Multi Guest Live',
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.groups, color: humPink, size: 32),
-              title: const Text('Multiple Guest Live'),
-              subtitle: const Text(
-                'Start a room with exactly 1 host and 5 guest seats.',
-              ),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: isStarting || isEnding
-                  ? null
-                  : (isLive
-                      ? () => _showMessage('End your current room before starting Multiple Guest Live.')
-                      : () => startLive(mode: 'multi_guest')),
-            ),
-          ),
-
-          const SizedBox(height: 20),
-
-          const Text(
-            'Premium Gift Entry',
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.workspace_premium, color: humGold),
-              title: const Text('Host Premium Room'),
-              subtitle: Text(isLive
-                  ? 'Choose one coin entry price for your active room.'
-                  : 'Start a live room to configure its Premium Entry price.'),
-              trailing: isLive
-                  ? const Icon(Icons.chevron_right)
-                  : const Icon(Icons.lock_outline),
-              onTap: isStarting || isEnding
-                  ? null
-                  : (isLive
-                      ? () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) =>
-                                  PremiumEntryPage(roomId: activeRoomId!),
-                            ),
-                          )
-                      : () => startLive(mode: 'premium')),
-            ),
-          ),
-
-          const SizedBox(height: 20),
-
-          const Text(
-            'Popular Live Rooms',
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 10),
-
-          StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-            stream: FirebaseFirestore.instance
-                .collection('live_rooms')
-                .where('status', isEqualTo: 'live')
-                .snapshots(),
-            builder: (context, snapshot) {
-              if (snapshot.hasError) {
-                return const Card(
-                  child: ListTile(
-                    leading: Icon(Icons.error_outline),
-                    title: Text('Could not load live rooms'),
-                    subtitle: Text('Please check your connection.'),
-                  ),
-                );
-              }
-
-              if (snapshot.connectionState == ConnectionState.waiting) {
-                return const Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(20),
-                    child: CircularProgressIndicator(),
-                  ),
-                );
-              }
-
-              final rooms = snapshot.data?.docs ?? [];
-
-              if (rooms.isEmpty) {
-                return const Card(
-                  child: ListTile(
-                    leading: Icon(Icons.live_tv, color: humPink),
-                    title: Text('No live rooms right now'),
-                    subtitle: Text('Be the first to start a live room.'),
-                  ),
-                );
-              }
-
-              return Column(
-                children: rooms.map((roomDoc) {
-                  final room = roomDoc.data();
-                  final title =
-                      (room['title'] ?? 'Untitled Live').toString();
-                  final host =
-                      (room['hostName'] ?? 'HUM LIVE User').toString();
-                  final hostUid = room['hostUid']?.toString() ?? '';
-
-                  return Card(
-                    child: ListTile(
-                      leading: const CircleAvatar(
-                        backgroundColor: humPink,
-                        child: Icon(
-                          Icons.person,
-                          color: Colors.white,
-                        ),
-                      ),
-                      title: Text(title),
-                      subtitle: Text('Host: $host'),
-                      trailing: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.circle, color: Colors.red, size: 10),
-                          SizedBox(width: 5),
-                          Text('LIVE'),
-                        ],
-                      ),
-                      onTap: () async {
-                        if (hostUid == _auth.currentUser?.uid) {
-                          await _openActiveRoom();
-                          return;
-                        }
-                        await Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => LiveRoomPage(
-                              roomId: roomDoc.id,
-                              isHost: false,
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  );
-                }).toList(),
-              );
-            },
           ),
         ],
       ),
