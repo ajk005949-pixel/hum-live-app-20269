@@ -45,9 +45,6 @@ class _ExplorePageState extends State<ExplorePage> {
         .collection('discover_posts')
         .where('isPublished', isEqualTo: true)
         .where('category', isEqualTo: storedCategory);
-    if (_selectedGameId != null) {
-      query = query.where('gameId', isEqualTo: _selectedGameId);
-    }
     if (widget.selectedCountry != 'All Countries') {
       query = query.where('country', isEqualTo: widget.selectedCountry);
     }
