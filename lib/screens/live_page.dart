@@ -243,10 +243,6 @@ class _LivePageState extends State<LivePage> {
       final savedTitle = (userData['liveTitlePreference'] ?? '').toString().trim();
       final effectiveTitle = enteredTitle.isNotEmpty ? enteredTitle : savedTitle;
       if (effectiveTitle.isEmpty) {
-        _showMessage('Your profile name is missing. Please update your profile once.');
-        return;
-      }
-      if (effectiveTitle.isEmpty) {
         _showMessage('Please confirm your live title first.');
         return;
       }
