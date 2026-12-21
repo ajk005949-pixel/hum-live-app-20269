@@ -11,6 +11,7 @@ import 'package:permission_handler/permission_handler.dart';
 
 import '../main.dart';
 import 'gift_page.dart';
+import '../services/hum_live_pk_api.dart';
 
 class LiveRoomPage extends StatefulWidget {
   final String roomId;
@@ -43,6 +44,9 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
   bool _pkExtraTime = false;
   bool _pkFinished = false;
   bool _pkAutoEnding = false;
+  DateTime? _pkStartedAt;
+  String? _pkReadyBattleId;
+  final TextEditingController _pkUserIdController = TextEditingController();
   Duration _pkRemaining = const Duration(minutes: 20);
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _roomPolicySubscription;
   bool _isPremiumRoom = false;
@@ -86,12 +90,89 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
             );
           }
         }
+        final battleId = data?['pkBattleId'];
+        if (widget.isHost && battleId is String && battleId.isNotEmpty && _joined) {
+          _markPkHostReadyIfNeeded(battleId);
+        }
       },
       onError: (Object error) {
         debugPrint('Live room policy listener error: $error');
       },
     );
     _connect();
+  }
+
+  Future<void> _markPkHostReadyIfNeededFromRoom() async {
+    if (_liveMode != 'pk_battle' || !widget.isHost) return;
+    try {
+      final snapshot = await _roomRef.get();
+      final battleId = snapshot.data()?['pkBattleId'];
+      if (battleId is String && battleId.isNotEmpty) {
+        await _markPkHostReadyIfNeeded(battleId);
+      }
+    } catch (error) {
+      debugPrint('PK readiness check failed: $error');
+    }
+  }
+
+  Future<void> _markPkHostReadyIfNeeded(String battleId) async {
+    if (_pkReadyBattleId == battleId || !widget.isHost || !_joined) return;
+    _pkReadyBattleId = battleId;
+    try {
+      final result = await HumLivePkApi().markReady(battleId: battleId);
+      if (result['status'] == 'live' && mounted) {
+        final battle = await FirebaseFirestore.instance
+            .collection('pk_battles').doc(battleId).get();
+        final startedAt = battle.data()?['startedAt'];
+        final parsed = startedAt is Timestamp
+            ? startedAt.toDate()
+            : DateTime.tryParse(startedAt?.toString() ?? '');
+        if (parsed != null) {
+          setState(() => _pkStartedAt = parsed);
+          _updatePkBattleTimer();
+        }
+      }
+    } catch (error) {
+      _pkReadyBattleId = null;
+      debugPrint('PK Host readiness update failed: $error');
+    }
+  }
+
+  Future<void> _sendPkInvitation() async {
+    _pkUserIdController.clear();
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Invite PK Host'),
+        content: TextField(
+          controller: _pkUserIdController,
+          keyboardType: TextInputType.number,
+          maxLength: 9,
+          decoration: const InputDecoration(
+            labelText: 'Host User ID',
+            hintText: 'Enter numeric User ID',
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Send Invitation')),
+        ],
+      ),
+    );
+    if (accepted != true || !mounted) return;
+    try {
+      final result = await HumLivePkApi().invite(
+        roomId: widget.roomId,
+        targetUserId: _pkUserIdController.text,
+      );
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('PK invitation sent to User ID ${result['targetUserId']}. It expires in 30 seconds.')),
+      );
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.toString().replaceFirst('FormatException: ', ''))),
+      );
+    }
   }
 
   Future<Map<String, dynamic>> _requestPremiumAccess() async {
@@ -267,6 +348,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
               _updatePkBattleTimer();
             });
             setState(() { _joined = true; _connecting = false; });
+            if (widget.isHost) _markPkHostReadyIfNeededFromRoom();
           },
           onUserJoined: (connection, remoteUid, elapsed) {
             if (!mounted) return;
@@ -340,10 +422,10 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
   }
 
   void _updatePkBattleTimer() {
-    if (!mounted || _liveMode != 'pk_battle' || _liveStartedAt == null || _pkFinished) return;
+    if (!mounted || _liveMode != 'pk_battle' || _pkStartedAt == null || _pkFinished) return;
     const battleDuration = Duration(minutes: 20);
     const extraDuration = Duration(minutes: 5);
-    final elapsed = DateTime.now().difference(_liveStartedAt!);
+    final elapsed = DateTime.now().difference(_pkStartedAt!);
     if (elapsed < battleDuration) {
       setState(() {
         _pkExtraTime = false;
@@ -363,12 +445,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
       _pkFinished = true;
       _pkRemaining = Duration.zero;
     });
-    // The host closes the room automatically when the 20-minute battle and
-    // its automatically-started 5-minute extra period have both elapsed.
-    if (widget.isHost && !_pkAutoEnding && !_ending) {
-      _pkAutoEnding = true;
-      _endRoom();
-    }
+    // The trusted Worker will settle the result at the authoritative deadline.
   }
 
   Widget _pkBattleTimerBadge() {
