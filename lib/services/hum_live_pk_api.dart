@@ -86,5 +86,21 @@ class HumLivePkApi {
   Future<Map<String, dynamic>> settle({required String battleId}) =>
       _post('/api/pk-battle/settle', {'battleId': battleId});
 
+  Future<Map<String, dynamic>> inviteMultiGuest({
+    required String roomId,
+    required String targetUserId,
+  }) => _post('/api/multi-guest/invite', {
+        'roomId': roomId,
+        'targetUserId': targetUserId.trim(),
+      });
+
+  Future<Map<String, dynamic>> respondMultiGuest({
+    required String roomId,
+    required bool accept,
+  }) => _post('/api/multi-guest/respond', {
+        'roomId': roomId,
+        'accept': accept,
+      });
+
   void close() => _client.close();
 }
