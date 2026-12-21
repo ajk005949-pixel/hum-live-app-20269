@@ -58,9 +58,14 @@ class _NotificationsPageState extends State<NotificationsPage> {
   }
 
   String _formatTime(dynamic timestamp) {
-    if (timestamp is! Timestamp) return 'Just now';
+    final DateTime? parsed = timestamp is Timestamp
+        ? timestamp.toDate()
+        : (timestamp is DateTime
+            ? timestamp
+            : DateTime.tryParse(timestamp?.toString() ?? ''));
+    if (parsed == null) return 'Just now';
 
-    final date = timestamp.toDate();
+    final date = parsed;
     final difference = DateTime.now().difference(date);
 
     if (difference.inSeconds < 60) {
@@ -90,6 +95,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
     try {
       await notificationCollection.doc(notificationId).update({
         'read': true,
+        'isRead': true,
         'readAt': FieldValue.serverTimestamp(),
       });
     } catch (e) {
@@ -102,7 +108,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
     List<QueryDocumentSnapshot<Map<String, dynamic>>> documents,
   ) async {
     final unread = documents.where(
-      (doc) => doc.data()['read'] != true,
+      (doc) => doc.data()['read'] != true && doc.data()['isRead'] != true,
     );
 
     if (unread.isEmpty) {
@@ -177,7 +183,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
                   ? docs
                   : docs.where((doc) => widget.categoryTypes.contains(doc.data()['type'])).toList();
               final hasUnread = scopedDocs.any(
-                (doc) => doc.data()['read'] != true,
+                (doc) => doc.data()['read'] != true && doc.data()['isRead'] != true,
               );
 
               return IconButton(
@@ -291,7 +297,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
                     final doc = filteredDocuments[index];
                     final item = doc.data();
 
-                    final isRead = item['read'] == true;
+                    final isRead = item['read'] == true || item['isRead'] == true;
                     final type =
                         (item['type'] ?? 'System').toString();
 
