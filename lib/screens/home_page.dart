@@ -640,21 +640,7 @@ class _HomePageState extends State<HomePage> {
             style: const TextStyle(
                 color: Colors.black, fontWeight: FontWeight.bold)),
         iconTheme: const IconThemeData(color: humPink),
-        actions: selectedIndex == 0 ? const [] : [
-          IconButton(
-              onPressed: _openWallet,
-              icon: const Icon(Icons.account_balance_wallet_outlined),
-              tooltip: 'Wallet'),
-          if (!isLoadingProfile && currentRole != 'User')
-            IconButton(
-                onPressed: _openRoleDashboard,
-                icon: const Icon(Icons.dashboard_outlined),
-                tooltip: 'Dashboard'),
-          IconButton(
-              onPressed: _openSettings,
-              icon: const Icon(Icons.settings_outlined),
-              tooltip: 'Settings'),
-        ],
+        actions: const [],
       ),
       body: _selectedPage(),
       bottomNavigationBar: BottomNavigationBar(
