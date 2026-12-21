@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../main.dart';
 import '../services/hum_live_chat_api.dart';
+import 'notifications_page.dart';
 
 class ChatPage extends StatefulWidget {
   final String? initialChatId;
@@ -40,6 +41,7 @@ class _ChatPageState extends State<ChatPage> {
   String selectedUserName = '';
   String? selectedUserId;
 
+  bool _showPrivateMessages = false;
   bool isSending = false;
   bool isOpeningChat = false;
   bool _markReadInFlight = false;
@@ -339,6 +341,192 @@ class _ChatPageState extends State<ChatPage> {
     return '${date.day}/${date.month}/${date.year}';
   }
 
+  void _openNotificationCategory(String title, List<String> types) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => NotificationsPage(
+          categoryTitle: title,
+          categoryTypes: types,
+        ),
+      ),
+    );
+  }
+
+  Widget _messageCategoryCard({
+    required String title,
+    required String subtitle,
+    required IconData icon,
+    required Color color,
+    required Color tint,
+    required List<String> types,
+    required VoidCallback onTap,
+  }) {
+    final user = _auth.currentUser;
+    if (user == null || types.isEmpty) {
+      return _buildCategoryTile(title, subtitle, icon, color, tint, null, onTap);
+    }
+    final stream = _firestore
+        .collection('users')
+        .doc(user.uid)
+        .collection('notifications')
+        .where('type', whereIn: types)
+        .snapshots();
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: stream,
+      builder: (context, snapshot) {
+        final unread = (snapshot.data?.docs ?? [])
+            .where((doc) => doc.data()['read'] != true && doc.data()['isRead'] != true)
+            .length;
+        return _buildCategoryTile(
+          title, subtitle, icon, color, tint, unread, onTap,
+        );
+      },
+    );
+  }
+
+  Widget _buildCategoryTile(
+    String title,
+    String subtitle,
+    IconData icon,
+    Color color,
+    Color tint,
+    int? unread,
+    VoidCallback onTap,
+  ) {
+    return Card(
+      color: Colors.white,
+      elevation: 0.7,
+      margin: const EdgeInsets.only(bottom: 12),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 15, vertical: 9),
+        leading: Container(
+          width: 52,
+          height: 52,
+          decoration: BoxDecoration(
+            color: tint,
+            borderRadius: BorderRadius.circular(15),
+          ),
+          child: Icon(icon, color: color, size: 27),
+        ),
+        title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+        subtitle: Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(subtitle, style: const TextStyle(fontSize: 12)),
+        ),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (unread != null && unread > 0)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: const BoxDecoration(color: humPink, shape: BoxShape.circle),
+                child: Text(
+                  unread > 99 ? '99+' : '$unread',
+                  style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                ),
+              ),
+            const SizedBox(width: 7),
+            const Icon(Icons.chevron_right, color: Colors.grey),
+          ],
+        ),
+        onTap: onTap,
+      ),
+    );
+  }
+
+  Widget _messageCategoriesHome() {
+    final query = searchController.text.trim().toLowerCase();
+    final items = <Map<String, dynamic>>[
+      {
+        'title': 'Private Messages',
+        'subtitle': 'Personal chats with other users',
+        'icon': Icons.forum_rounded,
+        'color': const Color(0xFFBE4B83),
+        'tint': const Color(0xFFFCE7F3),
+        'types': <String>[],
+      },
+      {
+        'title': 'Company Notifications',
+        'subtitle': 'Official announcements and app updates',
+        'icon': Icons.campaign_rounded,
+        'color': const Color(0xFF4779CC),
+        'tint': const Color(0xFFE8F0FF),
+        'types': <String>['System', 'Live'],
+      },
+      {
+        'title': 'Events & Rewards',
+        'subtitle': 'Events, gifts and reward updates',
+        'icon': Icons.card_giftcard_rounded,
+        'color': const Color(0xFFC58A24),
+        'tint': const Color(0xFFFFF2D9),
+        'types': <String>['Events', 'Gifts'],
+      },
+      {
+        'title': 'Account & Wallet',
+        'subtitle': 'Account, security, recharge and payments',
+        'icon': Icons.account_balance_wallet_rounded,
+        'color': const Color(0xFF29966A),
+        'tint': const Color(0xFFE5F7EF),
+        'types': <String>['Account', 'Security', 'Recharge', 'Payments', 'Withdrawals', 'Wallet'],
+      },
+    ];
+    final visible = items.where((item) {
+      return query.isEmpty ||
+          (item['title'] as String).toLowerCase().contains(query) ||
+          (item['subtitle'] as String).toLowerCase().contains(query);
+    }).toList();
+
+    return SafeArea(
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+            child: TextField(
+              controller: searchController,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                hintText: 'Search message sections...',
+                prefixIcon: const Icon(Icons.search),
+                filled: true,
+                fillColor: Colors.white,
+                contentPadding: const EdgeInsets.symmetric(vertical: 13),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: visible.isEmpty
+                ? const Center(child: Text('No message sections found.'))
+                : ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 18),
+                    children: visible.map((item) {
+                      final title = item['title'] as String;
+                      final types = item['types'] as List<String>;
+                      final open = title == 'Private Messages'
+                          ? () => setState(() => _showPrivateMessages = true)
+                          : () => _openNotificationCategory(title, types);
+                      return _messageCategoryCard(
+                        title: title,
+                        subtitle: item['subtitle'] as String,
+                        icon: item['icon'] as IconData,
+                        color: item['color'] as Color,
+                        tint: item['tint'] as Color,
+                        types: types,
+                        onTap: open,
+                      );
+                    }).toList(),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   void dispose() {
     messageController.dispose();
@@ -365,15 +553,17 @@ class _ChatPageState extends State<ChatPage> {
         backgroundColor: humLightPink,
         foregroundColor: Colors.black,
         title: Text(
-          selectedChatId == null
-              ? 'HUM LIVE Chat'
-              : selectedUserName,
+          selectedChatId != null
+              ? selectedUserName
+              : (_showPrivateMessages ? 'Private Messages' : 'Messages'),
           style: const TextStyle(fontWeight: FontWeight.bold),
         ),
-        leading: selectedChatId != null
+        leading: (selectedChatId != null || _showPrivateMessages)
             ? IconButton(
                 icon: const Icon(Icons.arrow_back),
-                onPressed: closeChat,
+                onPressed: selectedChatId != null
+                    ? closeChat
+                    : () => setState(() => _showPrivateMessages = false),
               )
             : null,
         actions: [
@@ -404,9 +594,9 @@ class _ChatPageState extends State<ChatPage> {
             ),
         ],
       ),
-      body: selectedChatId == null
-          ? chatList()
-          : conversationPage(),
+      body: selectedChatId != null
+          ? conversationPage()
+          : (_showPrivateMessages ? chatList() : _messageCategoriesHome()),
     );
   }
 
