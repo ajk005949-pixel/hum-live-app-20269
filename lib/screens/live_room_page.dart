@@ -15,11 +15,13 @@ import 'gift_page.dart';
 class LiveRoomPage extends StatefulWidget {
   final String roomId;
   final bool isHost;
+  final bool initialMicrophoneMuted;
 
   const LiveRoomPage({
     super.key,
     required this.roomId,
     required this.isHost,
+    this.initialMicrophoneMuted = false,
   });
 
   @override
@@ -39,6 +41,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
   bool _connecting = true;
   bool _joined = false;
   bool _muted = false;
+  bool _useBackCamera = false;
   bool _cameraOff = false;
   String _cameraEffectName = 'Natural';
   bool _ending = false;
@@ -57,6 +60,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
   @override
   void initState() {
     super.initState();
+    _muted = widget.initialMicrophoneMuted;
     _roomPolicySubscription = _roomRef.snapshots().listen(
       (snapshot) {
         final data = snapshot.data();
@@ -168,6 +172,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
       }
       final roomData = room.data() ?? <String, dynamic>{};
       _cameraEffectName = (roomData['cameraEffect'] ?? 'Natural').toString();
+      _useBackCamera = roomData['cameraLensDirection'] == 'back';
       final premiumEnabled = roomData['premiumEntryEnabled'] == true;
       final premiumStartedAt = roomData['premiumStartedAt'];
       if (premiumEnabled && premiumStartedAt is Timestamp) {
@@ -268,6 +273,9 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
 
       if (widget.isHost) {
         await engine.startPreview();
+        if (_useBackCamera) {
+          await engine.switchCamera();
+        }
 
         // Rebuild immediately after the local preview is started. Without
         // this update, _engine is assigned but the widget can remain on its
@@ -291,6 +299,12 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
           autoSubscribeVideo: true,
         ),
       );
+
+      // Always create the host microphone track, then apply the user's
+      // pre-live mute choice so it can be unmuted later in the live room.
+      if (widget.isHost && _muted) {
+        await engine.muteLocalAudioStream(true);
+      }
     } catch (error) {
       debugPrint('Live connection error: $error');
       if (mounted) {
