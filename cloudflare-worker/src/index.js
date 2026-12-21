@@ -11,6 +11,7 @@ import {
 import { assignNumericUserId } from "./profile-id-service.js";
 import { seedApprovedDiscoverGames } from "./discover-game-seed-service.js";
 import { LiveRoomGame } from "./live-room-game.js";
+export { LiveRoomGame };
 import {
   countFirestoreCollection,
   getFirestoreAccessToken,
