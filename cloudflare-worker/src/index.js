@@ -704,7 +704,6 @@ export default {
     } catch (error) {
       return json({ error: "Token request failed.", detail: error.message }, 401);
     }
-  }
   },
   async scheduled(controller, env, ctx) {
     if (!env.FIREBASE_SERVICE_ACCOUNT_JSON || !env.FIREBASE_PROJECT_ID) return;
