@@ -7,6 +7,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:http/http.dart' as http;
 import '../main.dart';
 import 'live_room_page.dart';
+import 'profile_page.dart';
 import '../widgets/live_camera_preview.dart';
 import '../widgets/live_setup_prompts.dart';
 import '../widgets/live_setup_controls.dart';
@@ -325,6 +326,41 @@ class _LivePageState extends State<LivePage> {
     );
   }
 
+  Future<void> _openAvatarProfile() async {
+    final user = _auth.currentUser;
+    if (user == null) {
+      _showMessage('Please sign in to update your avatar.');
+      return;
+    }
+
+    try {
+      final results = await Future.wait([
+        _firestore.collection('users').doc(user.uid).get(),
+        user.getIdTokenResult(),
+      ]);
+      if (!mounted) return;
+
+      final profileData = (results[0] as DocumentSnapshot<Map<String, dynamic>>).data() ?? <String, dynamic>{};
+      final claims = (results[1] as IdTokenResult).claims ?? <String, dynamic>{};
+      final verifiedRole = (claims['role'] ?? 'User').toString();
+
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => ProfilePage(
+            name: (profileData['name'] ?? user.displayName ?? 'HUM LIVE User').toString(),
+            role: verifiedRole,
+            country: (profileData['country'] ?? 'Not set').toString(),
+            callingCode: (profileData['callingCode'] ?? '').toString(),
+          ),
+        ),
+      );
+    } catch (error) {
+      _showMessage('Could not open your profile. Please try again.');
+      debugPrint('Open avatar profile error: $error');
+    }
+  }
+
   @override
   void dispose() {
     _previewController?.dispose();
@@ -501,7 +537,7 @@ class _LivePageState extends State<LivePage> {
                     LiveSetupPrompts(
                       showAvatarPrompt: _showAvatarPrompt,
                       showGradeCard: _showGradeCard,
-                      onAvatarTap: () => _showMessage('Change your avatar from your HUM LIVE Profile.'),
+                      onAvatarTap: _openAvatarProfile,
                       onHideAvatar: () => setState(() => _showAvatarPrompt = false),
                       onGradeTap: () => _showMessage('Your HUM LIVE exposure grade and eligibility will appear here.'),
                       onHideGrade: () => setState(() => _showGradeCard = false),
