@@ -13,6 +13,7 @@ import { seedApprovedDiscoverGames } from "./discover-game-seed-service.js";
 import { invitePkOpponent, respondPkInvitation, markPkHostReady, settlePkBattle, updatePkViewerPresence } from "./pk-battle-service.js";
 import { handleAgoraRtcWebhook, registerAgoraUid } from "./agora-rtc-webhook-service.js";
 import { inviteMultiGuest, respondMultiGuest, leaveMultiGuest } from "./multi-guest-service.js";
+import { transitionLiveRoomMode } from "./live-mode-transition-service.js";
 import {
   countFirestoreCollection,
   getFirestoreAccessToken,
@@ -547,6 +548,28 @@ export default {
           status === 409 ? "PK Battle is not ready to settle." :
           status === 503 ? "PK Battle settlement is awaiting reliable server data." :
           "Could not settle PK Battle." }, status);
+      }
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/live-room/mode") {
+      try {
+        const { uid } = await verifyFirebaseToken(request, env);
+        const body = await request.json();
+        const result = await transitionLiveRoomMode({
+          uid, roomId: body.roomId, mode: body.mode,
+          premiumEntryPrice: body.premiumEntryPrice, env,
+        });
+        return json(result);
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 :
+          error.status || (error instanceof TypeError ? 400 : 500);
+        return json({ error: status === 401 ? "Authentication required." :
+          status === 400 ? "Live mode transition request is invalid." :
+          status === 403 ? "Only the Host can change the live mode." :
+          status === 404 ? "Live room is no longer active." :
+          status === 409 ? error.message :
+          status === 503 ? "Live mode transition service is not configured." :
+          "Could not change live mode safely." }, status);
       }
     }
 

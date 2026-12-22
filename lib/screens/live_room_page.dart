@@ -849,6 +849,156 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
     );
   }
 
+  Future<int?> _askPremiumPrice() async {
+    final controller = TextEditingController(text: (_premiumCoinPrice ?? 10).toString());
+    final value = await showDialog<int>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Set Premium entry price'),
+        content: TextField(
+          controller: controller,
+          keyboardType: TextInputType.number,
+          maxLength: 7,
+          decoration: const InputDecoration(labelText: 'Coins (1–1,000,000)'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+          FilledButton(
+            onPressed: () {
+              final amount = int.tryParse(controller.text.trim());
+              if (amount == null || amount < 1 || amount > 1000000) return;
+              Navigator.pop(dialogContext, amount);
+            },
+            child: const Text('Continue'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    return value;
+  }
+
+  Future<void> _changeLiveMode(String mode) async {
+    if (!widget.isHost || !_joined || _ending || mode == _liveMode) return;
+    int? price;
+    if (mode == 'premium') {
+      price = await _askPremiumPrice();
+      if (price == null || !mounted) return;
+    }
+    try {
+      final result = await HumLivePkApi().changeLiveMode(
+        roomId: widget.roomId,
+        mode: mode,
+        premiumEntryPrice: price,
+      );
+      if (!mounted) return;
+      setState(() {
+        _liveMode = mode;
+        _isPremiumRoom = mode == 'premium';
+        if (mode == 'premium') {
+          _premiumStartedAt = DateTime.now();
+          _premiumElapsed = Duration.zero;
+          _premiumTimer ??= Timer.periodic(const Duration(seconds: 1), (_) => _updatePremiumElapsed());
+          _premiumCoinPrice = price;
+        }
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Live mode changed to ${mode == 'standard' ? 'LIVE' : mode.replaceAll('_', ' ').toUpperCase()}. Your stream remains connected.')),
+      );
+      if (result['mode'] == 'pk_battle') {
+        _sendPkInvitation();
+      } else if (result['mode'] == 'multi_guest') {
+        _sendMultiGuestInvitation();
+      }
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.toString().replaceFirst('FormatException: ', ''))),
+      );
+    }
+  }
+
+  Future<void> _selectCameraEffect(String effect) async {
+    final engine = _engine;
+    if (engine == null || !_joined) return;
+    await _applyCameraEffect(engine, effect);
+    if (!mounted) return;
+    setState(() => _cameraEffectName = effect);
+    try {
+      await _roomRef.update({'cameraEffect': effect});
+    } catch (error) {
+      debugPrint('Could not persist camera effect: $error');
+    }
+  }
+
+  Widget _hostModeControls() {
+    const modes = [
+      ('standard', 'LIVE', Icons.videocam),
+      ('premium', 'PREMIUM', Icons.workspace_premium),
+      ('pk_battle', 'PK BATTLE', Icons.sports_mma),
+      ('multi_guest', 'MULTIPLE GUEST', Icons.groups),
+    ];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
+      child: Row(
+        children: modes.map((mode) {
+          final selected = _liveMode == mode.$1;
+          return Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 2),
+              child: OutlinedButton(
+                onPressed: !_joined || _ending ? null : () => _changeLiveMode(mode.$1),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 10),
+                  backgroundColor: selected ? humPink : Colors.black,
+                  foregroundColor: Colors.white,
+                  side: BorderSide(color: selected ? humPink : Colors.white38),
+                ),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(mode.$3, size: 17),
+                  const SizedBox(height: 3),
+                  Text(mode.$2, textAlign: TextAlign.center, maxLines: 2,
+                    style: const TextStyle(fontSize: 8, fontWeight: FontWeight.bold)),
+                ]),
+              ),
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
+
+  Widget _hostCameraTools() => Positioned(
+    right: 10,
+    top: 64,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        _cameraToolButton(Icons.cameraswitch, 'Switch Camera', _joined ? _switchCamera : null),
+        const SizedBox(height: 7),
+        _cameraToolButton(Icons.filter_alt, 'Filter', _joined ? () => _selectCameraEffect(_cameraEffectName == 'Bright' ? 'Natural' : 'Bright') : null),
+        const SizedBox(height: 7),
+        _cameraToolButton(Icons.face_retouching_natural, 'Beauty', _joined ? () => _selectCameraEffect(_cameraEffectName == 'Beauty' ? 'Natural' : 'Beauty') : null),
+      ],
+    ),
+  );
+
+  Widget _cameraToolButton(IconData icon, String label, VoidCallback? onTap) => Material(
+    color: Colors.black54,
+    borderRadius: BorderRadius.circular(10),
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icon, color: Colors.white, size: 17),
+          const SizedBox(width: 5),
+          Text(label, style: const TextStyle(color: Colors.white, fontSize: 10)),
+        ]),
+      ),
+    ),
+  );
+
   Future<void> _toggleMicrophone() async {
     final engine = _engine;
     if (engine == null || !(widget.isHost || _isGuestPublisher)) return;
@@ -1128,6 +1278,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
                         ),
                       ),
                     ),
+                  if (widget.isHost) _hostCameraTools(),
                   if (_connecting)
                     const Center(
                       child: CircularProgressIndicator(color: humPink),
@@ -1230,48 +1381,59 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
                 ],
               ),
             ),
-            if (widget.isHost && _liveMode == 'multi_guest')
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: OutlinedButton.icon(
+            if (widget.isHost) ...[
+              _hostModeControls(),
+              if (_liveMode == 'multi_guest')
+                Align(alignment: Alignment.centerRight, child: TextButton.icon(
                   onPressed: _joined ? _sendMultiGuestInvitation : null,
-                  icon: const Icon(Icons.person_add_alt_1),
-                  label: const Text('Invite Guest'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.white,
-                    side: const BorderSide(color: humPink),
-                  ),
-                ),
-              ),
-            if (widget.isHost && _liveMode == 'pk_battle' && _pkStartedAt == null)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: OutlinedButton.icon(
+                  icon: const Icon(Icons.person_add_alt_1, color: Colors.white),
+                  label: const Text('Invite Guest', style: TextStyle(color: Colors.white)),
+                )),
+              if (_liveMode == 'pk_battle' && _pkStartedAt == null)
+                Align(alignment: Alignment.centerRight, child: TextButton.icon(
                   onPressed: _joined ? _sendPkInvitation : null,
-                  icon: const Icon(Icons.person_add_alt_1),
-                  label: const Text('Invite PK Host'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.white,
-                    side: const BorderSide(color: humPink),
-                  ),
-                ),
-              ),
-            if (widget.isHost)
+                  icon: const Icon(Icons.person_add_alt_1, color: Colors.white),
+                  label: const Text('Invite PK Host', style: TextStyle(color: Colors.white)),
+                )),
               Padding(
-                padding: const EdgeInsets.symmetric(vertical: 18),
+                padding: const EdgeInsets.fromLTRB(10, 2, 10, 0),
                 child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: [
-                    IconButton.filled(onPressed: _ending ? null : _endRoom, style: IconButton.styleFrom(backgroundColor: Colors.red), icon: const Icon(Icons.call_end)),
-                    const SizedBox(width: 30),
-                    IconButton.filled(onPressed: _joined ? _toggleMicrophone : null, icon: Icon(_muted ? Icons.mic_off : Icons.mic)),
-                    const SizedBox(width: 30),
-                    IconButton.filled(onPressed: _joined ? _toggleCamera : null, icon: Icon(_cameraOff ? Icons.videocam_off : Icons.videocam)),
-                    const SizedBox(width: 18),
-                    IconButton.filled(tooltip: 'Switch front / rear camera', onPressed: _joined ? _switchCamera : null, icon: const Icon(Icons.cameraswitch)),
+                    IconButton.filled(onPressed: _joined ? _toggleMicrophone : null,
+                      tooltip: 'Microphone', icon: Icon(_muted ? Icons.mic_off : Icons.mic)),
+                    FilledButton.icon(onPressed: _joined ? () {
+                      showModalBottomSheet<void>(
+                        context: context, isScrollControlled: true,
+                        backgroundColor: Colors.transparent,
+                        builder: (sheetContext) => FractionallySizedBox(
+                          heightFactor: 0.88,
+                          child: ClipRRect(
+                            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+                            child: GiftPage(roomId: widget.roomId),
+                          ),
+                        ),
+                      );
+                    } : null, icon: const Icon(Icons.card_giftcard), label: const Text('Gifts'),
+                      style: FilledButton.styleFrom(backgroundColor: humPink)),
+                    IconButton.filled(onPressed: _joined ? () {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Chat panel is not connected yet; messaging will be enabled after its secure room-chat service is added.')),
+                      );
+                    } : null, tooltip: 'Chat', icon: const Icon(Icons.chat_bubble_outline)),
                   ],
                 ),
-              )
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                child: SizedBox(width: double.infinity, child: FilledButton.icon(
+                  onPressed: _ending ? null : _endRoom,
+                  icon: const Icon(Icons.call_end),
+                  label: const Text('END LIVE'),
+                  style: FilledButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+                )),
+              ),
+            ]
             else
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
