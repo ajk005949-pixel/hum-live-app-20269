@@ -35,8 +35,8 @@ class LiveCameraPreview extends StatelessWidget {
       case 'Bright':
         filtered = ColorFiltered(
           colorFilter: const ColorFilter.matrix(<double>[
-            1.12, 0, 0, 0, 8, 0, 1.12, 0, 0, 8,
-            0, 0, 1.12, 0, 8, 0, 0, 0, 1, 0,
+            1.20, 0, 0, 0, 14, 0, 1.20, 0, 0, 14,
+            0, 0, 1.20, 0, 14, 0, 0, 0, 1, 0,
           ]),
           child: camera,
         );
@@ -44,8 +44,8 @@ class LiveCameraPreview extends StatelessWidget {
       case 'Warm':
         filtered = ColorFiltered(
           colorFilter: const ColorFilter.matrix(<double>[
-            1.08, 0, 0, 0, 8, 0, 1, 0, 0, 0,
-            0, 0, 0.90, 0, 0, 0, 0, 0, 1, 0,
+            1.18, 0, 0, 0, 10, 0, 1.04, 0, 0, 2,
+            0, 0, 0.76, 0, -2, 0, 0, 0, 1, 0,
           ]),
           child: camera,
         );
@@ -53,8 +53,8 @@ class LiveCameraPreview extends StatelessWidget {
       case 'Cool':
         filtered = ColorFiltered(
           colorFilter: const ColorFilter.matrix(<double>[
-            0.92, 0, 0, 0, 0, 0, 1, 0, 0, 0,
-            0, 0, 1.10, 0, 8, 0, 0, 0, 1, 0,
+            0.78, 0, 0, 0, -2, 0, 1.02, 0, 0, 2,
+            0, 0, 1.22, 0, 14, 0, 0, 0, 1, 0,
           ]),
           child: camera,
         );
