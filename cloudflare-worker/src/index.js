@@ -84,7 +84,12 @@ async function getRoom(channelName, idToken, env) {
   const response = await fetch(url, {
     headers: { authorization: `Bearer ${idToken}` }
   });
-  if (!response.ok) return null;
+  if (response.status === 404) return null;
+  if (!response.ok) {
+    const error = new Error("Firestore live-room lookup failed.");
+    error.status = response.status;
+    throw error;
+  }
   const document = await response.json();
   const fields = document.fields || {};
   return Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, firestoreValue(v)]));
@@ -539,7 +544,31 @@ export default {
         expiresIn: tokenExpirySeconds
       });
     } catch (error) {
-      return json({ error: "Token request failed.", detail: error.message }, 401);
+      // Keep internal exception details out of the public response. They may
+      // contain provider or infrastructure information; log only safe metadata.
+      const message = String(error?.message || "");
+      const status = message.includes("Firebase ID token") ||
+          message.includes("Invalid Firebase user.") ? 401 :
+        error?.status === 401 ? 401 :
+        error?.status === 403 ? 403 :
+        error?.status === 404 ? 404 :
+        error?.status === 429 || (Number(error?.status) >= 500) ||
+          error instanceof TypeError ? 503 :
+        error instanceof SyntaxError ? 400 : 500;
+      const code = status === 401 ? "authentication_required" :
+        status === 403 ? "firestore_permission_denied" :
+        status === 404 ? "live_room_not_found" :
+        status === 400 ? "invalid_request_body" :
+        status === 503 ? "rtc_dependency_unavailable" :
+        "rtc_token_generation_failed";
+      console.error("HUM LIVE RTC token request failed", { status, code });
+      const publicMessage = status === 401 ? "Authentication required. Please sign in again." :
+        status === 403 ? "The live room is not readable by this account." :
+        status === 404 ? "Live room not found or not active." :
+        status === 400 ? "A valid JSON request body is required." :
+        status === 503 ? "Live streaming service is temporarily unavailable." :
+        "Could not issue a live streaming token.";
+      return json({ error: publicMessage, code }, status);
     }
   }
 };
