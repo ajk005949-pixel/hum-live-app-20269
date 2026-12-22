@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import '../main.dart';
 import 'live_room_page.dart';
 import 'profile_page.dart';
+import '../services/premium_entry_page.dart';
 import '../widgets/live_camera_preview.dart';
 import '../widgets/live_setup_prompts.dart';
 import '../widgets/live_setup_controls.dart';
@@ -197,6 +198,13 @@ class _LivePageState extends State<LivePage> {
       return;
     }
 
+    // Never create a regular room while presenting it as a PK Battle.
+    // PK matchmaking/acceptance and server settlement must be connected first.
+    if (effectiveMode == 'pk_battle') {
+      _showMessage('PK Battle matchmaking is being connected. Please start LIVE or MULTIPLE GUEST for now.');
+      return;
+    }
+
     final enteredTitle = titleController.text.trim();
 
     if (isStarting) return;
@@ -283,7 +291,11 @@ class _LivePageState extends State<LivePage> {
         'microphoneMuted': _previewMicrophoneMuted,
         'cameraLensDirection': _availableCameras[_previewCameraIndex].lensDirection.name,
         'liveMode': effectiveMode,
+        'roomType': effectiveMode == 'premium' ? 'Premium' : (effectiveMode == 'multi_guest' ? 'Multiple Guest' : 'Public'),
+        'premiumEntryEnabled': false,
+        'premiumEntryPrice': 0,
         'multiGuestEnabled': effectiveMode == 'multi_guest',
+        'maxGuestCount': effectiveMode == 'multi_guest' ? 5 : 0,
         'createdAt': FieldValue.serverTimestamp(),
         'seats': seats,
       });
@@ -294,6 +306,17 @@ class _LivePageState extends State<LivePage> {
         activeRoomId = roomRef.id;
         titleController.text = effectiveTitle;
       });
+
+      if (effectiveMode == 'premium') {
+        // Configure the host's coin entry price before viewers can enter.
+        await Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => PremiumEntryPage(roomId: roomRef.id),
+          ),
+        );
+        if (!mounted) return;
+      }
 
       _showMessage('Your live room has been created. Connecting camera and microphone…');
       await _openActiveRoom();
