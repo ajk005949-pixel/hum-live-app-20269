@@ -11,7 +11,6 @@ import '../widgets/live_camera_preview.dart';
 import '../widgets/live_setup_prompts.dart';
 import '../widgets/live_setup_controls.dart';
 import '../widgets/live_mode_selector.dart';
-import '../widgets/live_setup_theme.dart';
 
 class LivePage extends StatefulWidget {
   const LivePage({super.key});
