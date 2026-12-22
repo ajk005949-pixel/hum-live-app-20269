@@ -23,6 +23,7 @@ class LivePage extends StatefulWidget {
 
 class _LivePageState extends State<LivePage> {
   final TextEditingController titleController = TextEditingController();
+  final FocusNode _titleFocusNode = FocusNode();
 
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -50,7 +51,26 @@ class _LivePageState extends State<LivePage> {
   @override
   void initState() {
     super.initState();
+    _titleFocusNode.addListener(_handleTitleFocusChange);
     _findMyActiveRoom();
+  }
+
+  void _handleTitleFocusChange() {
+    if (!_titleFocusNode.hasFocus) _persistLiveTitlePreference();
+  }
+
+  Future<void> _persistLiveTitlePreference() async {
+    final user = _auth.currentUser;
+    final title = titleController.text.trim();
+    if (user == null || title.isEmpty) return;
+    try {
+      await _firestore.collection('users').doc(user.uid).set({
+        'liveTitlePreference': title,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+    } catch (error) {
+      debugPrint('Live title preference save error: $error');
+    }
   }
 
   Future<void> _prepareCameraPreview() async {
@@ -183,6 +203,9 @@ class _LivePageState extends State<LivePage> {
           roomId: roomId,
           isHost: true,
           initialMicrophoneMuted: _previewMicrophoneMuted,
+          initialCameraEffect: selectedCameraEffect,
+          initialBeautyPreset: _beautyPreset,
+          initialSticker: _selectedSticker,
         ),
       ),
     );
@@ -254,18 +277,13 @@ class _LivePageState extends State<LivePage> {
               .toString();
 
       final country = (userData['country'] ?? 'Not set').toString();
-      final savedTitle = (userData['liveTitlePreference'] ?? userData['name'] ?? hostName).toString().trim();
-      final effectiveTitle = enteredTitle.isNotEmpty ? enteredTitle : savedTitle;
-      if (effectiveTitle.isEmpty) {
-        _showMessage('Your profile name is missing. Please update your profile once.');
-        return;
-      }
-      if ((userData['liveTitlePreference'] ?? '').toString().trim().isEmpty) {
-        await _firestore.collection('users').doc(user.uid).set({
-          'liveTitlePreference': effectiveTitle,
-          'updatedAt': FieldValue.serverTimestamp(),
-        }, SetOptions(merge: true));
-      }
+      final savedTitle = (userData['liveTitlePreference'] ?? '').toString().trim();
+      final profileTitle = (userData['name'] ?? user.displayName ?? 'HUM LIVE User').toString().trim();
+      final effectiveTitle = enteredTitle.isNotEmpty
+          ? enteredTitle
+          : (savedTitle.isNotEmpty ? savedTitle : (profileTitle.isNotEmpty ? profileTitle : 'HUM LIVE'));
+      // A blank title is valid; only a non-empty user-entered title is persisted.
+      if (enteredTitle.isNotEmpty) await _persistLiveTitlePreference();
 
       // Release the pre-live camera before Agora opens its own camera session.
       await _releasePreviewCamera();
@@ -288,6 +306,8 @@ class _LivePageState extends State<LivePage> {
         'country': country,
         'status': 'live',
         'cameraEffect': selectedCameraEffect,
+        'beautyPreset': _beautyPreset,
+        'activeSticker': _selectedSticker,
         'microphoneMuted': _previewMicrophoneMuted,
         'cameraLensDirection': _availableCameras[_previewCameraIndex].lensDirection.name,
         'liveMode': effectiveMode,
@@ -332,7 +352,7 @@ class _LivePageState extends State<LivePage> {
       await _openActiveRoom();
     } catch (e) {
       await _releasePreviewCamera();
-      _showMessage('Could not start live. Please try again.');
+      _showMessage('Could not start live: ${e.toString().replaceFirst('Exception: ', '')}');
       debugPrint('Start live error: $e');
     } finally {
       if (mounted) {
@@ -397,6 +417,8 @@ class _LivePageState extends State<LivePage> {
   @override
   void dispose() {
     _previewController?.dispose();
+    _titleFocusNode.removeListener(_handleTitleFocusChange);
+    _titleFocusNode.dispose();
     titleController.dispose();
     super.dispose();
   }
@@ -577,7 +599,14 @@ class _LivePageState extends State<LivePage> {
                     ),
                     const SizedBox(height: 12),
                     TextField(
-                      controller: titleController, enabled: !isLive && !isStarting,
+                      controller: titleController,
+                      focusNode: _titleFocusNode,
+                      enabled: !isLive && !isStarting,
+                      onSubmitted: (_) => _persistLiveTitlePreference(),
+                      onEditingComplete: () async {
+                        await _persistLiveTitlePreference();
+                        _titleFocusNode.unfocus();
+                      },
                       style: const TextStyle(color: Colors.white, fontSize: 14),
                       decoration: InputDecoration(
                         hintText: 'Enter your live title', hintStyle: const TextStyle(color: Colors.white70),
