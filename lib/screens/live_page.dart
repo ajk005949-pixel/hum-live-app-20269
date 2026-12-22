@@ -309,13 +309,23 @@ class _LivePageState extends State<LivePage> {
 
       if (effectiveMode == 'premium') {
         // Configure the host's coin entry price before viewers can enter.
-        await Navigator.push(
+        final premiumConfigured = await Navigator.push<bool>(
           context,
           MaterialPageRoute(
             builder: (_) => PremiumEntryPage(roomId: roomRef.id),
           ),
         );
         if (!mounted) return;
+        if (premiumConfigured != true) {
+          await roomRef.update({
+            'status': 'ended',
+            'endedAt': FieldValue.serverTimestamp(),
+            'endReason': 'premium_setup_cancelled',
+          });
+          setState(() => activeRoomId = null);
+          _showMessage('Premium setup was not completed, so the room was not started.');
+          return;
+        }
       }
 
       _showMessage('Your live room has been created. Connecting camera and microphone…');
