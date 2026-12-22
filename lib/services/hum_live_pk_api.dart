@@ -50,6 +50,16 @@ class HumLivePkApi {
     return data;
   }
 
+  Future<Map<String, dynamic>> changeLiveMode({
+    required String roomId,
+    required String mode,
+    int? premiumEntryPrice,
+  }) => _post('/api/live-room/mode', {
+        'roomId': roomId,
+        'mode': mode,
+        if (premiumEntryPrice != null) 'premiumEntryPrice': premiumEntryPrice,
+      });
+
   Future<Map<String, dynamic>> invite({
     required String roomId,
     required String targetUserId,
