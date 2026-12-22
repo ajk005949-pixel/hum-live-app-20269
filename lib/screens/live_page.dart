@@ -392,6 +392,58 @@ class _LivePageState extends State<LivePage> {
     }
   }
 
+  Future<void> _showCameraEffectOptions() async {
+    const effects = ['Natural', 'Bright', 'Warm', 'Cool'];
+    final selected = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: const Color(0xFF211B2D),
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Camera Filter', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 12),
+            Wrap(spacing: 8, children: effects.map((effect) => ChoiceChip(
+              label: Text(effect), selected: selectedCameraEffect == effect,
+              onSelected: (_) => Navigator.pop(sheetContext, effect),
+            )).toList()),
+            const SizedBox(height: 8),
+            const Text('Selected filter is saved with the live room settings.', style: TextStyle(color: Colors.white70, fontSize: 12)),
+          ]),
+        ),
+      ),
+    );
+    if (selected != null && mounted) setState(() => selectedCameraEffect = selected);
+  }
+
+  Future<void> _showBeautyOptions() async {
+    const options = ['Off', 'Soft', 'Smooth', 'Glow'];
+    final selected = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: const Color(0xFF211B2D),
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Beauty & Stickers', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            const Text('Choose a beauty preset for your live-room settings.', style: TextStyle(color: Colors.white70)),
+            const SizedBox(height: 12),
+            Wrap(spacing: 8, children: options.map((option) => ChoiceChip(
+              label: Text(option), selected: selectedCameraEffect == 'Beauty: $option',
+              onSelected: (_) => Navigator.pop(sheetContext, option),
+            )).toList()),
+            const SizedBox(height: 8),
+            const Text('Visual face effects require a compatible camera-effects engine; this selector does not apply a visual filter yet.', style: TextStyle(color: Colors.amberAccent, fontSize: 12)),
+          ]),
+        ),
+      ),
+    );
+    if (selected != null && mounted) {
+      setState(() => selectedCameraEffect = selected == 'Off' ? 'Natural' : 'Beauty: $selected');
+    }
+  }
+
   void _showOfficialTalentInfo() {
     showDialog<void>(
       context: context,
@@ -574,8 +626,13 @@ class _LivePageState extends State<LivePage> {
                       child: Row(children: [
                         _cameraAction(icon: Icons.flip_camera_android, label: 'Switch Camera',
                           onPressed: isLive || isStarting ? null : _switchPreviewCamera),
-                        _cameraAction(icon: Icons.face_retouching_natural, label: 'Sticker/Beauty',
-                          onPressed: isLive || isStarting ? null : () => _showMessage('Beauty and sticker effects will be available here.')),
+                        _cameraAction(icon: Icons.timer_outlined,
+                          label: _startDelaySeconds == 0 ? 'Timer' : '${_startDelaySeconds}s',
+                          onPressed: isLive || isStarting ? null : _showTimerOptions),
+                        _cameraAction(icon: Icons.filter_alt_outlined, label: selectedCameraEffect,
+                          onPressed: isLive || isStarting ? null : _showCameraEffectOptions),
+                        _cameraAction(icon: Icons.face_retouching_natural, label: 'Beauty',
+                          onPressed: isLive || isStarting ? null : _showBeautyOptions),
                         Expanded(child: TextButton(
                           onPressed: _checkingConnection ? null : _checkConnectionSpeed,
                           style: TextButton.styleFrom(foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 2)),
