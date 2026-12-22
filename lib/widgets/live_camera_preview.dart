@@ -9,6 +9,7 @@ class LiveCameraPreview extends StatelessWidget {
     required this.ready,
     required this.loading,
     required this.controller,
+    required this.cameraEffect,
     required this.sticker,
     required this.microphoneMuted,
     required this.onEnable,
@@ -20,6 +21,7 @@ class LiveCameraPreview extends StatelessWidget {
   final bool ready;
   final bool loading;
   final CameraController? controller;
+  final String cameraEffect;
   final String sticker;
   final bool microphoneMuted;
   final VoidCallback onEnable;
@@ -30,7 +32,34 @@ class LiveCameraPreview extends StatelessWidget {
     final camera = CameraPreview(controller!);
     // Preview filters are intentionally local to this setup canvas. The
     // Agora room applies its own supported effects after the room is joined.
-    return camera;
+    switch (cameraEffect) {
+      case 'Bright':
+        return ColorFiltered(
+          colorFilter: const ColorFilter.matrix(<double>[
+            1.12, 0, 0, 0, 8, 0, 1.12, 0, 0, 8,
+            0, 0, 1.12, 0, 8, 0, 0, 0, 1, 0,
+          ]),
+          child: camera,
+        );
+      case 'Warm':
+        return ColorFiltered(
+          colorFilter: const ColorFilter.matrix(<double>[
+            1.08, 0, 0, 0, 8, 0, 1, 0, 0, 0,
+            0, 0, 0.90, 0, 0, 0, 0, 0, 1, 0,
+          ]),
+          child: camera,
+        );
+      case 'Cool':
+        return ColorFiltered(
+          colorFilter: const ColorFilter.matrix(<double>[
+            0.92, 0, 0, 0, 0, 0, 1, 0, 0, 0,
+            0, 0, 1.10, 0, 8, 0, 0, 0, 1, 0,
+          ]),
+          child: camera,
+        );
+      default:
+        return camera;
+    }
   }
 
   @override
