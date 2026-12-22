@@ -32,8 +32,6 @@ class LiveCameraPreview extends StatelessWidget {
 
   Widget _filteredCamera() {
     final camera = CameraPreview(controller!);
-    // Preview filters are intentionally local to this setup canvas. The
-    // Agora room applies its own supported effects after the room is joined.
     Widget filtered;
     switch (cameraEffect) {
       case 'Bright':
@@ -44,25 +42,29 @@ class LiveCameraPreview extends StatelessWidget {
           ]),
           child: camera,
         );
+        break;
       case 'Warm':
-        return ColorFiltered(
+        filtered = ColorFiltered(
           colorFilter: const ColorFilter.matrix(<double>[
             1.08, 0, 0, 0, 8, 0, 1, 0, 0, 0,
             0, 0, 0.90, 0, 0, 0, 0, 0, 1, 0,
           ]),
           child: camera,
         );
+        break;
       case 'Cool':
-        return ColorFiltered(
+        filtered = ColorFiltered(
           colorFilter: const ColorFilter.matrix(<double>[
             0.92, 0, 0, 0, 0, 0, 1, 0, 0, 0,
             0, 0, 1.10, 0, 8, 0, 0, 0, 1, 0,
           ]),
           child: camera,
         );
+        break;
       default:
         filtered = camera;
     }
+    // These are restrained preview tone adjustments, not AI face retouching.
     switch (beautyPreset) {
       case 'Soft':
         return ColorFiltered(
