@@ -44,7 +44,6 @@ export async function transitionLiveRoomMode({ uid, roomId, mode, premiumEntryPr
   if (!tx?.transaction) throw new Error("Firestore transaction could not start.");
   try {
     const names = [name];
-    const battleName = typeof roomId === "string" ? null : null;
     const rows = await batchGetFirestoreDocuments(env, accessToken, names, tx.transaction);
     const doc = rows.find((row) => row?.found?.name === name)?.found;
     const room = decodeDoc(doc);
