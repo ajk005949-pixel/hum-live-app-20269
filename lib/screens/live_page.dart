@@ -565,7 +565,6 @@ class _LivePageState extends State<LivePage> {
                       sticker: _selectedSticker,
                       microphoneMuted: _previewMicrophoneMuted,
                       onEnable: _prepareCameraPreview,
-                      onSwitchCamera: _switchPreviewCamera,
                       onToggleMicrophone: _togglePreviewMicrophone,
                     ),
                     const SizedBox(height: 12),
