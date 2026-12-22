@@ -482,7 +482,7 @@ export default {
 
     try {
       if (!env.AGORA_APP_ID || !env.AGORA_APP_CERTIFICATE || !env.FIREBASE_PROJECT_ID) {
-        return json({ error: "Worker configuration is incomplete." }, 500);
+        return json({ error: "Worker configuration is incomplete.", code: "worker_configuration_incomplete" }, 503);
       }
 
       const { uid, idToken } = await verifyFirebaseToken(request, env);
