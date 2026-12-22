@@ -917,6 +917,19 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
     }
   }
 
+  Future<void> _selectCameraEffect(String effect) async {
+    final engine = _engine;
+    if (engine == null || !_joined) return;
+    await _applyCameraEffect(engine, effect);
+    if (!mounted) return;
+    setState(() => _cameraEffectName = effect);
+    try {
+      await _roomRef.update({'cameraEffect': effect});
+    } catch (error) {
+      debugPrint('Could not persist camera effect: $error');
+    }
+  }
+
   Widget _hostModeControls() {
     const modes = [
       ('standard', 'LIVE', Icons.videocam),
@@ -962,9 +975,9 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
       children: [
         _cameraToolButton(Icons.cameraswitch, 'Switch Camera', _joined ? _switchCamera : null),
         const SizedBox(height: 7),
-        _cameraToolButton(Icons.filter_alt, 'Filter', _joined ? () => _applyCameraEffect(_engine!, _cameraEffectName == 'Bright' ? 'Natural' : 'Bright') : null),
+        _cameraToolButton(Icons.filter_alt, 'Filter', _joined ? () => _applyCameraEffect(_engine!, _selectCameraEffect(_cameraEffectName == 'Bright' ? 'Natural' : 'Bright')) : null),
         const SizedBox(height: 7),
-        _cameraToolButton(Icons.face_retouching_natural, 'Beauty', _joined ? () => _applyCameraEffect(_engine!, _cameraEffectName == 'Beauty' ? 'Natural' : 'Beauty') : null),
+        _cameraToolButton(Icons.face_retouching_natural, 'Beauty', _joined ? () => _applyCameraEffect(_engine!, _selectCameraEffect(_cameraEffectName == 'Beauty' ? 'Natural' : 'Beauty')) : null),
       ],
     ),
   );
