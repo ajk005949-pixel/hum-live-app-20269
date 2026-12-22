@@ -32,6 +32,8 @@ class _LivePageState extends State<LivePage> {
   bool isEnding = false;
   String? activeRoomId;
   String selectedCameraEffect = 'Natural';
+  String _beautyPreset = 'Off';
+  String _selectedSticker = '';
   String selectedLiveMode = 'standard';
   int _startDelaySeconds = 0;
   bool _showAvatarPrompt = true;
@@ -417,7 +419,7 @@ class _LivePageState extends State<LivePage> {
   }
 
   Future<void> _showBeautyOptions() async {
-    const options = ['Off', 'Soft', 'Smooth', 'Glow'];
+    const presets = ['Off', 'Soft', 'Smooth', 'Glow'];
     final selected = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: const Color(0xFF211B2D),
@@ -425,22 +427,62 @@ class _LivePageState extends State<LivePage> {
         child: Padding(
           padding: const EdgeInsets.all(18),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Beauty & Stickers', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 8),
-            const Text('Choose a beauty preset for your live-room settings.', style: TextStyle(color: Colors.white70)),
+            const Text('Beauty Presets', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
             const SizedBox(height: 12),
-            Wrap(spacing: 8, children: options.map((option) => ChoiceChip(
-              label: Text(option), selected: selectedCameraEffect == 'Beauty: $option',
-              onSelected: (_) => Navigator.pop(sheetContext, option),
+            Wrap(spacing: 8, children: presets.map((preset) => ChoiceChip(
+              label: Text(preset), selected: _beautyPreset == preset,
+              onSelected: (_) => Navigator.pop(sheetContext, preset),
             )).toList()),
             const SizedBox(height: 8),
-            const Text('Visual face effects require a compatible camera-effects engine; this selector does not apply a visual filter yet.', style: TextStyle(color: Colors.amberAccent, fontSize: 12)),
+            const Text('These are preview tone presets. Advanced face retouching needs a dedicated camera-effects engine.', style: TextStyle(color: Colors.white70, fontSize: 12)),
           ]),
         ),
       ),
     );
-    if (selected != null && mounted) {
-      setState(() => selectedCameraEffect = selected == 'Off' ? 'Natural' : 'Beauty: $selected');
+    if (selected != null && mounted) setState(() => _beautyPreset = selected);
+  }
+
+  Future<void> _showStickerOptions() async {
+    const stickers = ['', '❤️', '✨', '😎', '👑', '🌸', '🔥'];
+    final selected = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: const Color(0xFF211B2D),
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Live Stickers', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 12),
+            Wrap(spacing: 12, children: stickers.map((sticker) => InkWell(
+              onTap: () => Navigator.pop(sheetContext, sticker),
+              child: Container(width: 48, height: 48, alignment: Alignment.center,
+                decoration: BoxDecoration(color: _selectedSticker == sticker ? const Color(0xFFEA4CCB) : Colors.white12, borderRadius: BorderRadius.circular(12)),
+                child: Text(sticker.isEmpty ? 'Off' : sticker, style: const TextStyle(fontSize: 25))),
+            )).toList()),
+          ]),
+        ),
+      ),
+    );
+    if (selected != null && mounted) setState(() => _selectedSticker = selected);
+  }
+
+  Widget _filteredPreview() {
+    final child = CameraPreview(_previewController!);
+    switch (selectedCameraEffect) {
+      case 'Bright':
+        return ColorFiltered(colorFilter: const ColorFilter.matrix(<double>[
+          1.12,0,0,0,8, 0,1.12,0,0,8, 0,0,1.12,0,8, 0,0,0,1,0,
+        ]), child: child);
+      case 'Warm':
+        return ColorFiltered(colorFilter: const ColorFilter.matrix(<double>[
+          1.08,0,0,0,8, 0,1.0,0,0,0, 0,0,0.90,0,0, 0,0,0,1,0,
+        ]), child: child);
+      case 'Cool':
+        return ColorFiltered(colorFilter: const ColorFilter.matrix(<double>[
+          0.92,0,0,0,0, 0,1.0,0,0,0, 0,0,1.10,0,8, 0,0,0,1,0,
+        ]), child: child);
+      default:
+        return child;
     }
   }
 
@@ -597,7 +639,7 @@ class _LivePageState extends State<LivePage> {
                       decoration: BoxDecoration(color: const Color(0xFF211B2D), borderRadius: BorderRadius.circular(16)),
                       child: Stack(fit: StackFit.expand, children: [
                         if (_previewReady && _previewController != null)
-                          CameraPreview(_previewController!)
+                          _filteredPreview()
                         else
                           Center(child: _previewLoading
                             ? const CircularProgressIndicator(color: Color(0xFFEA4CCB))
@@ -610,6 +652,8 @@ class _LivePageState extends State<LivePage> {
                                   style: FilledButton.styleFrom(backgroundColor: const Color(0xFFEA4CCB), foregroundColor: Colors.white),
                                   child: const Text('Enable Camera')),
                               ])),
+                        if (_selectedSticker.isNotEmpty)
+                          Positioned(top: 18, left: 0, right: 0, child: Center(child: Text(_selectedSticker, style: const TextStyle(fontSize: 48, shadows: [Shadow(color: Colors.black54, blurRadius: 8)])))),
                         Positioned(top: 10, right: 10, child: IconButton.filled(
                           tooltip: 'Switch front/rear camera', onPressed: _previewLoading ? null : _switchPreviewCamera,
                           icon: const Icon(Icons.flip_camera_android))),
@@ -633,6 +677,8 @@ class _LivePageState extends State<LivePage> {
                           onPressed: isLive || isStarting ? null : _showCameraEffectOptions),
                         _cameraAction(icon: Icons.face_retouching_natural, label: 'Beauty',
                           onPressed: isLive || isStarting ? null : _showBeautyOptions),
+                        _cameraAction(icon: Icons.emoji_emotions_outlined, label: 'Sticker',
+                          onPressed: isLive || isStarting ? null : _showStickerOptions),
                         Expanded(child: TextButton(
                           onPressed: _checkingConnection ? null : _checkConnectionSpeed,
                           style: TextButton.styleFrom(foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 2)),
