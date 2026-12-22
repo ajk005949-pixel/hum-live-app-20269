@@ -381,7 +381,7 @@ class _LivePageState extends State<LivePage> {
       if (response.statusCode == 204 || response.statusCode == 200) {
         final ms = watch.elapsedMilliseconds;
         final quality = ms < 250 ? 'Good' : ms < 600 ? 'Fair' : 'Slow';
-        if (mounted) setState(() => _connectionLabel = '$quality · \${ms}ms');
+        if (mounted) setState(() => _connectionLabel = '$quality · ${ms}ms');
       } else {
         if (mounted) setState(() => _connectionLabel = 'Network available');
       }
