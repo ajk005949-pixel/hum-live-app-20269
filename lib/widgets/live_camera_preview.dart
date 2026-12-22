@@ -10,6 +10,7 @@ class LiveCameraPreview extends StatelessWidget {
     required this.loading,
     required this.controller,
     required this.cameraEffect,
+    required this.beautyPreset,
     required this.sticker,
     required this.microphoneMuted,
     required this.onEnable,
@@ -22,6 +23,7 @@ class LiveCameraPreview extends StatelessWidget {
   final bool loading;
   final CameraController? controller;
   final String cameraEffect;
+  final String beautyPreset;
   final String sticker;
   final bool microphoneMuted;
   final VoidCallback onEnable;
@@ -32,9 +34,10 @@ class LiveCameraPreview extends StatelessWidget {
     final camera = CameraPreview(controller!);
     // Preview filters are intentionally local to this setup canvas. The
     // Agora room applies its own supported effects after the room is joined.
+    Widget filtered;
     switch (cameraEffect) {
       case 'Bright':
-        return ColorFiltered(
+        filtered = ColorFiltered(
           colorFilter: const ColorFilter.matrix(<double>[
             1.12, 0, 0, 0, 8, 0, 1.12, 0, 0, 8,
             0, 0, 1.12, 0, 8, 0, 0, 0, 1, 0,
@@ -58,7 +61,35 @@ class LiveCameraPreview extends StatelessWidget {
           child: camera,
         );
       default:
-        return camera;
+        filtered = camera;
+    }
+    switch (beautyPreset) {
+      case 'Soft':
+        return ColorFiltered(
+          colorFilter: const ColorFilter.matrix(<double>[
+            1.025, 0, 0, 0, 3, 0, 1.025, 0, 0, 3,
+            0, 0, 1.025, 0, 3, 0, 0, 0, 1, 0,
+          ]),
+          child: filtered,
+        );
+      case 'Glow':
+        return ColorFiltered(
+          colorFilter: const ColorFilter.matrix(<double>[
+            1.05, 0, 0, 0, 6, 0, 1.04, 0, 0, 4,
+            0, 0, 1.02, 0, 2, 0, 0, 0, 1, 0,
+          ]),
+          child: filtered,
+        );
+      case 'Smooth':
+        return ColorFiltered(
+          colorFilter: const ColorFilter.matrix(<double>[
+            1.015, 0, 0, 0, 5, 0, 1.015, 0, 0, 5,
+            0, 0, 1.015, 0, 5, 0, 0, 0, 1, 0,
+          ]),
+          child: filtered,
+        );
+      default:
+        return filtered;
     }
   }
 
