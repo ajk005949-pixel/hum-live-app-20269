@@ -7,6 +7,11 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:http/http.dart' as http;
 import '../main.dart';
 import 'live_room_page.dart';
+import '../widgets/live_camera_preview.dart';
+import '../widgets/live_setup_prompts.dart';
+import '../widgets/live_setup_controls.dart';
+import '../widgets/live_mode_selector.dart';
+import '../widgets/live_setup_theme.dart';
 
 class LivePage extends StatefulWidget {
   const LivePage({super.key});
@@ -349,30 +354,6 @@ class _LivePageState extends State<LivePage> {
     );
   }
 
-  Widget _cameraAction({
-    required IconData icon,
-    required String label,
-    required VoidCallback? onPressed,
-  }) {
-    return Expanded(
-      child: TextButton(
-        onPressed: onPressed,
-        style: TextButton.styleFrom(
-          foregroundColor: Colors.white,
-          padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 3),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 23),
-            const SizedBox(height: 4),
-            Text(label, style: const TextStyle(fontSize: 11)),
-          ],
-        ),
-      ),
-    );
-  }
-
   Future<void> _checkConnectionSpeed() async {
     if (_checkingConnection) return;
     setState(() { _checkingConnection = true; _connectionLabel = 'Checking…'; });
@@ -466,26 +447,6 @@ class _LivePageState extends State<LivePage> {
     if (selected != null && mounted) setState(() => _selectedSticker = selected);
   }
 
-  Widget _filteredPreview() {
-    final child = CameraPreview(_previewController!);
-    switch (selectedCameraEffect) {
-      case 'Bright':
-        return ColorFiltered(colorFilter: const ColorFilter.matrix(<double>[
-          1.12,0,0,0,8, 0,1.12,0,0,8, 0,0,1.12,0,8, 0,0,0,1,0,
-        ]), child: child);
-      case 'Warm':
-        return ColorFiltered(colorFilter: const ColorFilter.matrix(<double>[
-          1.08,0,0,0,8, 0,1.0,0,0,0, 0,0,0.90,0,0, 0,0,0,1,0,
-        ]), child: child);
-      case 'Cool':
-        return ColorFiltered(colorFilter: const ColorFilter.matrix(<double>[
-          0.92,0,0,0,0, 0,1.0,0,0,0, 0,0,1.10,0,8, 0,0,0,1,0,
-        ]), child: child);
-      default:
-        return child;
-    }
-  }
-
   void _showOfficialTalentInfo() {
     showDialog<void>(
       context: context,
@@ -493,32 +454,6 @@ class _LivePageState extends State<LivePage> {
         title: const Text('Official Talent'),
         content: const Text('Official Talent access is managed by HUM LIVE. Please contact your agency or HUM LIVE support for eligibility and onboarding.'),
         actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Close'))],
-      ),
-    );
-  }
-
-  Widget _referenceModeTab(String value, String label, IconData icon, bool isLive) {
-    final selected = selectedLiveMode == value;
-    return Expanded(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: isLive || isStarting ? null : () => setState(() => selectedLiveMode = value),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 2),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 21, color: selected ? Colors.white : Colors.white60),
-              const SizedBox(height: 5),
-              Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: selected ? Colors.white : Colors.white60, fontSize: 10,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500)),
-              const SizedBox(height: 5),
-              AnimatedContainer(duration: const Duration(milliseconds: 180), height: 3, width: selected ? 28 : 0,
-                decoration: BoxDecoration(color: const Color(0xFFEA4CCB), borderRadius: BorderRadius.circular(3))),
-            ],
-          ),
-        ),
       ),
     );
   }
@@ -564,63 +499,14 @@ class _LivePageState extends State<LivePage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (_showAvatarPrompt)
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(color: const Color(0xFF100D19), borderRadius: BorderRadius.circular(15)),
-                        child: Row(
-                          children: [
-                            InkWell(
-                              borderRadius: BorderRadius.circular(12),
-                              onTap: () => _showMessage('Change your avatar from your HUM LIVE Profile.'),
-                              child: Container(
-                                width: 88, height: 94,
-                                decoration: BoxDecoration(color: const Color(0xFFECEAF0), borderRadius: BorderRadius.circular(10)),
-                                child: const Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                                  Icon(Icons.account_circle_outlined, size: 48, color: Color(0xFF8E8798)),
-                                  SizedBox(height: 4),
-                                  Text('Change Avatar', style: TextStyle(color: Color(0xFF4C4653), fontSize: 10, fontWeight: FontWeight.w600)),
-                                ]),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                                decoration: BoxDecoration(
-                                  gradient: const LinearGradient(colors: [Color(0xFFCE39E8), Color(0xFF8A22F5)]),
-                                  borderRadius: BorderRadius.circular(12)),
-                                child: const Text('Upload an avatar so viewers can recognize you in HUM LIVE discovery.',
-                                  style: TextStyle(color: Colors.white, fontSize: 13, height: 1.25)),
-                              ),
-                            ),
-                            IconButton(tooltip: 'Hide avatar reminder', onPressed: () => setState(() => _showAvatarPrompt = false),
-                              icon: const Icon(Icons.close, color: Colors.white70, size: 19)),
-                          ],
-                        ),
-                      ),
-                    if (_showAvatarPrompt) const SizedBox(height: 10),
-                    if (_showGradeCard)
-                      InkWell(
-                        borderRadius: BorderRadius.circular(14),
-                        onTap: () => _showMessage('Your HUM LIVE exposure grade and eligibility will appear here.'),
-                        child: Container(
-                          width: 190, padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(color: const Color(0xFF100D19), borderRadius: BorderRadius.circular(14)),
-                          child: Row(children: [
-                            const CircleAvatar(radius: 16, backgroundColor: Color(0xFF343044),
-                              child: Icon(Icons.stars_rounded, color: Color(0xFFFFD36B), size: 19)),
-                            const SizedBox(width: 8),
-                            const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              Text('No Grade', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12)),
-                              SizedBox(height: 5),
-                              Text('Get Higher Grade for More Exposure', style: TextStyle(color: Colors.white, fontSize: 12, height: 1.2)),
-                            ])),
-                            IconButton(tooltip: 'Hide grade card', onPressed: () => setState(() => _showGradeCard = false),
-                              icon: const Icon(Icons.close, color: Colors.white54, size: 16)),
-                          ]),
-                        ),
-                      ),
+                    LiveSetupPrompts(
+                      showAvatarPrompt: _showAvatarPrompt,
+                      showGradeCard: _showGradeCard,
+                      onAvatarTap: () => _showMessage('Change your avatar from your HUM LIVE Profile.'),
+                      onHideAvatar: () => setState(() => _showAvatarPrompt = false),
+                      onGradeTap: () => _showMessage('Your HUM LIVE exposure grade and eligibility will appear here.'),
+                      onHideGrade: () => setState(() => _showGradeCard = false),
+                    ),
                     const SizedBox(height: 12),
                     TextField(
                       controller: titleController, enabled: !isLive && !isStarting,
@@ -634,63 +520,31 @@ class _LivePageState extends State<LivePage> {
                       ),
                     ),
                     const SizedBox(height: 10),
-                    Container(
-                      height: previewHeight, clipBehavior: Clip.antiAlias,
-                      decoration: BoxDecoration(color: const Color(0xFF211B2D), borderRadius: BorderRadius.circular(16)),
-                      child: Stack(fit: StackFit.expand, children: [
-                        if (_previewReady && _previewController != null)
-                          _filteredPreview()
-                        else
-                          Center(child: _previewLoading
-                            ? const CircularProgressIndicator(color: Color(0xFFEA4CCB))
-                            : Column(mainAxisSize: MainAxisSize.min, children: [
-                                const Icon(Icons.videocam_outlined, color: Colors.white54, size: 52),
-                                const SizedBox(height: 8),
-                                const Text('Your camera preview', style: TextStyle(color: Colors.white70, fontSize: 14)),
-                                const SizedBox(height: 10),
-                                FilledButton(onPressed: _prepareCameraPreview,
-                                  style: FilledButton.styleFrom(backgroundColor: const Color(0xFFEA4CCB), foregroundColor: Colors.white),
-                                  child: const Text('Enable Camera')),
-                              ])),
-                        if (_selectedSticker.isNotEmpty)
-                          Positioned(top: 18, left: 0, right: 0, child: Center(child: Text(_selectedSticker, style: const TextStyle(fontSize: 48, shadows: [Shadow(color: Colors.black54, blurRadius: 8)])))),
-                        Positioned(top: 10, right: 10, child: IconButton.filled(
-                          tooltip: 'Switch front/rear camera', onPressed: _previewLoading ? null : _switchPreviewCamera,
-                          icon: const Icon(Icons.flip_camera_android))),
-                        Positioned(left: 10, bottom: 10, child: IconButton.filled(
-                          tooltip: _previewMicrophoneMuted ? 'Unmute microphone' : 'Mute microphone',
-                          onPressed: _previewLoading ? null : _togglePreviewMicrophone,
-                          icon: Icon(_previewMicrophoneMuted ? Icons.mic_off : Icons.mic))),
-                      ]),
+                    LiveCameraPreview(
+                      height: previewHeight,
+                      ready: _previewReady,
+                      loading: _previewLoading,
+                      controller: _previewController,
+                      cameraEffect: selectedCameraEffect,
+                      sticker: _selectedSticker,
+                      microphoneMuted: _previewMicrophoneMuted,
+                      onEnable: _prepareCameraPreview,
+                      onSwitchCamera: _switchPreviewCamera,
+                      onToggleMicrophone: _togglePreviewMicrophone,
                     ),
                     const SizedBox(height: 12),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
-                      decoration: BoxDecoration(color: const Color(0xFF292336), borderRadius: BorderRadius.circular(14)),
-                      child: Row(children: [
-                        _cameraAction(icon: Icons.flip_camera_android, label: 'Switch Camera',
-                          onPressed: isLive || isStarting ? null : _switchPreviewCamera),
-                        _cameraAction(icon: Icons.timer_outlined,
-                          label: _startDelaySeconds == 0 ? 'Timer' : '${_startDelaySeconds}s',
-                          onPressed: isLive || isStarting ? null : _showTimerOptions),
-                        _cameraAction(icon: Icons.filter_alt_outlined, label: selectedCameraEffect,
-                          onPressed: isLive || isStarting ? null : _showCameraEffectOptions),
-                        _cameraAction(icon: Icons.face_retouching_natural, label: 'Beauty',
-                          onPressed: isLive || isStarting ? null : _showBeautyOptions),
-                        _cameraAction(icon: Icons.emoji_emotions_outlined, label: 'Sticker',
-                          onPressed: isLive || isStarting ? null : _showStickerOptions),
-                        Expanded(child: TextButton(
-                          onPressed: _checkingConnection ? null : _checkConnectionSpeed,
-                          style: TextButton.styleFrom(foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 2)),
-                          child: Column(mainAxisSize: MainAxisSize.min, children: [
-                            _checkingConnection
-                              ? const SizedBox(width: 23, height: 23, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                              : const Icon(Icons.speed, size: 23),
-                            const SizedBox(height: 4),
-                            Text(_connectionLabel, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10)),
-                          ]),
-                        )),
-                      ]),
+                    LiveSetupControls(
+                      enabled: !isLive && !isStarting,
+                      timerLabel: _startDelaySeconds == 0 ? 'Timer' : '${_startDelaySeconds}s',
+                      filterLabel: selectedCameraEffect,
+                      connectionLabel: _connectionLabel,
+                      checkingConnection: _checkingConnection,
+                      onSwitchCamera: _switchPreviewCamera,
+                      onTimer: _showTimerOptions,
+                      onFilter: _showCameraEffectOptions,
+                      onBeauty: _showBeautyOptions,
+                      onSticker: _showStickerOptions,
+                      onConnection: _checkConnectionSpeed,
                     ),
                     const SizedBox(height: 14),
                     Row(children: [
@@ -720,15 +574,10 @@ class _LivePageState extends State<LivePage> {
                         'Allow camera and microphone access before going live.', textAlign: TextAlign.center,
                         style: TextStyle(color: Colors.white60, fontSize: 11))),
                     const SizedBox(height: 12),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 3),
-                      decoration: BoxDecoration(color: const Color(0xFF211B2D), borderRadius: BorderRadius.circular(15)),
-                      child: Row(children: [
-                        _referenceModeTab('standard', 'LIVE', Icons.videocam, isLive),
-                        _referenceModeTab('premium', 'PREMIUM', Icons.workspace_premium, isLive),
-                        _referenceModeTab('pk_battle', 'PK BATTLE', Icons.sports_mma, isLive),
-                        _referenceModeTab('multi_guest', 'MULTIPLE GUEST', Icons.groups, isLive),
-                      ]),
+                    LiveModeSelector(
+                      selectedMode: selectedLiveMode,
+                      enabled: !isLive && !isStarting,
+                      onChanged: (mode) => setState(() => selectedLiveMode = mode),
                     ),
                   ],
                 ),
