@@ -92,6 +92,7 @@ class _PremiumEntryPageState extends State<PremiumEntryPage> {
       await _roomRef.update(updates);
       _persistedPremiumEnabled = premiumEnabled;
       _showMessage('Premium Room settings saved successfully.');
+      if (premiumEnabled && mounted) Navigator.pop(context, true);
     } on FirebaseException catch (error) {
       debugPrint('Premium settings save error: ${error.code} ${error.message}');
       _showMessage(error.code == 'permission-denied'
