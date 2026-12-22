@@ -247,11 +247,14 @@ service cloud.firestore {
       allow update: if signedIn()
         && request.auth.uid == userId
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'name', 'email', 'aboutMe', 'photoUrl', 'updatedAt',
+          'name', 'email', 'aboutMe', 'photoUrl', 'updatedAt', 'liveTitlePreference',
           'notificationsEnabled', 'isPrivate', 'darkModeEnabled',
           'lowInternetMode', 'language'
         ])
         && request.resource.data.email == (request.auth.token.email == null ? '' : request.auth.token.email)
+        && (!('liveTitlePreference' in request.resource.data)
+          || request.resource.data.liveTitlePreference is string
+          && request.resource.data.liveTitlePreference.size() <= 100)
         && (!('notificationsEnabled' in request.resource.data)
           || request.resource.data.notificationsEnabled is bool)
         && (!('isPrivate' in request.resource.data)
@@ -412,10 +415,29 @@ service cloud.firestore {
         && request.resource.data.title is string
         && request.resource.data.title.size() > 0
         && request.resource.data.title.size() <= 100
+        && request.resource.data.hostName is string
+        && request.resource.data.hostName.size() > 0
+        && request.resource.data.hostName.size() <= 80
+        && request.resource.data.country is string
+        && request.resource.data.cameraEffect in ['Natural', 'Bright', 'Warm', 'Cool']
+        && request.resource.data.beautyPreset in ['Off', 'Soft', 'Smooth', 'Glow']
+        && request.resource.data.activeSticker in ['', '❤️', '✨', '😎', '👑', '🌸', '🔥']
+        && request.resource.data.microphoneMuted is bool
+        && request.resource.data.cameraLensDirection in ['front', 'back']
+        && request.resource.data.liveMode in ['standard', 'premium', 'multi_guest']
+        && request.resource.data.roomType in ['Public', 'Premium', 'Multiple Guest']
+        && request.resource.data.premiumEntryEnabled == false
+        && request.resource.data.premiumEntryPrice == 0
+        && request.resource.data.multiGuestEnabled is bool
+        && request.resource.data.maxGuestCount == (request.resource.data.multiGuestEnabled ? 5 : 0)
         && request.resource.data.seats is map
+        && request.resource.data.createdAt == request.time
         && request.resource.data.keys().hasOnly([
-          'roomId', 'title', 'hostUid', 'hostName', 'country',
-          'status', 'createdAt', 'seats'
+          'roomId', 'title', 'hostUid', 'hostName', 'country', 'status',
+          'cameraEffect', 'beautyPreset', 'activeSticker', 'microphoneMuted',
+          'cameraLensDirection', 'liveMode', 'roomType', 'premiumEntryEnabled',
+          'premiumEntryPrice', 'multiGuestEnabled', 'maxGuestCount',
+          'createdAt', 'seats'
         ]);
 
       allow update: if signedIn()
@@ -427,8 +449,10 @@ service cloud.firestore {
             && (resource.data.premiumEntryEnabled != true
               || request.time >= resource.data.premiumStartedAt + duration.value(15, 'm'))
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-              'status', 'endedAt'
+              'status', 'endedAt', 'endReason'
             ])
+            && (!('endReason' in request.resource.data)
+              || request.resource.data.endReason in ['premium_setup_cancelled', 'rtc_connection_failed'])
           )
           ||
           (
@@ -655,11 +679,14 @@ service cloud.firestore {
       allow update: if signedIn()
         && request.auth.uid == userId
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'name', 'email', 'aboutMe', 'photoUrl', 'updatedAt',
+          'name', 'email', 'aboutMe', 'photoUrl', 'updatedAt', 'liveTitlePreference',
           'notificationsEnabled', 'isPrivate', 'darkModeEnabled',
           'lowInternetMode', 'language'
         ])
         && request.resource.data.email == (request.auth.token.email == null ? '' : request.auth.token.email)
+        && (!('liveTitlePreference' in request.resource.data)
+          || request.resource.data.liveTitlePreference is string
+          && request.resource.data.liveTitlePreference.size() <= 100)
         && (!('notificationsEnabled' in request.resource.data)
           || request.resource.data.notificationsEnabled is bool)
         && (!('isPrivate' in request.resource.data)
@@ -803,10 +830,29 @@ service cloud.firestore {
         && request.resource.data.title is string
         && request.resource.data.title.size() > 0
         && request.resource.data.title.size() <= 100
+        && request.resource.data.hostName is string
+        && request.resource.data.hostName.size() > 0
+        && request.resource.data.hostName.size() <= 80
+        && request.resource.data.country is string
+        && request.resource.data.cameraEffect in ['Natural', 'Bright', 'Warm', 'Cool']
+        && request.resource.data.beautyPreset in ['Off', 'Soft', 'Smooth', 'Glow']
+        && request.resource.data.activeSticker in ['', '❤️', '✨', '😎', '👑', '🌸', '🔥']
+        && request.resource.data.microphoneMuted is bool
+        && request.resource.data.cameraLensDirection in ['front', 'back']
+        && request.resource.data.liveMode in ['standard', 'premium', 'multi_guest']
+        && request.resource.data.roomType in ['Public', 'Premium', 'Multiple Guest']
+        && request.resource.data.premiumEntryEnabled == false
+        && request.resource.data.premiumEntryPrice == 0
+        && request.resource.data.multiGuestEnabled is bool
+        && request.resource.data.maxGuestCount == (request.resource.data.multiGuestEnabled ? 5 : 0)
         && request.resource.data.seats is map
+        && request.resource.data.createdAt == request.time
         && request.resource.data.keys().hasOnly([
-          'roomId', 'title', 'hostUid', 'hostName', 'country',
-          'status', 'createdAt', 'seats'
+          'roomId', 'title', 'hostUid', 'hostName', 'country', 'status',
+          'cameraEffect', 'beautyPreset', 'activeSticker', 'microphoneMuted',
+          'cameraLensDirection', 'liveMode', 'roomType', 'premiumEntryEnabled',
+          'premiumEntryPrice', 'multiGuestEnabled', 'maxGuestCount',
+          'createdAt', 'seats'
         ]);
 
       allow update: if signedIn()
@@ -818,8 +864,10 @@ service cloud.firestore {
             && (resource.data.premiumEntryEnabled != true
               || request.time >= resource.data.premiumStartedAt + duration.value(15, 'm'))
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-              'status', 'endedAt'
+              'status', 'endedAt', 'endReason'
             ])
+            && (!('endReason' in request.resource.data)
+              || request.resource.data.endReason in ['premium_setup_cancelled', 'rtc_connection_failed'])
           )
           ||
           (
