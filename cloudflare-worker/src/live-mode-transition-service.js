@@ -82,6 +82,7 @@ export async function transitionLiveRoomMode({ uid, roomId, mode, premiumEntryPr
       multiGuestEnabled: enc(mode === "multi_guest"),
       modeUpdatedAt: { timestampValue: new Date().toISOString() },
     };
+    if (mode !== "pk_battle" && room.pkBattleId) fields.pkBattleId = { nullValue: null };
     if (mode === "premium") {
       fields.premiumEntryEnabled = enc(true);
       fields.premiumEntryPrice = enc(premiumEntryPrice);
