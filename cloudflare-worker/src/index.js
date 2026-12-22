@@ -1,5 +1,6 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { RtcTokenBuilder, RtcRole } from "agora-token";
+import { createRtcTokenFailureResponse } from "./rtc-token-errors.js";
 import {
   getWalletBalance,
   sendGiftTransaction,
@@ -84,7 +85,12 @@ async function getRoom(channelName, idToken, env) {
   const response = await fetch(url, {
     headers: { authorization: `Bearer ${idToken}` }
   });
-  if (!response.ok) return null;
+  if (response.status === 404) return null;
+  if (!response.ok) {
+    throw Object.assign(new Error("Firestore live room lookup failed."), {
+      status: response.status,
+    });
+  }
   const document = await response.json();
   const fields = document.fields || {};
   return Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, firestoreValue(v)]));
@@ -477,11 +483,14 @@ export default {
 
     try {
       if (!env.AGORA_APP_ID || !env.AGORA_APP_CERTIFICATE || !env.FIREBASE_PROJECT_ID) {
-        return json({ error: "Worker configuration is incomplete." }, 500);
+        return json({ error: "Streaming service is not configured." }, 503);
       }
 
       const { uid, idToken } = await verifyFirebaseToken(request, env);
       const body = await request.json();
+      if (!body || typeof body !== "object" || Array.isArray(body)) {
+        return json({ error: "A valid JSON request is required." }, 400);
+      }
       const channelName = String(body.channelName || "").trim();
 
       if (!/^[A-Za-z0-9_-]{1,64}$/.test(channelName)) {
@@ -539,7 +548,13 @@ export default {
         expiresIn: tokenExpirySeconds
       });
     } catch (error) {
-      return json({ error: "Token request failed.", detail: error.message }, 401);
+      const requestId = request.headers.get("cf-ray") || crypto.randomUUID();
+      // Log only the error class and correlation ID; never log tokens or secrets.
+      console.error("RTC token issuance failed", {
+        requestId,
+        errorName: error?.name || "Error",
+      });
+      return createRtcTokenFailureResponse(json, error, requestId);
     }
   }
 };

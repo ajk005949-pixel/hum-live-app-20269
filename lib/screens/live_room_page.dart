@@ -106,6 +106,9 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
     if (user == null) throw Exception('Please sign in again.');
 
     final idToken = await user.getIdToken(true);
+    if (idToken == null || idToken.isEmpty) {
+      throw Exception('Your sign-in session expired. Please sign in again.');
+    }
     final response = await http
         .post(
           Uri.parse('$base/api/rtc-token'),
@@ -117,14 +120,25 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
         )
         .timeout(const Duration(seconds: 20));
 
-    final decoded = jsonDecode(response.body);
-    if (decoded is! Map<String, dynamic>) {
-      throw Exception('Invalid streaming server response.');
-    }
-    if (response.statusCode != 200) {
+    Map<String, dynamic> decoded;
+    try {
+      final payload = jsonDecode(response.body);
+      if (payload is! Map<String, dynamic>) {
+        throw const FormatException('Expected a JSON object.');
+      }
+      decoded = payload;
+    } on FormatException {
       throw Exception(
-        (decoded['error'] ?? 'Could not connect to live streaming.')
-            .toString(),
+        'Streaming server returned an invalid response. Check that the Worker URL points to /api/rtc-token, not /health.',
+      );
+    }
+
+    if (response.statusCode != 200) {
+      final message = (decoded['error'] ?? '').toString().trim();
+      throw Exception(
+        message.isNotEmpty
+            ? message
+            : 'Streaming server rejected the request (\${response.statusCode}).',
       );
     }
     return decoded;
