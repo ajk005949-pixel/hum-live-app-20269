@@ -81,11 +81,6 @@ class _LivePageState extends State<LivePage> {
 
     final title = titleController.text.trim();
 
-    if (title.isEmpty) {
-      _showMessage('Please enter your live title.');
-      return;
-    }
-
     if (isStarting) return;
 
     setState(() => isStarting = true);
@@ -138,7 +133,7 @@ class _LivePageState extends State<LivePage> {
 
       await roomRef.set({
         'roomId': roomRef.id,
-        'title': title,
+        'title': title.isEmpty ? 'Untitled Live' : title,
         'hostUid': user.uid,
         'hostName': hostName,
         'country': country,
@@ -232,6 +227,7 @@ class _LivePageState extends State<LivePage> {
                   enabled: !isLive && !isStarting,
                   style: const TextStyle(color: Colors.black),
                   decoration: InputDecoration(
+                    labelText: 'Live Title (Optional)',
                     hintText: 'Enter your live title',
                     filled: true,
                     fillColor: Colors.white,
