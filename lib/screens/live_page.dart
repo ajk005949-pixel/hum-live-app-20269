@@ -525,6 +525,7 @@ class _LivePageState extends State<LivePage> {
                       loading: _previewLoading,
                       controller: _previewController,
                       cameraEffect: selectedCameraEffect,
+                      beautyPreset: _beautyPreset,
                       sticker: _selectedSticker,
                       microphoneMuted: _previewMicrophoneMuted,
                       onEnable: _prepareCameraPreview,
