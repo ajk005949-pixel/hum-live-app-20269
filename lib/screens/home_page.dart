@@ -168,6 +168,27 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  void _openRoleDashboard() {
+    // Role is loaded from the verified Firebase custom claim in _loadUserData.
+    // Never route using the editable users/{uid}.role profile field.
+    if (isLoadingProfile) return;
+    final Widget page;
+    switch (currentRole) {
+      case 'Super Owner':
+        page = const SuperOwnerDashboardPage();
+        break;
+      case 'Agency Owner':
+        page = const AgencyDashboardPage();
+        break;
+      case 'Streamer':
+        page = const StreamerDashboardPage();
+        break;
+      default:
+        return;
+    }
+    Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+  }
+
   Widget _buildHomeContent() {
     final user = _auth.currentUser;
     if (user == null) {
@@ -223,72 +244,16 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
         const SizedBox(height: 14),
-        if (currentRole == 'Super Owner') ...[
+        if (!isLoadingProfile &&
+            (currentRole == 'Super Owner' ||
+             currentRole == 'Agency Owner' ||
+             currentRole == 'Streamer')) ...[
           SizedBox(
             height: 50,
             child: OutlinedButton.icon(
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (_) => const SuperOwnerDashboardPage()),
-                );
-              },
-              icon: const Icon(Icons.admin_panel_settings),
-              label: const Text('Super Owner Dashboard'),
-            ),
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            height: 50,
-            child: OutlinedButton.icon(
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                    builder: (_) => const AgencyDashboardPage()),
-              ),
-              icon: const Icon(Icons.business),
-              label: const Text('Agency Owner Dashboard'),
-            ),
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            height: 50,
-            child: OutlinedButton.icon(
-              onPressed: _openStreamerDashboard,
-              icon: const Icon(Icons.video_camera_front),
-              label: const Text('Streamer Dashboard'),
-            ),
-          ),
-        ] else if (currentRole == 'Agency Owner') ...[
-          SizedBox(
-            height: 50,
-            child: OutlinedButton.icon(
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                    builder: (_) => const AgencyDashboardPage()),
-              ),
-              icon: const Icon(Icons.business),
-              label: const Text('Agency Owner Dashboard'),
-            ),
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            height: 50,
-            child: OutlinedButton.icon(
-              onPressed: _openStreamerDashboard,
-              icon: const Icon(Icons.video_camera_front),
-              label: const Text('Streamer Dashboard'),
-            ),
-          ),
-        ] else if (currentRole == 'Streamer') ...[
-          SizedBox(
-            height: 50,
-            child: OutlinedButton.icon(
-              onPressed: _openStreamerDashboard,
-              icon: const Icon(Icons.video_camera_front),
-              label: const Text('Streamer Dashboard'),
+              onPressed: _openRoleDashboard,
+              icon: const Icon(Icons.dashboard_outlined),
+              label: const Text('Dashboard'),
             ),
           ),
         ],
