@@ -16,12 +16,18 @@ class LiveRoomPage extends StatefulWidget {
   final String roomId;
   final bool isHost;
   final bool initialMicrophoneMuted;
+  final String initialCameraEffect;
+  final String initialBeautyPreset;
+  final String initialSticker;
 
   const LiveRoomPage({
     super.key,
     required this.roomId,
     required this.isHost,
     this.initialMicrophoneMuted = false,
+    this.initialCameraEffect = 'Natural',
+    this.initialBeautyPreset = 'Off',
+    this.initialSticker = '',
   });
 
   @override
@@ -44,6 +50,8 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
   bool _useBackCamera = false;
   bool _cameraOff = false;
   String _cameraEffectName = 'Natural';
+  String _beautyPresetName = 'Off';
+  String _activeSticker = '';
   bool _ending = false;
   bool _premiumEntryRequired = false;
   bool _purchasingEntry = false;
@@ -171,7 +179,9 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
         throw Exception('This live room has already ended.');
       }
       final roomData = room.data() ?? <String, dynamic>{};
-      _cameraEffectName = (roomData['cameraEffect'] ?? 'Natural').toString();
+      _cameraEffectName = (roomData['cameraEffect'] ?? widget.initialCameraEffect).toString();
+      _beautyPresetName = (roomData['beautyPreset'] ?? widget.initialBeautyPreset).toString();
+      _activeSticker = (roomData['activeSticker'] ?? widget.initialSticker).toString();
       _useBackCamera = roomData['cameraLensDirection'] == 'back';
       final premiumEnabled = roomData['premiumEntryEnabled'] == true;
       final premiumStartedAt = roomData['premiumStartedAt'];
@@ -239,7 +249,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
 
       await engine.initialize(RtcEngineContext(appId: appId));
       await engine.enableVideo();
-      await _applyCameraEffect(engine, _cameraEffectName);
+      await _applyCameraEffect(engine, _cameraEffectName, _beautyPresetName);
       await engine.enableAudio();
 
       _eventHandler = RtcEngineEventHandler(
@@ -317,9 +327,15 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
     }
   }
 
-  Future<void> _applyCameraEffect(RtcEngine engine, String effect) async {
-    final normalized = effect.trim().toLowerCase();
-    if (normalized == 'natural' || normalized.isEmpty) {
+  Future<void> _applyCameraEffect(
+    RtcEngine engine,
+    String effect,
+    String beautyPreset,
+  ) async {
+    final normalizedEffect = effect.trim().toLowerCase();
+    final normalizedBeauty = beautyPreset.trim().toLowerCase();
+    if ((normalizedEffect.isEmpty || normalizedEffect == 'natural') &&
+        (normalizedBeauty.isEmpty || normalizedBeauty == 'off')) {
       await engine.setBeautyEffectOptions(
         enabled: false,
         options: BeautyOptions(),
@@ -327,34 +343,27 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
       return;
     }
 
-    final options = switch (normalized) {
-      'bright' => BeautyOptions(
-          lighteningLevel: 0.65,
-          smoothnessLevel: 0.15,
-          rednessLevel: 0.10,
-        ),
-      'smooth' => BeautyOptions(
-          lighteningLevel: 0.25,
-          smoothnessLevel: 0.70,
-          rednessLevel: 0.08,
-        ),
-      'beauty' => BeautyOptions(
-          lighteningLevel: 0.50,
-          smoothnessLevel: 0.50,
-          rednessLevel: 0.18,
-        ),
-      _ => BeautyOptions(),
+    // Agora's built-in beauty controls are applied to the outgoing camera track,
+    // so the selected preset is visible to viewers, not only in the setup preview.
+    final options = switch (normalizedEffect) {
+      'bright' => BeautyOptions(lighteningLevel: 0.65, smoothnessLevel: 0.15, rednessLevel: 0.10),
+      'warm' => BeautyOptions(lighteningLevel: 0.25, smoothnessLevel: 0.10, rednessLevel: 0.45),
+      'cool' => BeautyOptions(lighteningLevel: 0.42, smoothnessLevel: 0.10, rednessLevel: 0.0),
+      _ => switch (normalizedBeauty) {
+        'soft' => BeautyOptions(lighteningLevel: 0.25, smoothnessLevel: 0.35, rednessLevel: 0.10),
+        'smooth' => BeautyOptions(lighteningLevel: 0.25, smoothnessLevel: 0.70, rednessLevel: 0.08),
+        'glow' => BeautyOptions(lighteningLevel: 0.55, smoothnessLevel: 0.50, rednessLevel: 0.15),
+        _ => BeautyOptions(lighteningLevel: 0.50, smoothnessLevel: 0.50, rednessLevel: 0.18),
+      },
     };
     try {
       await engine.setBeautyEffectOptions(enabled: true, options: options);
-      debugPrint('HUM LIVE camera effect applied: $effect');
+      debugPrint('HUM LIVE camera effect applied: $effect / $beautyPreset');
     } catch (error) {
       debugPrint('HUM LIVE camera effect unavailable on this device: $error');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('This camera effect is not supported on this device. Natural mode remains available.'),
-          ),
+          const SnackBar(content: Text('This camera effect is not supported on this device. Natural mode remains available.')),
         );
       }
     }
@@ -600,6 +609,20 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
                 fit: StackFit.expand,
                 children: [
                   _videoSurface(),
+                  if (_activeSticker.isNotEmpty)
+                    Positioned(
+                      top: 72,
+                      left: 0,
+                      right: 0,
+                      child: IgnorePointer(
+                        child: Center(
+                          child: Text(
+                            _activeSticker,
+                            style: const TextStyle(fontSize: 52, shadows: [Shadow(color: Colors.black54, blurRadius: 8)]),
+                          ),
+                        ),
+                      ),
+                    ),
                   if (_connecting)
                     const Center(
                       child: CircularProgressIndicator(color: humPink),
