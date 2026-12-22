@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="heart" x1="0" y1="0" x2="0.9" y2="1"><stop offset="0" stop-color="#ffb7dc"/><stop offset="0.52" stop-color="#f477b8"/><stop offset="1" stop-color="#e94a9d"/></linearGradient>
+    <linearGradient id="shine" x1="0" y1="0" x2="0.8" y2="1"><stop offset="0" stop-color="#fff7fc"/><stop offset="1" stop-color="#ffe4f2"/></linearGradient>
+  </defs>
+  <path d="M512 875 C450 820 145 590 116 365 C91 176 223 83 357 112 C435 129 487 181 512 235 C543 173 602 122 681 112 C819 94 936 195 908 375 C878 579 578 818 512 875Z" fill="url(#heart)" stroke="#df438f" stroke-width="22" stroke-linejoin="round"/>
+  <path d="M512 820 C430 750 188 557 164 367 C145 220 245 139 357 161 C432 176 482 231 512 292 C547 224 605 171 682 160 C791 145 867 226 849 370 C826 542 592 755 512 820Z" fill="none" stroke="#fff8fc" stroke-width="17" opacity=".92" stroke-linejoin="round"/>
+  <text x="512" y="455" text-anchor="middle" font-family="Arial,sans-serif" font-size="112" font-weight="800" letter-spacing="1" fill="#fff">HUM LIVE</text>
+  <g transform="translate(372 535)" fill="none" stroke="url(#shine)" stroke-width="24" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="0" y="15" width="230" height="142" rx="32"/>
+    <path d="M230 57 L300 20 Q322 8 322 36 L322 136 Q322 164 300 151 L230 114Z"/>
+    <path d="M58 15 L82 -16 H145 L169 15"/>
+    <circle cx="112" cy="86" r="43"/>
+  </g>
+</svg>
