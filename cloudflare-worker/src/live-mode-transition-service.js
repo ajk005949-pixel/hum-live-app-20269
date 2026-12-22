@@ -43,7 +43,9 @@ export async function transitionLiveRoomMode({ uid, roomId, mode, premiumEntryPr
   const tx = await beginFirestoreTransaction(env, accessToken);
   if (!tx?.transaction) throw new Error("Firestore transaction could not start.");
   try {
-    const rows = await batchGetFirestoreDocuments(env, accessToken, [name], tx.transaction);
+    const names = [name];
+    const battleName = typeof roomId === "string" ? null : null;
+    const rows = await batchGetFirestoreDocuments(env, accessToken, names, tx.transaction);
     const doc = rows.find((row) => row?.found?.name === name)?.found;
     const room = decodeDoc(doc);
     if (!room || room.status !== "live") throw Object.assign(new Error("Live room is not active."), { status: 404 });
@@ -58,8 +60,23 @@ export async function transitionLiveRoomMode({ uid, roomId, mode, premiumEntryPr
         throw Object.assign(new Error("Premium mode must run for at least 15 minutes before switching modes."), { status: 409 });
       }
     }
-    if (mode === "pk_battle" && room.pkBattleId) {
-      throw Object.assign(new Error("This room already has a PK Battle in progress."), { status: 409 });
+    if (room.multiGuestEnabled === true && mode !== "multi_guest") {
+      const occupied = Object.values(room.seats || {}).some((seat) => seat && seat.uid);
+      if (occupied) {
+        throw Object.assign(new Error("All guest seats must be empty before leaving Multiple Guest mode."), { status: 409 });
+      }
+    }
+    if (room.pkBattleId) {
+      const battlePath = `projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/pk_battles/${room.pkBattleId}`;
+      const battleRows = await batchGetFirestoreDocuments(env, accessToken, [battlePath], tx.transaction);
+      const battleDoc = battleRows.find((row) => row?.found?.name === battlePath)?.found;
+      const battle = decodeDoc(battleDoc);
+      if (battle?.status === "live" && mode !== "pk_battle") {
+        throw Object.assign(new Error("Finish the current PK Battle before changing modes."), { status: 409 });
+      }
+      if (mode === "pk_battle" && battle?.status === "live") {
+        throw Object.assign(new Error("This room already has a PK Battle in progress."), { status: 409 });
+      }
     }
     const fields = {
       liveMode: enc(mode),
