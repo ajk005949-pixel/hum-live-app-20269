@@ -14,7 +14,6 @@ class LiveCameraPreview extends StatelessWidget {
     required this.sticker,
     required this.microphoneMuted,
     required this.onEnable,
-    required this.onSwitchCamera,
     required this.onToggleMicrophone,
   });
 
@@ -27,7 +26,6 @@ class LiveCameraPreview extends StatelessWidget {
   final String sticker;
   final bool microphoneMuted;
   final VoidCallback onEnable;
-  final VoidCallback onSwitchCamera;
   final VoidCallback onToggleMicrophone;
 
   Widget _filteredCamera() {
@@ -137,15 +135,6 @@ class LiveCameraPreview extends StatelessWidget {
                 child: Text(sticker, style: const TextStyle(fontSize: 48, shadows: [Shadow(color: Colors.black54, blurRadius: 8)])),
               ),
             ),
-          Positioned(
-            top: 10,
-            right: 10,
-            child: IconButton.filled(
-              tooltip: 'Switch front/rear camera',
-              onPressed: loading ? null : onSwitchCamera,
-              icon: const Icon(Icons.flip_camera_android),
-            ),
-          ),
           Positioned(
             left: 10,
             bottom: 10,
