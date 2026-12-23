@@ -514,21 +514,43 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
             return;
           }
         }
+        if (mounted) setState(() => _ending = true);
+        if (isPremium) {
+          final user = FirebaseAuth.instance.currentUser;
+          if (user == null) throw Exception('Please sign in again.');
+          final idToken = await user.getIdToken(true);
+          if (idToken == null) throw Exception('Please sign in again.');
+          final base = _apiBaseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+          if (base.isEmpty) throw Exception('Live streaming server is not configured.');
+          final response = await http.post(
+            Uri.parse('$base/api/live-room/end'),
+            headers: {
+              'Authorization': 'Bearer $idToken',
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode({'roomId': widget.roomId}),
+          ).timeout(const Duration(seconds: 30));
+          final decoded = jsonDecode(response.body);
+          if (decoded is! Map<String, dynamic> ||
+              response.statusCode != 200 || decoded['ok'] != true) {
+            final message = decoded is Map ? decoded['error'] : null;
+            throw Exception((message ?? 'Could not safely end the Premium live room.').toString());
+          }
+        } else {
+          await _roomRef.update({
+            'status': 'ended',
+            'endedAt': FieldValue.serverTimestamp(),
+          });
+        }
       }
-      if (mounted) setState(() => _ending = true);
-      if (widget.isHost) {
-        await _roomRef.update({
-          'status': 'ended',
-          'endedAt': FieldValue.serverTimestamp(),
-        });
-      }
+      if (mounted && !_ending) setState(() => _ending = true);
       await _disposeEngine();
       if (mounted) Navigator.of(context).pop();
     } catch (error) {
       if (mounted) {
         setState(() => _ending = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not end the live room.')),
+          SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
         );
       }
     }
