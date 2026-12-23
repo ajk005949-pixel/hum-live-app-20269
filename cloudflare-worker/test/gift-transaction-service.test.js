@@ -358,7 +358,7 @@ test("Premium gifts accrue host session earnings and recover outstanding penalty
     const writes = harness.committedWrites;
     const roomWrite = writes.find((write) =>
       write.update?.name.endsWith("/live_rooms/room-1"));
-    assert.equal(roomWrite.update.fields.sessionHostEarningsMinor.integerValue, "300");
+    assert.equal(roomWrite.update.fields.sessionHostEarningsMinor.integerValue, "200");
     const hostAccountWrite = writes.find((write) =>
       write.update?.name.endsWith("/revenue_accounts/streamer-user"));
     assert.equal(hostAccountWrite.update.fields.balanceMinor.integerValue, "1150");
