@@ -98,6 +98,9 @@ test("Premium entry accepts the full approved custom price range and debits once
     const wallet = harness.committedWrites.find((write) => write.update?.name.endsWith("/wallet_accounts/viewer-user"));
     assert.equal(wallet.update.fields.coinBalance.integerValue, "0");
     assert.equal(wallet.update.fields.totalCoinsSpent.integerValue, "1000000");
+    const roomWrite = harness.committedWrites.find((write) =>
+      write.update?.name.endsWith("/live_rooms/room-1"));
+    assert.equal(roomWrite.update.fields.sessionHostEarningsMinor.integerValue, "10000000");
     const ledger = harness.committedWrites.filter((write) => write.update?.name.includes("/revenue_ledger/"));
     const total = ledger.reduce((sum, write) => sum + Number(write.update.fields.amountMinor.integerValue), 0);
     assert.equal(total, 20_000_000);
