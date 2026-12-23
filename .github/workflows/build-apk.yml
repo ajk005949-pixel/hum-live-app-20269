@@ -16,6 +16,7 @@ on:
   push:
     branches:
       - main
+      - 'fix/login-recovery-current-go-live'
     paths:
       - 'lib/**'
       - 'test/**'
