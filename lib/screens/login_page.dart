@@ -113,44 +113,41 @@ class _LoginPageState extends State<LoginPage> {
     String? signupCallingCode,
   }) async {
     final userRef = firestore.collection('users').doc(user.uid);
-    final userDoc = await userRef.get();
+    final userDoc = await userRef.get().timeout(const Duration(seconds: 15));
+
+    // Existing private profile is authoritative. Do not update legacy fields
+    // during sign-in: strict Firestore rules may reject those writes.
+    if (userDoc.exists) {
+      return userDoc.data() ?? <String, dynamic>{};
+    }
+
+    final country = signupCountry?.trim();
+    if (country == null || country.isEmpty || country == 'Not set') {
+      throw StateError('A country is required to recover this account profile.');
+    }
 
     final name = user.displayName ??
         user.email?.split('@').first ??
         'User';
-
-    if (!userDoc.exists) {
-      final newProfile = <String, dynamic>{
-        'uid': user.uid,
-        'name': name,
-        'email': user.email ?? '',
-        'role': 'User',
-        'country': signupCountry ?? 'Not set',
-        'callingCode': signupCallingCode ?? '',
-        'photoUrl': user.photoURL ?? '',
-        'followersCount': 0,
-        'followingCount': 0,
-        'friendsCount': 0,
-        'vipLevel': 0,
-        'aboutMe': '',
-        'createdAt': FieldValue.serverTimestamp(),
-        'updatedAt': FieldValue.serverTimestamp(),
-      };
-
-      await userRef.set(newProfile);
-      return newProfile;
-    }
-
-    final existingData = userDoc.data() ?? <String, dynamic>{};
-
-    await userRef.update({
+    final newProfile = <String, dynamic>{
+      'uid': user.uid,
+      'name': name,
       'email': user.email ?? '',
+      'role': 'User',
+      'country': country,
+      'callingCode': signupCallingCode ?? '',
+      'photoUrl': user.photoURL ?? '',
+      'followersCount': 0,
+      'followingCount': 0,
+      'friendsCount': 0,
+      'vipLevel': 0,
+      'aboutMe': '',
+      'createdAt': FieldValue.serverTimestamp(),
       'updatedAt': FieldValue.serverTimestamp(),
-      if (user.displayName != null) 'name': user.displayName,
-      if (user.photoURL != null) 'photoUrl': user.photoURL,
-    });
+    };
 
-    return existingData;
+    await userRef.set(newProfile).timeout(const Duration(seconds: 20));
+    return newProfile;
   }
 
   Future<void> _syncPublicProfile(
@@ -160,12 +157,12 @@ class _LoginPageState extends State<LoginPage> {
     await firestore.collection('public_profiles').doc(user.uid).set({
       'uid': user.uid,
       'name': profile['name'] ?? user.displayName ?? 'User',
-      'country': profile['country'] ?? 'Not set',
+      'country': profile['country'] ?? '',
       'photoUrl': profile['photoUrl'] ?? user.photoURL ?? '',
       'aboutMe': profile['aboutMe'] ?? '',
       'isPrivate': profile['isPrivate'] == true,
       'updatedAt': FieldValue.serverTimestamp(),
-    }).timeout(const Duration(seconds: 15));
+    }, SetOptions(merge: true)).timeout(const Duration(seconds: 15));
   }
 
   Future<void> completeAuthentication(
@@ -173,62 +170,78 @@ class _LoginPageState extends State<LoginPage> {
     String? signupCountry,
     String? signupCallingCode,
   }) async {
-    Map<String, dynamic> profile;
     try {
-      profile = await saveUserProfile(
+      // Read the private document first. A read failure is not treated as a
+      // missing profile, so we never create a duplicate or guessed account.
+      final profileRef = firestore.collection('users').doc(user.uid);
+      final existing = await profileRef.get().timeout(
+        const Duration(seconds: 15),
+      );
+
+      String? country = signupCountry;
+      String? callingCode = signupCallingCode;
+      if (!existing.exists && (country == null || country.trim().isEmpty)) {
+        final selection = await _chooseCountryForGoogleSignup();
+        if (!mounted) return;
+        if (selection == null) {
+          await auth.signOut().timeout(const Duration(seconds: 15));
+          return;
+        }
+        country = selection['country'];
+        callingCode = selection['callingCode'];
+      }
+
+      final profile = await saveUserProfile(
         user,
-        signupCountry: signupCountry,
-        signupCallingCode: signupCallingCode,
-      ).timeout(const Duration(seconds: 20));
-    } catch (e, stack) {
-      // Firebase Auth has already succeeded. A profile-sync problem must not
-      // trap the user on the login screen. Enter with the least-privileged
-      // role and let the authenticated app retry profile recovery.
-      debugPrint('HUM LIVE private profile sync failed: $e');
-      debugPrintStack(stackTrace: stack);
-      profile = <String, dynamic>{
-        'uid': user.uid,
-        'name': user.displayName ?? user.email?.split('@').first ?? 'User',
-        'role': 'User',
-        'country': signupCountry ?? 'Not set',
-        'callingCode': signupCallingCode ?? '',
-        'photoUrl': user.photoURL ?? '',
-        'aboutMe': '',
-      };
-    }
+        signupCountry: country,
+        signupCallingCode: callingCode,
+      ).timeout(const Duration(seconds: 25));
 
-    if (!mounted) return;
+      if (!mounted) return;
 
-    final name = (profile['name'] ??
-            user.displayName ??
-            user.email?.split('@').first ??
-            'User')
-        .toString();
-    final role = (profile['role'] ?? 'User').toString();
-    final country = (profile['country'] ?? signupCountry ?? 'Not set').toString();
-    final callingCode =
-        (profile['callingCode'] ?? signupCallingCode ?? '').toString();
+      final name = (profile['name'] ??
+              user.displayName ??
+              user.email?.split('@').first ??
+              'User')
+          .toString();
+      final role = (profile['role'] ?? 'User').toString();
+      final profileCountry = (profile['country'] ?? country ?? '').toString();
+      final profileCallingCode =
+          (profile['callingCode'] ?? callingCode ?? '').toString();
 
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(
-        builder: (_) => HomePage(
-          name: name,
-          role: role,
-          country: country,
-          callingCode: callingCode,
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (_) => HomePage(
+            name: name,
+            role: role,
+            country: profileCountry,
+            callingCode: profileCallingCode,
+          ),
         ),
-      ),
-    );
+      );
 
-    // Public discovery data is non-essential for signing in. Sync it after
-    // navigation so a public-profile write/rules issue cannot block entry.
-    unawaited(
-      _syncPublicProfile(user, profile).catchError((Object e, StackTrace stack) {
-        debugPrint('HUM LIVE public profile sync deferred: $e');
-        debugPrintStack(stackTrace: stack);
-      }),
-    );
+      // Public discovery sync and numeric-ID assignment are secondary tasks.
+      // Neither is allowed to block a valid private-profile login.
+      unawaited(
+        _syncPublicProfile(user, profile).catchError(
+          (Object e, StackTrace stack) {
+            debugPrint('HUM LIVE public profile sync deferred: $e');
+            debugPrintStack(stackTrace: stack);
+          },
+        ),
+      );
+    } on TimeoutException catch (e, stack) {
+      debugPrint('HUM LIVE profile recovery timed out: $e');
+      debugPrintStack(stackTrace: stack);
+      message('Profile check timed out. Please check your internet and try again.');
+    } catch (e, stack) {
+      debugPrint('HUM LIVE private profile load/recovery failed: $e');
+      debugPrintStack(stackTrace: stack);
+      message(
+        'Login succeeded, but your private profile could not be loaded or recovered. Please retry. If this continues, contact support.',
+      );
+    }
   }
 
   Future<void> emailAuthentication() async {
