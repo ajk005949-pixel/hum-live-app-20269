@@ -203,6 +203,26 @@ export async function endPremiumLiveRoom({ uid, roomId, env, now = () => Date.no
         }
         nextObligations[roomKey] = penaltyOutstandingMinor;
       }
+      let fundName = null;
+      let fundDocument = null;
+      let fundFields = null;
+      if (balanceDeductedMinor > 0) {
+        fundName = documentName(projectId, "revenue_accounts", PREMIUM_PENALTY_REWARD_FUND_ACCOUNT_ID);
+        fundDocument = (await batchGetFirestoreDocuments(
+          env, accessToken, [fundName], transactionToken,
+        )).find((item) => item?.found?.name === fundName)?.found ?? null;
+        const fund = decodeDocument(fundDocument);
+        const fundBalance = fund?.balanceMinor ?? 0;
+        if (!Number.isSafeInteger(fundBalance) || fundBalance < 0 ||
+            !Number.isSafeInteger(fundBalance + balanceDeductedMinor)) {
+          throw Object.assign(new Error("Premium Reward & Penalty Fund balance is invalid."), { status: 409 });
+        }
+        fundFields = {
+          balanceMinor: fundBalance + balanceDeductedMinor,
+          currency: "PKR",
+          updatedAt: endedAt,
+        };
+      }
       writes.push(updateWrite(accountName, {
         balanceMinor: balanceMinor - balanceDeductedMinor,
         penaltyOutstandingMinor: nextOutstanding,
@@ -210,21 +230,6 @@ export async function endPremiumLiveRoom({ uid, roomId, env, now = () => Date.no
         updatedAt: endedAt,
       }));
       if (balanceDeductedMinor > 0) {
-        const fundName = documentName(projectId, "revenue_accounts", PREMIUM_PENALTY_REWARD_FUND_ACCOUNT_ID);
-        const fundDocument = (await batchGetFirestoreDocuments(
-          env, accessToken, [fundName], transactionToken,
-        )).find((item) => item?.found?.name === fundName)?.found;
-        const fund = decodeDocument(fundDocument);
-        const fundBalance = fund?.balanceMinor ?? 0;
-        if (!Number.isSafeInteger(fundBalance) || fundBalance < 0 ||
-            !Number.isSafeInteger(fundBalance + balanceDeductedMinor)) {
-          throw Object.assign(new Error("Premium Reward & Penalty Fund balance is invalid."), { status: 409 });
-        }
-        const fundFields = {
-          balanceMinor: fundBalance + balanceDeductedMinor,
-          currency: "PKR",
-          updatedAt: endedAt,
-        };
         writes.push(fundDocument
           ? updateWrite(fundName, fundFields)
           : createWrite(fundName, fundFields));
