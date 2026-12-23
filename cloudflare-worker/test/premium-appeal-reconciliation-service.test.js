@@ -39,7 +39,7 @@ function doc(collection, id, fields) {
     Object.entries(fields).map(([k,v]) => [k,value(v)]),
   ) };
 }
-function installFetch(t, { incidentStatus = "verified", existingAdjustment = false, outstanding = 0, attributed = false } = {}) {
+function installFetch(t, { incidentStatus = "verified", existingAdjustment = false, outstanding = 0, attributed = false, fundBalance = 5000 } = {}) {
   const original = globalThis.fetch;
   const writes = [];
   globalThis.fetch = async (url, options = {}) => {
@@ -70,6 +70,11 @@ function installFetch(t, { incidentStatus = "verified", existingAdjustment = fal
           balanceMinor: 500, penaltyOutstandingMinor: outstanding,
           ...(attributed ? { penaltyObligations: { [roomId]: outstanding } } : {}),
         }) };
+        if (key === name("revenue_accounts", "HUM-LIVE-PREMIUM-PENALTY-REWARD-FUND")) {
+          return { found: doc("revenue_accounts", "HUM-LIVE-PREMIUM-PENALTY-REWARD-FUND", {
+            balanceMinor: fundBalance, currency: "PKR",
+          }) };
+        }
         return { missing: key };
       }));
     }
@@ -97,7 +102,11 @@ test("verified platform incident refunds deducted penalty when no unpaid amount 
   const accountWrite = writes.find(x => x.update?.name.endsWith("/revenue_accounts/host_test"));
   assert.equal(accountWrite.update.fields.balanceMinor.integerValue, "2500");
   assert.equal(accountWrite.update.fields.penaltyOutstandingMinor.integerValue, "0");
-  assert.equal(writes.length, 4);
+  assert.equal(writes.length, 6);
+  const fundWrite = writes.find(x => x.update?.name.endsWith("/revenue_accounts/HUM-LIVE-PREMIUM-PENALTY-REWARD-FUND"));
+  assert.equal(fundWrite.update.fields.balanceMinor.integerValue, "3000");
+  const fundLedger = writes.find(x => x.update?.name.endsWith("/revenue_ledger/premium_penalty_refund_pa_test"));
+  assert.equal(fundLedger.update.fields.amountMinor.integerValue, "2000");
 });
 
 
@@ -150,4 +159,14 @@ test("only Super Owner can reconcile and duplicate adjustments are blocked", asy
     env,
   }), error => error.status === 409);
   assert.equal(duplicate.writes.length, 0);
+});
+
+test("financial reconciliation refuses a refund larger than the Reward & Penalty Fund balance", async (t) => {
+  const { writes } = installFetch(t, { fundBalance: 1000 });
+  await assert.rejects(reconcilePremiumAppeal({
+    adminUid: "super-owner", appealId, incidentId,
+    note: "Verified incident but fund balance is insufficient.",
+    env,
+  }), error => error.status === 409);
+  assert.equal(writes.length, 0);
 });
