@@ -109,11 +109,16 @@ export async function reconcilePremiumAppeal({
         settlement.roomId !== appeal.roomId || settlement.premiumReviewStatus !== "financial_adjustment_required") {
       throw Object.assign(new Error("Settlement or host account is not eligible for reconciliation."), { status: 409 });
     }
-    const refundMinor = settlement.balanceDeductedMinor ?? 0;
+    const deductedMinor = settlement.balanceDeductedMinor ?? 0;
+    const recoveredMinor = settlement.penaltyRecoveredMinor ?? 0;
+    const refundMinor = deductedMinor + recoveredMinor;
     const outstandingMinor = settlement.penaltyOutstandingMinor ?? 0;
+    const totalPenaltyMinor = settlement.penaltyAmountMinor ?? 0;
     const balanceMinor = account.balanceMinor ?? 0;
     const currentOutstanding = account.penaltyOutstandingMinor ?? 0;
-    if (![refundMinor, outstandingMinor, balanceMinor, currentOutstanding].every(v => Number.isSafeInteger(v) && v >= 0)) {
+    if (![deductedMinor, recoveredMinor, refundMinor, outstandingMinor,
+      totalPenaltyMinor, balanceMinor, currentOutstanding].every(v => Number.isSafeInteger(v) && v >= 0) ||
+      refundMinor + outstandingMinor !== totalPenaltyMinor) {
       throw Object.assign(new Error("Financial records failed reconciliation checks."), { status: 409 });
     }
     const obligations = account.penaltyObligations ?? {};
