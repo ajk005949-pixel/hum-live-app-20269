@@ -343,6 +343,7 @@ export async function sendGiftTransaction({
 
     const writes = [];
     let totalPenaltyRecoveryMinor = 0;
+    const penaltyRecoveryEntries = [];
     const nowIso = new Date().toISOString();
     // Keep a per-room running total for Premium sessions so settlement uses
     // the exact streamer share earned in this room, not lifetime earnings.
@@ -404,6 +405,9 @@ export async function sendGiftTransaction({
         const legacyRecovery = Math.min(remainingCredit, legacyOutstanding);
         remainingCredit -= legacyRecovery;
         recoverable += legacyRecovery;
+        if (legacyRecovery > 0) {
+          penaltyRecoveryEntries.push({ roomId: null, amountMinor: legacyRecovery, source: "legacy" });
+        }
         let nextLegacyOutstanding = legacyOutstanding - legacyRecovery;
         for (const obligationRoomId of obligationRoomIds.sort()) {
           if (remainingCredit <= 0) break;
@@ -420,6 +424,13 @@ export async function sendGiftTransaction({
           const nextRoomOutstanding = currentObligation - recoveredForRoom;
           remainingCredit -= recoveredForRoom;
           recoverable += recoveredForRoom;
+          if (recoveredForRoom > 0) {
+            penaltyRecoveryEntries.push({
+              roomId: obligationRoomId,
+              amountMinor: recoveredForRoom,
+              source: "session",
+            });
+          }
           if (nextRoomOutstanding === 0) delete obligations[obligationRoomId];
           else obligations[obligationRoomId] = nextRoomOutstanding;
           writes.push(updateWrite(
@@ -468,19 +479,22 @@ export async function sendGiftTransaction({
       writes.push(fundDocument
         ? updateWrite(fundName, nextFundFields, true)
         : createWrite(fundName, nextFundFields));
-      const recoveryId = `premium_penalty_recovery_${transactionId}`;
-      writes.push(createWrite(documentName(projectId, "revenue_ledger", recoveryId), {
-        transactionId: recoveryId,
-        sourceTransactionId: transactionId,
-        accountId: PREMIUM_PENALTY_REWARD_FUND_ACCOUNT_ID,
-        recipient: "premiumPenaltyRewardFund",
-        sourceUid: intent.receiverUid,
-        roomId: null,
-        amountMinor: totalPenaltyRecoveryMinor,
-        currency: "PKR",
-        type: "premium_early_end_penalty_recovery",
-        createdAt: nowIso,
-      }));
+      penaltyRecoveryEntries.forEach((entry, index) => {
+        const recoveryId = `premium_penalty_recovery_${transactionId}_${index}`;
+        writes.push(createWrite(documentName(projectId, "revenue_ledger", recoveryId), {
+          transactionId: recoveryId,
+          sourceTransactionId: transactionId,
+          accountId: PREMIUM_PENALTY_REWARD_FUND_ACCOUNT_ID,
+          recipient: "premiumPenaltyRewardFund",
+          sourceUid: intent.receiverUid,
+          roomId: entry.roomId,
+          amountMinor: entry.amountMinor,
+          recoverySource: entry.source,
+          currency: "PKR",
+          type: "premium_early_end_penalty_recovery",
+          createdAt: nowIso,
+        }));
+      });
     }
 
     const createdAt = new Date().toISOString();
