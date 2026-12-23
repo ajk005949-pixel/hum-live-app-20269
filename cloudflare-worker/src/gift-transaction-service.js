@@ -465,6 +465,13 @@ export async function sendGiftTransaction({
     // Every recovered penalty is credited to the separate HUM LIVE Reward &
     // Penalty Fund in the same transaction as the host credit recovery.
     if (totalPenaltyRecoveryMinor > 0) {
+      const recordedRecoveryTotal = penaltyRecoveryEntries.reduce(
+        (sum, entry) => sum + entry.amountMinor, 0,
+      );
+      if (!Number.isSafeInteger(recordedRecoveryTotal) ||
+          recordedRecoveryTotal !== totalPenaltyRecoveryMinor) {
+        throw new Error("Premium penalty recovery ledger does not reconcile.");
+      }
       const fundFields = decodeDocument(fundDocument);
       const fundBalance = fundFields?.balanceMinor ?? 0;
       if (!Number.isSafeInteger(fundBalance) || fundBalance < 0 ||
