@@ -1,3 +1,4 @@
+import { PREMIUM_PENALTY_REWARD_FUND_ACCOUNT_ID } from "./finance-policy.js";
 import {
   abortFirestoreTransaction,
   batchGetFirestoreDocuments,
@@ -98,10 +99,12 @@ export async function reconcilePremiumAppeal({
 
     const settlementName = docName(projectId, "premium_session_settlements", validId(appeal.roomId, "roomId"));
     const accountName = docName(projectId, "revenue_accounts", validId(appeal.hostUid, "hostUid"));
-    const related = await batchGetFirestoreDocuments(env, token, [settlementName, accountName], tx.transaction);
+    const fundName = docName(projectId, "revenue_accounts", PREMIUM_PENALTY_REWARD_FUND_ACCOUNT_ID);
+    const related = await batchGetFirestoreDocuments(env, token, [settlementName, accountName, fundName], tx.transaction);
     const relatedFound = new Map(related.filter(x => x?.found?.name).map(x => [x.found.name, x.found]));
     const settlement = decodeDoc(relatedFound.get(settlementName));
     const account = decodeDoc(relatedFound.get(accountName));
+    const fund = decodeDoc(relatedFound.get(fundName));
     if (!settlement || !account || settlement.hostUid !== appeal.hostUid ||
         settlement.roomId !== appeal.roomId || settlement.premiumReviewStatus !== "financial_adjustment_required") {
       throw Object.assign(new Error("Settlement or host account is not eligible for reconciliation."), { status: 409 });
@@ -137,8 +140,11 @@ export async function reconcilePremiumAppeal({
     }
     const nextOutstanding = currentOutstanding - outstandingMinor;
     const nextBalance = balanceMinor + refundMinor;
-    if (!Number.isSafeInteger(nextBalance) || !Number.isSafeInteger(nextOutstanding)) {
-      throw new Error("Refund exceeds safe balance limits.");
+    const fundBalance = fund?.balanceMinor ?? 0;
+    if (!Number.isSafeInteger(nextBalance) || !Number.isSafeInteger(nextOutstanding) ||
+        !Number.isSafeInteger(fundBalance) || fundBalance < 0 ||
+        refundMinor > fundBalance) {
+      throw Object.assign(new Error("Refund exceeds safe host or Reward & Penalty Fund balance limits."), { status: 409 });
     }
     const timestamp = now().toISOString();
     const refundResult = {
@@ -147,6 +153,25 @@ export async function reconcilePremiumAppeal({
       currency: "PKR", reviewerUid: reviewer, note: note.trim(), createdAt: timestamp,
     };
     const writes = [
+      ...(refundMinor > 0 ? [
+        write(fundName, {
+          balanceMinor: fundBalance - refundMinor,
+          currency: "PKR",
+          updatedAt: timestamp,
+        }),
+        write(docName(projectId, "revenue_ledger", `premium_penalty_refund_${caseId}`), {
+          transactionId: `premium_penalty_refund_${caseId}`,
+          accountId: PREMIUM_PENALTY_REWARD_FUND_ACCOUNT_ID,
+          recipient: "premiumPenaltyRewardFund",
+          sourceUid: reviewer,
+          hostUid: appeal.hostUid,
+          roomId: appeal.roomId,
+          amountMinor: refundMinor,
+          currency: "PKR",
+          type: "premium_early_end_penalty_refund",
+          createdAt: timestamp,
+        }, true),
+      ] : []),
       write(accountName, {
         balanceMinor: nextBalance,
         penaltyOutstandingMinor: nextOutstanding,
