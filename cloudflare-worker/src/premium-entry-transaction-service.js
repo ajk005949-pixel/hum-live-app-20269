@@ -249,7 +249,17 @@ export async function purchasePremiumRoomEntry({ uid, roomId, idempotencyKey, en
       documentName(projectId, "revenue_accounts", id),
     );
     const revenueDocs = await getDocuments(env, accessToken, revenueNames, transactionToken);
+    const hostEarningsIncrement = allocation.streamerAmountMinor +
+      (agencyOwnerUid === room.hostUid ? allocation.agencyOwnerAmountMinor : 0);
+    const currentSessionEarnings = room.sessionHostEarningsMinor ?? 0;
+    if (!Number.isSafeInteger(currentSessionEarnings) || currentSessionEarnings < 0 ||
+        !Number.isSafeInteger(currentSessionEarnings + hostEarningsIncrement)) {
+      throw new Error("Premium session host earnings contain invalid data.");
+    }
     const writes = [];
+    writes.push(updateWrite(roomName, {
+      sessionHostEarningsMinor: currentSessionEarnings + hostEarningsIncrement,
+    }, true, ["sessionHostEarningsMinor"]));
     writes.push(updateWrite(walletName, {
       coinBalance: balance - coinPrice,
       totalCoinsSpent: spent + coinPrice,
