@@ -487,6 +487,43 @@ service cloud.firestore {
           )
         );
 
+
+      match /chat_control/{controlId} {
+        allow read: if signedIn() && controlId == 'state'
+          && get(/databases/$(database)/documents/live_rooms/$(roomId)).data.status == 'live';
+        allow create, update: if signedIn() && controlId == 'state'
+          && get(/databases/$(database)/documents/live_rooms/$(roomId)).data.hostUid == request.auth.uid
+          && get(/databases/$(database)/documents/live_rooms/$(roomId)).data.status == 'live'
+          && request.resource.data.keys().hasOnly(['enabled', 'updatedAt'])
+          && request.resource.data.enabled is bool
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if false;
+      }
+
+      match /messages/{messageId} {
+        function roomIsLive() {
+          return get(/databases/$(database)/documents/live_rooms/$(roomId)).data.status == 'live';
+        }
+        function chatIsEnabled() {
+          return !exists(/databases/$(database)/documents/live_rooms/$(roomId)/chat_control/state)
+            || get(/databases/$(database)/documents/live_rooms/$(roomId)/chat_control/state).data.enabled == true;
+        }
+        allow get, list: if signedIn() && roomIsLive() && chatIsEnabled();
+        allow create: if signedIn() && roomIsLive() && chatIsEnabled()
+          && request.resource.data.keys().hasOnly(['senderId', 'senderName', 'text', 'type', 'createdAt'])
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.senderName is string
+          && request.resource.data.senderName.size() > 0
+          && request.resource.data.senderName.size() <= 50
+          && request.resource.data.senderName == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.name
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 500
+          && request.resource.data.type == 'text'
+          && request.resource.data.createdAt == request.time;
+        allow update, delete: if false;
+      }
+
       allow delete: if false;
     }
 
@@ -901,6 +938,43 @@ service cloud.firestore {
             && request.resource.data.premiumRoomDescription.size() <= 160
           )
         );
+
+
+      match /chat_control/{controlId} {
+        allow read: if signedIn() && controlId == 'state'
+          && get(/databases/$(database)/documents/live_rooms/$(roomId)).data.status == 'live';
+        allow create, update: if signedIn() && controlId == 'state'
+          && get(/databases/$(database)/documents/live_rooms/$(roomId)).data.hostUid == request.auth.uid
+          && get(/databases/$(database)/documents/live_rooms/$(roomId)).data.status == 'live'
+          && request.resource.data.keys().hasOnly(['enabled', 'updatedAt'])
+          && request.resource.data.enabled is bool
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if false;
+      }
+
+      match /messages/{messageId} {
+        function roomIsLive() {
+          return get(/databases/$(database)/documents/live_rooms/$(roomId)).data.status == 'live';
+        }
+        function chatIsEnabled() {
+          return !exists(/databases/$(database)/documents/live_rooms/$(roomId)/chat_control/state)
+            || get(/databases/$(database)/documents/live_rooms/$(roomId)/chat_control/state).data.enabled == true;
+        }
+        allow get, list: if signedIn() && roomIsLive() && chatIsEnabled();
+        allow create: if signedIn() && roomIsLive() && chatIsEnabled()
+          && request.resource.data.keys().hasOnly(['senderId', 'senderName', 'text', 'type', 'createdAt'])
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.senderName is string
+          && request.resource.data.senderName.size() > 0
+          && request.resource.data.senderName.size() <= 50
+          && request.resource.data.senderName == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.name
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 500
+          && request.resource.data.type == 'text'
+          && request.resource.data.createdAt == request.time;
+        allow update, delete: if false;
+      }
 
       allow delete: if false;
     }
