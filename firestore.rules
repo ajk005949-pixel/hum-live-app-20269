@@ -446,8 +446,9 @@ service cloud.firestore {
         && (
           (
             request.resource.data.status == 'ended'
-            && (resource.data.premiumEntryEnabled != true
-              || request.time >= resource.data.premiumStartedAt + duration.value(15, 'm'))
+            // Premium rooms must use the trusted Worker settlement endpoint;
+            // clients cannot bypass the 15-minute policy or penalty ledger.
+            && resource.data.premiumEntryEnabled != true
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
               'status', 'endedAt', 'endReason'
             ])
