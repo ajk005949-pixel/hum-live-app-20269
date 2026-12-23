@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../main.dart';
 import '../services/hum_live_super_owner_api.dart';
 import 'withdrawal_approval_page.dart';
+import 'premium_appeal_review_page.dart';
 
 class SuperOwnerDashboardPage extends StatefulWidget {
   const SuperOwnerDashboardPage({super.key});
@@ -232,6 +233,18 @@ class _SuperOwnerDashboardPageState extends State<SuperOwnerDashboardPage> {
         const SizedBox(height: 24),
         const Text('Super Owner Controls',
             style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 10),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.fact_check_outlined, color: humPink),
+            title: const Text('Premium Technical Appeals',
+                style: TextStyle(fontWeight: FontWeight.bold)),
+            subtitle: const Text('Review host reports and record audited decisions'),
+            trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+            onTap: () => Navigator.push(context,
+                MaterialPageRoute(builder: (_) => const PremiumAppealReviewPage())),
+          ),
+        ),
         const SizedBox(height: 10),
         Card(
           child: ListTile(

@@ -8,6 +8,13 @@ import {
   hasPremiumRoomAccess,
   purchasePremiumRoomEntry,
 } from "./premium-entry-transaction-service.js";
+import { endPremiumLiveRoom } from "./premium-session-transaction-service.js";
+import {
+  submitPremiumSessionAppeal,
+  listPremiumSessionAppeals,
+  decidePremiumSessionAppeal,
+} from "./premium-technical-review-service.js";
+import { reconcilePremiumAppeal } from "./premium-appeal-reconciliation-service.js";
 import { assignNumericUserId } from "./profile-id-service.js";
 import { seedApprovedDiscoverGames } from "./discover-game-seed-service.js";
 import {
@@ -476,6 +483,151 @@ export default {
       }
     }
 
+
+    if (request.method === "POST" && url.pathname === "/api/live-room/end") {
+      try {
+        if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+          return json({ error: "Live room settlement service is not configured." }, 503);
+        }
+        const { uid } = await verifyFirebaseToken(request, env);
+        const rawBody = await request.text();
+        if (rawBody.length > 2048) return json({ error: "Request is too large." }, 413);
+        let body;
+        try { body = JSON.parse(rawBody); }
+        catch { return json({ error: "A valid JSON request is required." }, 400); }
+        const result = await endPremiumLiveRoom({
+          uid,
+          roomId: body.roomId,
+          env,
+        });
+        return json({ ok: true, ...result });
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 :
+          error.status || (error instanceof TypeError ? 400 : 500);
+        return json({ error: status === 401 ? "Authentication required." :
+          status === 400 ? "Live room request is invalid." :
+          status === 403 ? "Only the room host can end this live room." :
+          status === 404 ? "Live room not found." :
+          status === 409 ? "Live room settlement requires review before it can finish." :
+          status === 503 ? "Live room settlement service is not configured." :
+          "Could not safely end the live room." }, status);
+      }
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/premium-session/appeal") {
+      try {
+        if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+          return json({ error: "Premium appeal service is not configured." }, 503);
+        }
+        const { uid } = await verifyFirebaseToken(request, env);
+        const rawBody = await request.text();
+        if (rawBody.length > 4096) return json({ error: "Request is too large." }, 413);
+        let body;
+        try { body = JSON.parse(rawBody); }
+        catch { return json({ error: "A valid JSON request is required." }, 400); }
+        const result = await submitPremiumSessionAppeal({
+          uid, roomId: body.roomId, category: body.category,
+          description: body.description, env,
+        });
+        return json({ ok: true, ...result }, 201);
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 :
+          error.status || (error instanceof TypeError ? 400 : 500);
+        return json({ error: status === 401 ? "Authentication required." :
+          status === 400 ? "Premium appeal details are invalid." :
+          status === 403 ? "Only the session host can submit this appeal." :
+          status === 404 ? "Completed Premium session not found." :
+          status === 409 ? "An appeal already exists or the session is not eligible." :
+          status === 503 ? "Premium appeal service is not configured." :
+          "Could not submit Premium appeal." }, status);
+      }
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/super-owner/premium-session-appeals") {
+      try {
+        if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON || !env.SUPER_OWNER_UID) {
+          return json({ error: "Super Owner appeal review is not configured." }, 503);
+        }
+        const { uid, role } = await verifyFirebaseToken(request, env);
+        if (uid !== env.SUPER_OWNER_UID || role !== "Super Owner") {
+          return json({ error: "Super Owner access is required." }, 403);
+        }
+        const rawLimit = Number(url.searchParams.get("limit") || "50");
+        const appeals = await listPremiumSessionAppeals({ env, limit: rawLimit });
+        return json({ ok: true, count: appeals.length, appeals });
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 :
+          error.status || (error instanceof TypeError ? 400 : 500);
+        return json({ error: status === 401 ? "Authentication required." :
+          status === 403 ? "Super Owner access is required." :
+          status === 503 ? "Super Owner appeal review is not configured." :
+          "Could not load Premium appeals." }, status);
+      }
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/super-owner/premium-session-appeals/decision") {
+      try {
+        if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON || !env.SUPER_OWNER_UID) {
+          return json({ error: "Super Owner appeal review is not configured." }, 503);
+        }
+        const { uid, role } = await verifyFirebaseToken(request, env);
+        if (uid !== env.SUPER_OWNER_UID || role !== "Super Owner") {
+          return json({ error: "Super Owner access is required." }, 403);
+        }
+        const rawBody = await request.text();
+        if (rawBody.length > 4096) return json({ error: "Request is too large." }, 413);
+        let body;
+        try { body = JSON.parse(rawBody); }
+        catch { return json({ error: "A valid JSON request is required." }, 400); }
+        const result = await decidePremiumSessionAppeal({
+          adminUid: uid, appealId: body.appealId, decision: body.decision,
+          note: body.note, env,
+        });
+        return json({ ok: true, ...result });
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 :
+          error.status || (error instanceof TypeError ? 400 : 500);
+        return json({ error: status === 401 ? "Authentication required." :
+          status === 400 ? "Review decision is invalid." :
+          status === 403 ? "Super Owner access is required." :
+          status === 404 ? "Appeal or settlement not found." :
+          status === 409 ? "Appeal has already been reviewed or records do not match." :
+          status === 503 ? "Super Owner appeal review is not configured." :
+          "Could not save Premium appeal decision." }, status);
+      }
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/super-owner/premium-session-appeals/reconcile") {
+      try {
+        if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT_JSON || !env.SUPER_OWNER_UID) {
+          return json({ error: "Premium financial reconciliation is not configured." }, 503);
+        }
+        const { uid, role } = await verifyFirebaseToken(request, env);
+        if (uid !== env.SUPER_OWNER_UID || role !== "Super Owner") {
+          return json({ error: "Super Owner access is required." }, 403);
+        }
+        const rawBody = await request.text();
+        if (rawBody.length > 4096) return json({ error: "Request is too large." }, 413);
+        let body;
+        try { body = JSON.parse(rawBody); }
+        catch { return json({ error: "A valid JSON request is required." }, 400); }
+        const result = await reconcilePremiumAppeal({
+          adminUid: uid, appealId: body.appealId, incidentId: body.incidentId,
+          note: body.note, env,
+        });
+        return json({ ok: true, ...result });
+      } catch (error) {
+        const status = error.message?.includes("Firebase ID token") ? 401 :
+          error.status || (error instanceof TypeError ? 400 : 500);
+        return json({ error: status === 401 ? "Authentication required." :
+          status === 400 ? "Reconciliation details are invalid." :
+          status === 403 ? "Super Owner access is required." :
+          status === 404 ? "Premium appeal not found." :
+          status === 409 ? "Verified incident or eligible financial records are required." :
+          status === 503 ? "Premium financial reconciliation is not configured." :
+          "Could not safely reconcile Premium finances." }, status);
+      }
+    }
 
     if (request.method === "POST" && url.pathname === "/api/gifts/send") {
       try {

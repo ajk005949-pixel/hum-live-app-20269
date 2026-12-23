@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs>
+ <linearGradient id="heart" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffd9ec"/><stop offset=".48" stop-color="#ff69b4"/><stop offset="1" stop-color="#ed1685"/></linearGradient>
+ <linearGradient id="shine" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff" stop-opacity=".8"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+ <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%"><feGaussianBlur in="SourceAlpha" stdDeviation="18"/><feOffset dy="16"/><feComponentTransfer><feFuncA type="linear" slope=".24"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>
+<path d="M512 916C456 866 112 626 70 388 34 185 279 70 438 218c35 33 57 65 74 91 17-26 39-58 74-91C745 70 990 185 954 388c-42 238-386 478-442 528Z" fill="url(#heart)" stroke="#f52d9a" stroke-width="20" filter="url(#shadow)"/>
+<path d="M512 884C451 830 142 610 106 386 77 213 284 119 423 245c40 36 67 79 89 114 22-35 49-78 89-114 139-126 346-32 317 141-36 224-345 444-406 498Z" fill="none" stroke="#fff" stroke-opacity=".62" stroke-width="12"/>
+<path d="M171 290C204 188 316 160 396 211" fill="none" stroke="url(#shine)" stroke-width="38" stroke-linecap="round"/>
+<text x="512" y="470" text-anchor="middle" font-family="Arial, sans-serif" font-size="158" font-weight="900" letter-spacing="3" fill="#fff" stroke="#f7a5d0" stroke-width="5" paint-order="stroke">HUM</text>
+<text x="512" y="620" text-anchor="middle" font-family="Arial, sans-serif" font-size="145" font-weight="900" letter-spacing="8" fill="#fff" stroke="#f7a5d0" stroke-width="5" paint-order="stroke">LIVE</text>
+<g transform="translate(382 690)">
+ <path d="M40 38Q4 74 40 110M68 48Q42 74 68 100" fill="none" stroke="#fff" stroke-width="19" stroke-linecap="round"/>
+ <rect x="92" y="28" width="208" height="136" rx="34" fill="#fff"/>
+ <path d="M300 65 376 26Q398 15 398 42V150Q398 177 376 166L300 127Z" fill="#fff"/>
+ <path d="M174 58Q160 49 160 68V124Q160 143 177 132L226 103Q243 91 226 81Z" fill="#f42c98"/>
+</g>
+</svg>

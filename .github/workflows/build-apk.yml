@@ -1,4 +1,3 @@
-
 name: Build HUM LIVE APK
 
 on:
@@ -9,6 +8,7 @@ on:
       - 'pubspec.yaml'
       - 'pubspec.lock'
       - 'assets/**'
+      - 'scripts/**'
       - 'android/**'
       - 'google-services.json'
       - 'firestore.rules'
@@ -22,6 +22,7 @@ on:
       - 'pubspec.yaml'
       - 'pubspec.lock'
       - 'assets/**'
+      - 'scripts/**'
       - 'android/**'
       - 'google-services.json'
       - 'firestore.rules'
@@ -246,6 +247,13 @@ jobs:
           print("Android configuration completed.")
           PY
 
+      - name: Generate cute HUM LIVE launcher icon
+        run: |
+          python3 -m pip install --disable-pip-version-check cairosvg
+          python3 scripts/generate_launcher_icon.py
+          flutter pub get
+          dart run flutter_launcher_icons
+
       - name: Install dependencies
         run: flutter pub get
 
@@ -256,6 +264,8 @@ jobs:
         run: |
           grep -E 'namespace|applicationId|ndkVersion|compileSdk' android/app/build.gradle.kts
           grep -q 'compileSdk = 36' android/app/build.gradle.kts
+          test -f android/app/src/main/res/mipmap-hdpi/ic_launcher.png
+          echo "New HUM LIVE launcher icon resources are present."
 
       - name: Verify release build inputs
         run: |

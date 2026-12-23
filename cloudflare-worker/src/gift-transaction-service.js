@@ -8,6 +8,7 @@ import {
 } from "./firestore-admin.js";
 import {
   APPLICATION_FUND_ACCOUNT_ID,
+  PREMIUM_PENALTY_REWARD_FUND_ACCOUNT_ID,
   buildGiftRevenueLedgerEntries,
   calculateRevenueAllocation,
   validateGiftIntent,
@@ -315,14 +316,59 @@ export async function sendGiftTransaction({
     const revenueDocuments = await getDocuments(
       env, accessToken, revenueAccountNames, transactionToken,
     );
+    const hostAccountName = documentName(projectId, "revenue_accounts", intent.receiverUid);
+    const hostAccountFields = decodeDocument(revenueDocuments.get(hostAccountName));
+    const hostObligations = hostAccountFields?.penaltyObligations ?? {};
+    if (!hostObligations || typeof hostObligations !== "object" || Array.isArray(hostObligations) ||
+        Object.entries(hostObligations).some(([id, amount]) =>
+          !/^[A-Za-z0-9_-]{1,128}$/.test(id) ||
+          !Number.isSafeInteger(amount) || amount < 0)) {
+      throw new Error("Host penalty obligation ledger is invalid.");
+    }
+    const obligationRoomIds = Object.keys(hostObligations).filter((id) => hostObligations[id] > 0);
+    const obligationSettlementNames = obligationRoomIds.map((id) =>
+      documentName(projectId, "premium_session_settlements", id),
+    );
+    const obligationSettlements = obligationSettlementNames.length
+      ? await getDocuments(env, accessToken, obligationSettlementNames, transactionToken)
+      : new Map();
+    const fundName = documentName(projectId, "revenue_accounts", PREMIUM_PENALTY_REWARD_FUND_ACCOUNT_ID);
+    const currentPenaltyOutstanding = hostAccountFields?.penaltyOutstandingMinor ?? 0;
+    if (!Number.isSafeInteger(currentPenaltyOutstanding) || currentPenaltyOutstanding < 0) {
+      throw new Error("Host penalty outstanding balance is invalid.");
+    }
+    const fundDocument = currentPenaltyOutstanding > 0
+      ? (await getDocuments(env, accessToken, [fundName], transactionToken)).get(fundName)
+      : null;
 
     const writes = [];
+    let totalPenaltyRecoveryMinor = 0;
+    const penaltyRecoveryEntries = [];
+    const nowIso = new Date().toISOString();
+    // Keep a per-room running total for Premium sessions so settlement uses
+    // the exact streamer share earned in this room, not lifetime earnings.
+    if (room.premiumEntryEnabled === true || room.premiumStartedAt != null ||
+        room.premiumSessionStartedAt != null) {
+      const sessionEarnings = room.sessionHostEarningsMinor ?? 0;
+      const hostEarningsIncrement = allocation.streamerAmountMinor +
+        (agencyOwnerUid === intent.receiverUid ? allocation.agencyOwnerAmountMinor : 0);
+      if (!Number.isSafeInteger(sessionEarnings) || sessionEarnings < 0 ||
+          !Number.isSafeInteger(sessionEarnings + hostEarningsIncrement)) {
+        throw new Error("Premium session earnings contain invalid data.");
+      }
+      writes.push(updateWrite(
+        roomName,
+        { sessionHostEarningsMinor: sessionEarnings + hostEarningsIncrement },
+        true,
+        ["sessionHostEarningsMinor"],
+      ));
+    }
     writes.push(updateWrite(
       senderWalletName,
       {
         coinBalance: senderBalance - intent.coinPrice,
         totalCoinsSpent: totalCoinsSpent + intent.coinPrice,
-        updatedAt: new Date().toISOString(),
+        updatedAt: nowIso,
       },
       true,
       ["coinBalance", "totalCoinsSpent", "updatedAt"],
@@ -333,20 +379,129 @@ export async function sendGiftTransaction({
       const existing = revenueDocuments.get(accountName);
       const existingFields = decodeDocument(existing);
       const balanceMinor = existingFields?.balanceMinor ?? 0;
-      if (!Number.isSafeInteger(balanceMinor) || balanceMinor < 0 ||
-          !Number.isSafeInteger(balanceMinor + creditMinor)) {
+      const penaltyOutstandingMinor = existingFields?.penaltyOutstandingMinor ?? 0;
+      if (![balanceMinor, penaltyOutstandingMinor].every(
+        (value) => Number.isSafeInteger(value) && value >= 0,
+      )) {
         throw new Error("Revenue account contains invalid balance data.");
       }
+      let recoverable = 0;
       const fields = {
         balanceMinor: balanceMinor + creditMinor,
+        penaltyOutstandingMinor,
         currency: "PKR",
-        updatedAt: new Date().toISOString(),
+        updatedAt: nowIso,
       };
+      if (accountId === intent.receiverUid) {
+        const obligations = { ...hostObligations };
+        const obligationTotal = Object.values(obligations).reduce((sum, amount) => sum + amount, 0);
+        const legacyOutstanding = existingFields?.legacyPenaltyOutstandingMinor ??
+          Math.max(0, penaltyOutstandingMinor - obligationTotal);
+        if (!Number.isSafeInteger(legacyOutstanding) || legacyOutstanding < 0 ||
+            legacyOutstanding + obligationTotal !== penaltyOutstandingMinor) {
+          throw new Error("Host penalty ledger does not reconcile to the aggregate outstanding amount.");
+        }
+        let remainingCredit = creditMinor;
+        const legacyRecovery = Math.min(remainingCredit, legacyOutstanding);
+        remainingCredit -= legacyRecovery;
+        recoverable += legacyRecovery;
+        if (legacyRecovery > 0) {
+          penaltyRecoveryEntries.push({ roomId: null, amountMinor: legacyRecovery, source: "legacy" });
+        }
+        let nextLegacyOutstanding = legacyOutstanding - legacyRecovery;
+        for (const obligationRoomId of obligationRoomIds.sort()) {
+          if (remainingCredit <= 0) break;
+          const currentObligation = obligations[obligationRoomId] ?? 0;
+          if (currentObligation <= 0) continue;
+          const settlementName = documentName(projectId, "premium_session_settlements", obligationRoomId);
+          const settlement = decodeDocument(obligationSettlements.get(settlementName));
+          if (!settlement || settlement.hostUid !== intent.receiverUid ||
+              settlement.roomId !== obligationRoomId ||
+              settlement.penaltyOutstandingMinor !== currentObligation) {
+            throw new Error("A per-session penalty obligation has no matching settlement record.");
+          }
+          const recoveredForRoom = Math.min(remainingCredit, currentObligation);
+          const nextRoomOutstanding = currentObligation - recoveredForRoom;
+          remainingCredit -= recoveredForRoom;
+          recoverable += recoveredForRoom;
+          if (recoveredForRoom > 0) {
+            penaltyRecoveryEntries.push({
+              roomId: obligationRoomId,
+              amountMinor: recoveredForRoom,
+              source: "session",
+            });
+          }
+          if (nextRoomOutstanding === 0) delete obligations[obligationRoomId];
+          else obligations[obligationRoomId] = nextRoomOutstanding;
+          writes.push(updateWrite(
+            settlementName,
+            {
+              penaltyOutstandingMinor: nextRoomOutstanding,
+              penaltyRecoveredMinor: (settlement.penaltyRecoveredMinor ?? 0) + recoveredForRoom,
+              penaltyLastRecoveredAt: nowIso,
+            },
+            true,
+            ["penaltyOutstandingMinor", "penaltyRecoveredMinor", "penaltyLastRecoveredAt"],
+          ));
+        }
+        totalPenaltyRecoveryMinor += recoverable;
+        fields.balanceMinor = balanceMinor + creditMinor - recoverable;
+        fields.penaltyOutstandingMinor = penaltyOutstandingMinor - recoverable;
+        fields.penaltyObligations = obligations;
+        fields.legacyPenaltyOutstandingMinor = nextLegacyOutstanding;
+      }
+      if (!Number.isSafeInteger(fields.balanceMinor) || fields.balanceMinor < 0 ||
+          !Number.isSafeInteger(fields.penaltyOutstandingMinor) || fields.penaltyOutstandingMinor < 0 ||
+          !Number.isSafeInteger(totalPenaltyRecoveryMinor)) {
+        throw new Error("Revenue account totals exceed the safe integer limit.");
+      }
       if (existing) {
         writes.push(updateWrite(accountName, fields, true));
       } else {
         writes.push(createWrite(accountName, fields));
       }
+    }
+
+    // Every recovered penalty is credited to the separate HUM LIVE Reward &
+    // Penalty Fund in the same transaction as the host credit recovery.
+    if (totalPenaltyRecoveryMinor > 0) {
+      const recordedRecoveryTotal = penaltyRecoveryEntries.reduce(
+        (sum, entry) => sum + entry.amountMinor, 0,
+      );
+      if (!Number.isSafeInteger(recordedRecoveryTotal) ||
+          recordedRecoveryTotal !== totalPenaltyRecoveryMinor) {
+        throw new Error("Premium penalty recovery ledger does not reconcile.");
+      }
+      const fundFields = decodeDocument(fundDocument);
+      const fundBalance = fundFields?.balanceMinor ?? 0;
+      if (!Number.isSafeInteger(fundBalance) || fundBalance < 0 ||
+          !Number.isSafeInteger(fundBalance + totalPenaltyRecoveryMinor)) {
+        throw new Error("Premium Reward & Penalty Fund balance is invalid.");
+      }
+      const nextFundFields = {
+        balanceMinor: fundBalance + totalPenaltyRecoveryMinor,
+        currency: "PKR",
+        updatedAt: nowIso,
+      };
+      writes.push(fundDocument
+        ? updateWrite(fundName, nextFundFields, true)
+        : createWrite(fundName, nextFundFields));
+      penaltyRecoveryEntries.forEach((entry, index) => {
+        const recoveryId = `premium_penalty_recovery_${transactionId}_${index}`;
+        writes.push(createWrite(documentName(projectId, "revenue_ledger", recoveryId), {
+          transactionId: recoveryId,
+          sourceTransactionId: transactionId,
+          accountId: PREMIUM_PENALTY_REWARD_FUND_ACCOUNT_ID,
+          recipient: "premiumPenaltyRewardFund",
+          sourceUid: intent.receiverUid,
+          roomId: entry.roomId,
+          amountMinor: entry.amountMinor,
+          recoverySource: entry.source,
+          currency: "PKR",
+          type: "premium_early_end_penalty_recovery",
+          createdAt: nowIso,
+        }));
+      });
     }
 
     const createdAt = new Date().toISOString();

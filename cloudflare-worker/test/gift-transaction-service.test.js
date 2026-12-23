@@ -41,6 +41,10 @@ function makeFirestoreHarness({
   agency = null,
   idempotencyResult = null,
   idempotencyRequestHash = null,
+  premiumEntryEnabled = false,
+  premiumStartedAt = null,
+  sessionHostEarningsMinor = 0,
+  streamerRevenueAccount = null,
 } = {}) {
   const project = env.FIREBASE_PROJECT_ID;
   const prefix = `projects/${project}/databases/(default)/documents/`;
@@ -50,7 +54,19 @@ function makeFirestoreHarness({
     hostUid,
     roomId: "room-1",
     status: "live",
+    premiumEntryEnabled,
+    ...(premiumStartedAt ? { premiumStartedAt } : {}),
+    sessionHostEarningsMinor,
   });
+  if (streamerRevenueAccount) {
+    documents.set(name("revenue_accounts", hostUid), streamerRevenueAccount);
+    for (const [obligationRoomId, amount] of Object.entries(streamerRevenueAccount.penaltyObligations || {})) {
+      documents.set(name("premium_session_settlements", obligationRoomId), {
+        roomId: obligationRoomId, hostUid, penaltyOutstandingMinor: amount,
+        penaltyRecoveredMinor: 0,
+      });
+    }
+  }
   documents.set(name("wallet_accounts", senderUid), {
     coinBalance: senderBalance,
     totalCoinsSpent: 0,
@@ -317,6 +333,76 @@ test("reusing an idempotency key for a different gift intent is rejected", async
     );
     assert.equal(harness.committedWrites, null);
     assert.equal(harness.rollbackCount, 1);
+  } finally {
+    harness.restore();
+  }
+});
+
+
+test("Premium gifts accrue host session earnings and recover outstanding penalty from later credits", async () => {
+  const harness = makeFirestoreHarness({
+    premiumEntryEnabled: true,
+    premiumStartedAt: "2026-01-01T00:00:00.000Z",
+    sessionHostEarningsMinor: 100,
+    streamerRevenueAccount: { balanceMinor: 1000, penaltyOutstandingMinor: 50 },
+  });
+  try {
+    const result = await sendGiftTransaction({
+      uid: "sender-user",
+      roomId: "room-1",
+      giftId: "rose",
+      idempotencyKey: "gift-request-000007",
+      env,
+    });
+    assert.equal(result.status, "completed");
+    const writes = harness.committedWrites;
+    const roomWrite = writes.find((write) =>
+      write.update?.name.endsWith("/live_rooms/room-1"));
+    assert.equal(roomWrite.update.fields.sessionHostEarningsMinor.integerValue, "300");
+    const hostAccountWrite = writes.find((write) =>
+      write.update?.name.endsWith("/revenue_accounts/streamer-user"));
+    assert.equal(hostAccountWrite.update.fields.balanceMinor.integerValue, "1150");
+    assert.equal(hostAccountWrite.update.fields.penaltyOutstandingMinor.integerValue, "0");
+    const fundWrite = writes.find((write) =>
+      write.update?.name.endsWith("/revenue_accounts/HUM-LIVE-PREMIUM-PENALTY-REWARD-FUND"));
+    assert.equal(fundWrite.update.fields.balanceMinor.integerValue, "50");
+    const fundLedger = writes.find((write) =>
+      write.update?.name.includes("/revenue_ledger/premium_penalty_recovery_"));
+    assert.equal(fundLedger.update.fields.amountMinor.integerValue, "50");
+  } finally {
+    harness.restore();
+  }
+});
+
+test("later Premium gift credits recover the matching room-level obligation and update its settlement", async () => {
+  const harness = makeFirestoreHarness({
+    streamerRevenueAccount: {
+      balanceMinor: 1000,
+      penaltyOutstandingMinor: 50,
+      penaltyObligations: { "prior-room": 50 },
+    },
+  });
+  try {
+    await sendGiftTransaction({
+      uid: "sender-user",
+      roomId: "room-1",
+      giftId: "rose",
+      idempotencyKey: "gift-request-000008",
+      env,
+    });
+    const writes = harness.committedWrites;
+    const hostAccountWrite = writes.find((write) =>
+      write.update?.name.endsWith("/revenue_accounts/streamer-user"));
+    assert.equal(hostAccountWrite.update.fields.balanceMinor.integerValue, "1150");
+    assert.equal(hostAccountWrite.update.fields.penaltyOutstandingMinor.integerValue, "0");
+    assert.deepEqual(hostAccountWrite.update.fields.penaltyObligations.mapValue.fields, {});
+    const settlementWrite = writes.find((write) =>
+      write.update?.name.endsWith("/premium_session_settlements/prior-room"));
+    assert.equal(settlementWrite.update.fields.penaltyOutstandingMinor.integerValue, "0");
+    assert.equal(settlementWrite.update.fields.penaltyRecoveredMinor.integerValue, "50");
+    const fundWrite = writes.find((write) =>
+      write.update?.name.endsWith("/revenue_accounts/HUM-LIVE-PREMIUM-PENALTY-REWARD-FUND"));
+    assert.equal(fundWrite.update.fields.balanceMinor.integerValue, "50");
   } finally {
     harness.restore();
   }
