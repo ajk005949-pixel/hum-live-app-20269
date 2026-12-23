@@ -39,6 +39,12 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
       String.fromEnvironment('HUM_LIVE_API_BASE_URL');
 
   RtcEngine? _engine;
+  String _roomTitle = 'HUM LIVE';
+  String _hostName = '';
+  DateTime? _liveStartedAt;
+  Duration _liveElapsed = Duration.zero;
+  Timer? _liveTimer;
+  bool _roomEndedHandled = false;
   DateTime? _premiumStartedAt;
   Duration _premiumElapsed = Duration.zero;
   Timer? _premiumTimer;
@@ -72,8 +78,30 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
     _roomPolicySubscription = _roomRef.snapshots().listen(
       (snapshot) {
         final data = snapshot.data();
-        final premiumStartedAt = data?['premiumStartedAt'];
-        if (data?['premiumEntryEnabled'] == true && premiumStartedAt is Timestamp) {
+        if (data == null) return;
+        if (data['status'] != 'live') {
+          _handleRoomEnded();
+          return;
+        }
+        final title = (data['title'] ?? '').toString().trim();
+        final host = (data['hostName'] ?? '').toString().trim();
+        if (mounted && (title.isNotEmpty || host.isNotEmpty)) {
+          setState(() {
+            if (title.isNotEmpty) _roomTitle = title;
+            if (host.isNotEmpty) _hostName = host;
+          });
+        }
+        final createdAt = data['createdAt'];
+        if (_liveStartedAt == null && createdAt is Timestamp) {
+          _liveStartedAt = createdAt.toDate();
+          _updateLiveElapsed();
+          _liveTimer ??= Timer.periodic(
+            const Duration(seconds: 1),
+            (_) => _updateLiveElapsed(),
+          );
+        }
+        final premiumStartedAt = data['premiumStartedAt'];
+        if (data['premiumEntryEnabled'] == true && premiumStartedAt is Timestamp) {
           final startedAt = premiumStartedAt.toDate();
           if (_premiumStartedAt == null ||
               !_premiumStartedAt!.isAtSameMomentAs(startedAt)) {
@@ -92,6 +120,48 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
       },
     );
     _connect();
+  }
+
+  void _updateLiveElapsed() {
+    final startedAt = _liveStartedAt;
+    if (startedAt == null || !mounted) return;
+    final elapsed = DateTime.now().difference(startedAt);
+    setState(() => _liveElapsed = elapsed.isNegative ? Duration.zero : elapsed);
+  }
+
+  Widget _normalLiveTimerBadge() {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.72),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.white24),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.access_time, color: Colors.white, size: 14),
+            const SizedBox(width: 5),
+            Text(
+              _formatClock(_liveElapsed),
+              style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _handleRoomEnded() async {
+    if (_roomEndedHandled || _ending || !mounted) return;
+    _roomEndedHandled = true;
+    await _disposeEngine();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('This live stream has ended.')),
+    );
+    Navigator.of(context).pop();
   }
 
   Future<Map<String, dynamic>> _requestPremiumAccess() async {
@@ -179,6 +249,17 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
         throw Exception('This live room has already ended.');
       }
       final roomData = room.data() ?? <String, dynamic>{};
+      _roomTitle = (roomData['title'] ?? 'HUM LIVE').toString();
+      _hostName = (roomData['hostName'] ?? '').toString();
+      final createdAt = roomData['createdAt'];
+      if (createdAt is Timestamp) {
+        _liveStartedAt = createdAt.toDate();
+        _updateLiveElapsed();
+        _liveTimer ??= Timer.periodic(
+          const Duration(seconds: 1),
+          (_) => _updateLiveElapsed(),
+        );
+      }
       _cameraEffectName = (roomData['cameraEffect'] ?? widget.initialCameraEffect).toString();
       _beautyPresetName = (roomData['beautyPreset'] ?? widget.initialBeautyPreset).toString();
       _activeSticker = (roomData['activeSticker'] ?? widget.initialSticker).toString();
@@ -488,6 +569,29 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
     }
   }
 
+  Future<void> _confirmEndRoom() async {
+    if (_ending || !widget.isHost) return;
+    final shouldEnd = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('End LIVE?'),
+        content: const Text('Your live stream will close for all viewers.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Continue LIVE'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            child: const Text('End LIVE'),
+          ),
+        ],
+      ),
+    );
+    if (shouldEnd == true && mounted) await _endRoom();
+  }
+
   Future<void> _endRoom() async {
     if (_ending) return;
     try {
@@ -537,6 +641,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
   @override
   void dispose() {
     _premiumTimer?.cancel();
+    _liveTimer?.cancel();
     _roomPolicySubscription?.cancel();
     _disposeEngine();
     super.dispose();
@@ -586,17 +691,28 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return PopScope<Object?>(
+      canPop: !widget.isHost || _ending,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop && widget.isHost && !_ending) {
+          _confirmEndRoom();
+        }
+      },
+      child: Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
         backgroundColor: Colors.black,
         foregroundColor: Colors.white,
-        title: Text(widget.isHost ? 'Your Live Room' : 'Live Room'),
+        title: Text(
+          _roomTitle.isEmpty ? (widget.isHost ? 'Your LIVE' : 'LIVE') : _roomTitle,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
         actions: [
           if (widget.isHost)
             IconButton(
               tooltip: 'End live',
-              onPressed: _ending ? null : _endRoom,
+              onPressed: _ending ? null : _confirmEndRoom,
               icon: const Icon(Icons.call_end, color: Colors.redAccent),
             ),
         ],
@@ -694,6 +810,30 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
                         ),
                       ),
                     ),
+                  if (_hostName.isNotEmpty)
+                    Positioned(
+                      left: 16,
+                      top: 54,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.58),
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          child: Text(
+                            _hostName,
+                            style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (!_isPremiumRoom && _joined)
+                    Positioned(
+                      right: 16,
+                      top: 16,
+                      child: _normalLiveTimerBadge(),
+                    ),
                   if (_isPremiumRoom && _premiumStartedAt != null)
                     Positioned(
                       right: 16,
@@ -749,7 +889,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
                     ),
                     const SizedBox(width: 24),
                     IconButton.filled(
-                      onPressed: _ending ? null : _endRoom,
+                      onPressed: _ending ? null : _confirmEndRoom,
                       style: IconButton.styleFrom(
                         backgroundColor: Colors.red,
                       ),
@@ -796,6 +936,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
               ),
           ],
         ),
+      ),
       ),
     );
   }
