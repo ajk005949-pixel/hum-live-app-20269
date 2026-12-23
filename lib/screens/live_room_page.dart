@@ -117,14 +117,48 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
         )
         .timeout(const Duration(seconds: 20));
 
-    final decoded = jsonDecode(response.body);
+    final responseBody = response.body.trim();
+    dynamic decoded;
+    try {
+      decoded = jsonDecode(responseBody);
+    } on FormatException {
+      final preview = responseBody.length > 120
+          ? '${responseBody.substring(0, 120)}…'
+          : responseBody;
+      throw Exception(
+        'Live streaming server returned a non-JSON response '
+        '(HTTP ${response.statusCode}). Please contact support. '
+        'Response: ${preview.isEmpty ? '(empty)' : preview}',
+      );
+    }
+
     if (decoded is! Map<String, dynamic>) {
-      throw Exception('Invalid streaming server response.');
+      throw Exception(
+        'Live streaming server returned an invalid JSON response '
+        '(HTTP ${response.statusCode}).',
+      );
     }
     if (response.statusCode != 200) {
       throw Exception(
         (decoded['error'] ?? 'Could not connect to live streaming.')
             .toString(),
+      );
+    }
+
+    final appId = decoded['appId'];
+    final token = decoded['token'];
+    final channelName = decoded['channelName'];
+    final uid = decoded['uid'];
+    if (appId is! String ||
+        appId.trim().isEmpty ||
+        token is! String ||
+        token.trim().isEmpty ||
+        channelName is! String ||
+        channelName.trim().isEmpty ||
+        uid is! num ||
+        uid <= 0) {
+      throw Exception(
+        'Live streaming server response is missing valid Agora credentials.',
       );
     }
     return decoded;
