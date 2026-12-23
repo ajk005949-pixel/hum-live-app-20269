@@ -225,7 +225,7 @@ class _PremiumEntryPageState extends State<PremiumEntryPage> {
                               const SizedBox.shrink(),
                           onChanged: (value) {
                             final amount = int.tryParse(value.trim());
-                            if (amount != null && amount > 0 && mounted) {
+                            if (amount != null && amount > 0 && amount <= 1000000 && mounted) {
                               setState(() => selectedPrice = amount);
                             }
                           },
