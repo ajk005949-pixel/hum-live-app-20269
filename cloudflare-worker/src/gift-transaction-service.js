@@ -349,13 +349,15 @@ export async function sendGiftTransaction({
     if (room.premiumEntryEnabled === true || room.premiumStartedAt != null ||
         room.premiumSessionStartedAt != null) {
       const sessionEarnings = room.sessionHostEarningsMinor ?? 0;
+      const hostEarningsIncrement = allocation.streamerAmountMinor +
+        (agencyOwnerUid === intent.receiverUid ? allocation.agencyOwnerAmountMinor : 0);
       if (!Number.isSafeInteger(sessionEarnings) || sessionEarnings < 0 ||
-          !Number.isSafeInteger(sessionEarnings + allocation.streamerAmountMinor)) {
+          !Number.isSafeInteger(sessionEarnings + hostEarningsIncrement)) {
         throw new Error("Premium session earnings contain invalid data.");
       }
       writes.push(updateWrite(
         roomName,
-        { sessionHostEarningsMinor: sessionEarnings + allocation.streamerAmountMinor },
+        { sessionHostEarningsMinor: sessionEarnings + hostEarningsIncrement },
         true,
         ["sessionHostEarningsMinor"],
       ));
