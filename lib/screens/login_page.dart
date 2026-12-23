@@ -92,37 +92,50 @@ class _LoginPageState extends State<LoginPage> {
       };
 
       await userRef.set(newProfile);
-      await firestore.collection('public_profiles').doc(user.uid).set({
-        'uid': user.uid,
-        'name': newProfile['name'],
-        'country': newProfile['country'],
-        'photoUrl': newProfile['photoUrl'],
-        'aboutMe': newProfile['aboutMe'],
-        'isPrivate': false,
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
+
+      // The private profile is sufficient to complete signup and enter the
+      // app. Public discovery sync is secondary and must not undo login.
+      try {
+        await firestore.collection('public_profiles').doc(user.uid).set({
+          'uid': user.uid,
+          'name': newProfile['name'],
+          'country': newProfile['country'],
+          'photoUrl': newProfile['photoUrl'],
+          'aboutMe': newProfile['aboutMe'],
+          'isPrivate': false,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      } catch (publicProfileError, stackTrace) {
+        debugPrint('HUM LIVE new public profile sync deferred: $publicProfileError');
+        debugPrintStack(stackTrace: stackTrace);
+      }
       return newProfile;
     }
 
     final existingData = userDoc.data() ?? <String, dynamic>{};
 
-    await userRef.update({
-      'email': user.email ?? '',
-      'updatedAt': FieldValue.serverTimestamp(),
-      if (user.displayName != null) 'name': user.displayName,
-      if (user.photoURL != null) 'photoUrl': user.photoURL,
-    });
-
-    // Keep a separate, email-free public profile for Explore.
-    await firestore.collection('public_profiles').doc(user.uid).set({
-      'uid': user.uid,
-      'name': user.displayName ?? existingData['name'] ?? name,
-      'country': existingData['country'] ?? 'Not set',
-      'photoUrl': user.photoURL ?? existingData['photoUrl'] ?? '',
-      'aboutMe': existingData['aboutMe'] ?? '',
-      'isPrivate': existingData['isPrivate'] == true,
-      'updatedAt': FieldValue.serverTimestamp(),
-    });
+    // The private profile is the source of truth for authentication routing.
+    // Do not block login by updating legacy profile fields here: older records
+    // may not satisfy today's strict update rules, and profile editing belongs
+    // in the Profile screen where missing fields can be handled explicitly.
+    //
+    // The public discovery document is secondary. A rules mismatch or a
+    // missing public_profiles document must never strand an authenticated
+    // user on the login screen.
+    try {
+      await firestore.collection('public_profiles').doc(user.uid).set({
+        'uid': user.uid,
+        'name': user.displayName ?? existingData['name'] ?? name,
+        'country': existingData['country'] ?? 'Pakistan',
+        'photoUrl': user.photoURL ?? existingData['photoUrl'] ?? '',
+        'aboutMe': existingData['aboutMe'] ?? '',
+        'isPrivate': existingData['isPrivate'] == true,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+    } catch (publicProfileError, stackTrace) {
+      debugPrint('HUM LIVE public profile sync deferred: $publicProfileError');
+      debugPrintStack(stackTrace: stackTrace);
+    }
 
     return existingData;
   }
@@ -133,10 +146,32 @@ class _LoginPageState extends State<LoginPage> {
     String? signupCallingCode,
   }) async {
     try {
+      String? resolvedCountry = signupCountry;
+      String? resolvedCallingCode = signupCallingCode;
+
+      // Existing Firebase Auth accounts can outlive a missing Firestore
+      // profile. Never create one with the "Not set" placeholder because
+      // current Firestore rules intentionally reject that value. Recover
+      // missing profiles for both Google and Email sign-in.
+      if (resolvedCountry == null || resolvedCallingCode == null) {
+        final existingProfile =
+            await firestore.collection('users').doc(user.uid).get();
+        if (!existingProfile.exists) {
+          final selection = await _chooseCountryForGoogleSignup();
+          if (!mounted) return;
+          if (selection == null) {
+            await auth.signOut();
+            return;
+          }
+          resolvedCountry = selection['country'];
+          resolvedCallingCode = selection['callingCode'];
+        }
+      }
+
       final profile = await saveUserProfile(
         user,
-        signupCountry: signupCountry,
-        signupCallingCode: signupCallingCode,
+        signupCountry: resolvedCountry,
+        signupCallingCode: resolvedCallingCode,
       );
 
       if (!mounted) return;
@@ -163,9 +198,11 @@ class _LoginPageState extends State<LoginPage> {
           ),
         ),
       );
-    } catch (e) {
+    } catch (e, stackTrace) {
+      debugPrint('HUM LIVE private profile load/recovery failed: $e');
+      debugPrintStack(stackTrace: stackTrace);
       message(
-        'Login succeeded, but your profile could not be loaded. Please check your connection and try again.',
+        'Your account is signed in, but its private profile needs recovery. Please retry or contact support if this continues.',
       );
     }
   }
