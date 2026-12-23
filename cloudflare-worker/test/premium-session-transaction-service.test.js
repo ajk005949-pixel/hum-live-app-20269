@@ -118,6 +118,12 @@ test("intentional early Premium end deducts 30% and carries any uncovered amount
   assert.ok(writes.some((write) =>
     write.update?.name.endsWith(`/premium_session_settlements/${roomId}`),
   ));
+  const fundWrite = writes.find((write) =>
+    write.update?.name.endsWith("/revenue_accounts/HUM-LIVE-PREMIUM-PENALTY-REWARD-FUND"));
+  assert.equal(fundWrite.update.fields.balanceMinor.integerValue, "2000");
+  const fundLedger = writes.find((write) =>
+    write.update?.name.endsWith(`/revenue_ledger/premium_penalty_${roomId}`));
+  assert.equal(fundLedger.update.fields.amountMinor.integerValue, "2000");
 });
 
 test("Premium end at fifteen minutes has no penalty", async (t) => {
