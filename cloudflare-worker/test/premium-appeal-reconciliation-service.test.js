@@ -39,7 +39,7 @@ function doc(collection, id, fields) {
     Object.entries(fields).map(([k,v]) => [k,value(v)]),
   ) };
 }
-function installFetch(t, { incidentStatus = "verified", existingAdjustment = false, outstanding = 0, attributed = false, fundBalance = 5000 } = {}) {
+function installFetch(t, { incidentStatus = "verified", existingAdjustment = false, outstanding = 0, recovered = 0, attributed = false, fundBalance = 5000 } = {}) {
   const original = globalThis.fetch;
   const writes = [];
   globalThis.fetch = async (url, options = {}) => {
@@ -64,7 +64,9 @@ function installFetch(t, { incidentStatus = "verified", existingAdjustment = fal
         }
         if (key === name("premium_session_settlements", roomId)) return { found: doc("premium_session_settlements", roomId, {
           roomId, hostUid, premiumReviewStatus: "financial_adjustment_required",
-          balanceDeductedMinor: 2000, penaltyOutstandingMinor: outstanding,
+          balanceDeductedMinor: 2000, penaltyRecoveredMinor: recovered,
+          penaltyAmountMinor: 2000 + recovered + outstanding,
+          penaltyOutstandingMinor: outstanding,
         }) };
         if (key === name("revenue_accounts", hostUid)) return { found: doc("revenue_accounts", hostUid, {
           balanceMinor: 500, penaltyOutstandingMinor: outstanding,
@@ -169,4 +171,19 @@ test("financial reconciliation refuses a refund larger than the Reward & Penalty
     env,
   }), error => error.status === 409);
   assert.equal(writes.length, 0);
+});
+
+test("verified appeal refunds penalties already recovered from later gifts as well as the original deduction", async (t) => {
+  const { writes } = installFetch(t, { outstanding: 500, recovered: 500, attributed: true });
+  const result = await reconcilePremiumAppeal({
+    adminUid: "super-owner", appealId, incidentId,
+    note: "Verified incident covers the remaining room penalty and prior recovery.",
+    env,
+  });
+  assert.equal(result.refundMinor, 2500);
+  assert.equal(result.releasedOutstandingMinor, 500);
+  const fundWrite = writes.find(x => x.update?.name.endsWith("/revenue_accounts/HUM-LIVE-PREMIUM-PENALTY-REWARD-FUND"));
+  assert.equal(fundWrite.update.fields.balanceMinor.integerValue, "2500");
+  const hostWrite = writes.find(x => x.update?.name.endsWith("/revenue_accounts/host_test"));
+  assert.equal(hostWrite.update.fields.balanceMinor.integerValue, "3000");
 });
