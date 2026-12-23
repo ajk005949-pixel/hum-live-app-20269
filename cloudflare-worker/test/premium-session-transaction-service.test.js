@@ -72,7 +72,7 @@ function installFetch(t, { earnings = 10000, balance = 2000, createdAt, priorSet
         }
         if (name === accountName) {
           return { found: firestoreDocument("revenue_accounts", hostUid, {
-            balanceMinor: balance, penaltyOutstandingMinor: 0,
+            balanceMinor: balance, penaltyOutstandingMinor: 0, penaltyObligations: {},
           }) };
         }
         return { missing: name };
@@ -112,7 +112,8 @@ test("intentional early Premium end deducts 30% and carries any uncovered amount
   assert.ok(writes.some((write) =>
     write.update?.name.endsWith(`/revenue_accounts/${hostUid}`) &&
     write.update.fields.balanceMinor.integerValue === "0" &&
-    write.update.fields.penaltyOutstandingMinor.integerValue === "1000",
+    write.update.fields.penaltyOutstandingMinor.integerValue === "1000" &&
+    write.update.fields.penaltyObligations.mapValue.fields[roomId].integerValue === "1000",
   ));
   assert.ok(writes.some((write) =>
     write.update?.name.endsWith(`/premium_session_settlements/${roomId}`),
