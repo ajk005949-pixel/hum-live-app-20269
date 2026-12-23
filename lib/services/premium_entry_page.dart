@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../main.dart';
 
 class PremiumEntryPage extends StatefulWidget {
@@ -14,12 +15,13 @@ class PremiumEntryPage extends StatefulWidget {
 class _PremiumEntryPageState extends State<PremiumEntryPage> {
   final _firestore = FirebaseFirestore.instance;
   final nameController = TextEditingController();
+  final priceController = TextEditingController(text: '100');
   final descriptionController = TextEditingController(
     text: 'Pay the selected coin entry price to enter this premium room.',
   );
 
   static const List<int> entryPrices = [
-    10, 20, 30, 50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000,
+    10, 20, 30, 40, 50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000,
     1500, 2000,
   ];
 
@@ -53,7 +55,10 @@ class _PremiumEntryPageState extends State<PremiumEntryPage> {
         setState(() {
           premiumEnabled = data['premiumEntryEnabled'] == true;
           _persistedPremiumEnabled = premiumEnabled;
-          if (price is int && entryPrices.contains(price)) selectedPrice = price;
+          if (price is num && price >= 1 && price <= 1000000) {
+            selectedPrice = price.toInt();
+            priceController.text = selectedPrice.toString();
+          }
         });
       }
     } catch (error) {
@@ -75,6 +80,12 @@ class _PremiumEntryPageState extends State<PremiumEntryPage> {
       _showMessage('Description must be 160 characters or less.');
       return;
     }
+    final enteredPrice = int.tryParse(priceController.text.trim());
+    if (enteredPrice == null || enteredPrice < 1 || enteredPrice > 1000000) {
+      _showMessage('Enter a coin price between 1 and 1,000,000.');
+      return;
+    }
+    selectedPrice = enteredPrice;
     if (isSaving) return;
     final attemptingEarlyDisable = _persistedPremiumEnabled && !premiumEnabled;
     setState(() => isSaving = true);
@@ -118,6 +129,7 @@ class _PremiumEntryPageState extends State<PremiumEntryPage> {
   @override
   void dispose() {
     nameController.dispose();
+    priceController.dispose();
     descriptionController.dispose();
     super.dispose();
   }
@@ -188,6 +200,55 @@ class _PremiumEntryPageState extends State<PremiumEntryPage> {
                   const SizedBox(height: 6),
                   const Text('Viewers will see only the price you select.',
                       style: TextStyle(color: Colors.black54)),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: humPink.withValues(alpha: 0.35)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('Your own coin price',
+                            style: TextStyle(fontWeight: FontWeight.bold)),
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: priceController,
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                            LengthLimitingTextInputFormatter(7),
+                          ],
+                          maxLength: 7,
+                          buildCounter: (context, {required currentLength, required isFocused, maxLength}) =>
+                              const SizedBox.shrink(),
+                          onChanged: (value) {
+                            final amount = int.tryParse(value.trim());
+                            if (amount != null && amount > 0 && mounted) {
+                              setState(() => selectedPrice = amount);
+                            }
+                          },
+                          decoration: InputDecoration(
+                            hintText: 'Enter 1 to 1,000,000',
+                            helperText: 'Any whole-number price from 1 to 1,000,000 Coins is accepted.',
+                            suffixText: 'Coins',
+                            prefixIcon: const Icon(Icons.monetization_on, color: humPink),
+                            filled: true,
+                            fillColor: humLightPink.withValues(alpha: 0.45),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: BorderSide.none,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        const Text('Or choose one of the popular prices below.',
+                            style: TextStyle(fontSize: 12, color: Colors.black54)),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
                   const SizedBox(height: 12),
                   GridView.builder(
                     shrinkWrap: true,
@@ -205,7 +266,10 @@ class _PremiumEntryPageState extends State<PremiumEntryPage> {
                       final selected = selectedPrice == price;
                       return InkWell(
                         borderRadius: BorderRadius.circular(12),
-                        onTap: () => setState(() => selectedPrice = price),
+                        onTap: () => setState(() {
+                          selectedPrice = price;
+                          priceController.text = price.toString();
+                        }),
                         child: Container(
                           decoration: BoxDecoration(
                             color: selected ? humPink : Colors.white,
