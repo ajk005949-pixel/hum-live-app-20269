@@ -1,0 +1,472 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import '../main.dart';
+import '../models/coin_pricing_model.dart';
+import '../services/hum_live_wallet_api.dart';
+
+enum _WalletAction { recharge, withdrawal }
+
+class WalletPage extends StatefulWidget {
+  const WalletPage({super.key});
+
+  @override
+  State<WalletPage> createState() => _WalletPageState();
+}
+
+class _WalletPageState extends State<WalletPage> {
+  _WalletAction _action = _WalletAction.recharge;
+  String? _selectedMethod;
+  final TextEditingController _amountController = TextEditingController();
+  late final HumLiveWalletApi _walletApi;
+  HumLiveWalletBalance? _walletBalance;
+  bool _isLoadingBalance = false;
+  String? _walletBalanceMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _walletApi = HumLiveWalletApi();
+    if (_walletApi.isConfigured) {
+      _loadWalletBalance();
+    }
+  }
+
+  Future<void> _loadWalletBalance() async {
+    if (!_walletApi.isConfigured || _isLoadingBalance) return;
+    setState(() {
+      _isLoadingBalance = true;
+      _walletBalanceMessage = null;
+    });
+    try {
+      final balance = await _walletApi.fetchBalance();
+      if (!mounted) return;
+      setState(() => _walletBalance = balance);
+    } on HumLiveApiException catch (error) {
+      if (!mounted) return;
+      setState(() => _walletBalanceMessage = error.message);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _walletBalanceMessage = 'Could not load wallet balance.');
+    } finally {
+      if (mounted) setState(() => _isLoadingBalance = false);
+    }
+  }
+
+  static const List<_PaymentMethod> _rechargeMethods = [
+    _PaymentMethod('JazzCash', Icons.account_balance_wallet, Color(0xFFE53935)),
+    _PaymentMethod('Easypaisa', Icons.phone_android, Color(0xFF43A047)),
+    _PaymentMethod('Bank Account', Icons.account_balance, Color(0xFF8E24AA)),
+    _PaymentMethod('Google Play', Icons.shop, Color(0xFF4285F4)),
+    _PaymentMethod('Visa Debit Card', Icons.credit_card, Color(0xFF3949AB)),
+  ];
+
+  static const List<_PaymentMethod> _withdrawalMethods = [
+    _PaymentMethod('JazzCash', Icons.account_balance_wallet, Color(0xFFE53935)),
+    _PaymentMethod('Easypaisa', Icons.phone_android, Color(0xFF43A047)),
+    _PaymentMethod('Bank Account', Icons.account_balance, Color(0xFF8E24AA)),
+    _PaymentMethod('Visa Debit Card', Icons.credit_card, Color(0xFF3949AB)),
+  ];
+
+  List<_PaymentMethod> get _methods =>
+      _action == _WalletAction.recharge ? _rechargeMethods : _withdrawalMethods;
+
+  static final CoinPricingConfig _coinPricing = CoinPricingConfig.launchDefault;
+
+  int? get _customRechargeCoins {
+    final amount = int.tryParse(_amountController.text.trim());
+    if (amount == null || amount <= 0) return null;
+    try {
+      return humLiveCoinsForCustomRecharge(_coinPricing, amount);
+    } on ArgumentError {
+      return null;
+    }
+  }
+
+  Widget _coinPackagePresets() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Coin Packages · 1 PKR = 5 Coins',
+          style: TextStyle(fontWeight: FontWeight.bold, color: Colors.black87),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: humLiveRechargePackagesPkr.map((amount) {
+            final coins = _coinPricing.coinsForAmountPaisa(amount * 100);
+            return ActionChip(
+              label: Text('Rs $amount · $coins coins'),
+              onPressed: () {
+                setState(() {
+                  _amountController.text = amount.toString();
+                  _amountController.selection = TextSelection.collapsed(
+                    offset: _amountController.text.length,
+                  );
+                });
+              },
+            );
+          }).toList(),
+        ),
+        const SizedBox(height: 6),
+        const Text(
+          'Packages are available up to Rs 10,000. For larger purchases, enter any amount you need, including lakhs of rupees. The payment provider will enforce its verified transaction limit.',
+          style: TextStyle(color: Colors.black54, fontSize: 12),
+        ),
+      ],
+    );
+  }
+
+  @override
+  void dispose() {
+    _amountController.dispose();
+    _walletApi.close();
+    super.dispose();
+  }
+
+  void _changeAction(_WalletAction action) {
+    setState(() {
+      _action = action;
+      _selectedMethod = null;
+      _amountController.clear();
+    });
+  }
+
+  Future<void> _continueTransaction() async {
+    final amountText = _amountController.text.trim();
+    final amount = _action == _WalletAction.recharge
+        ? int.tryParse(amountText)?.toDouble()
+        : double.tryParse(amountText);
+    if (amount == null || !amount.isFinite || amount <= 0 ||
+        (_action == _WalletAction.recharge && amount != amount.truncateToDouble())) {
+      _showMessage('Please enter a valid amount.');
+      return;
+    }
+    if (_selectedMethod == null) {
+      _showMessage('Please select a payment method.');
+      return;
+    }
+
+    if (_action == _WalletAction.recharge) {
+      _showMessage('Secure recharge provider is not connected yet. No money was charged.');
+      return;
+    }
+
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      _showMessage('Please sign in again before requesting a withdrawal.');
+      return;
+    }
+
+    try {
+      await FirebaseFirestore.instance.collection('withdrawal_requests').add({
+        'userId': user.uid,
+        'amount': amount,
+        'currency': 'PKR',
+        'paymentMethod': _selectedMethod,
+        'status': 'pending',
+        'adminNote': '',
+        'requestedAt': FieldValue.serverTimestamp(),
+      });
+      if (!mounted) return;
+      _amountController.clear();
+      setState(() => _selectedMethod = null);
+      _showMessage('Withdrawal request submitted for Super Owner approval.');
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Request submitted'),
+          content: const Text(
+            'Your withdrawal request is now Pending. The Super Owner can review it in the Dashboard. This is only an approval request; no money has been transferred. Payment details are not saved.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
+    } on FirebaseException catch (error) {
+      if (!mounted) return;
+      _showMessage('Could not submit request: ${error.message ?? error.code}');
+    } catch (error) {
+      if (!mounted) return;
+      _showMessage('Could not submit withdrawal request.');
+    }
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  Widget _sectionTitle(String title) => Padding(
+        padding: const EdgeInsets.only(top: 22, bottom: 11),
+        child: Text(title,
+            style: const TextStyle(
+                fontSize: 18, fontWeight: FontWeight.bold, color: Colors.black)),
+      );
+
+  Widget _methodTile(_PaymentMethod method) {
+    final selected = _selectedMethod == method.name;
+    return Card(
+      color: Colors.white,
+      elevation: selected ? 2 : 1,
+      margin: const EdgeInsets.only(bottom: 9),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(13),
+        side: BorderSide(
+          color: selected ? humPink : Colors.transparent,
+          width: 1.5,
+        ),
+      ),
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+        leading: CircleAvatar(
+          backgroundColor: method.color.withOpacity(0.12),
+          child: Icon(method.icon, color: method.color),
+        ),
+        title: Text(method.name,
+            style: const TextStyle(fontWeight: FontWeight.w600)),
+        subtitle: Text(
+          method.name == 'Google Play'
+              ? 'Google Play billing · recharge only'
+              : method.name == 'Visa Debit Card'
+                  ? 'Secure provider checkout required'
+                  : 'Details will be requested only when secure processing is available',
+          style: const TextStyle(fontSize: 12),
+        ),
+        trailing: Icon(
+          selected ? Icons.radio_button_checked : Icons.radio_button_off,
+          color: selected ? humPink : Colors.grey,
+        ),
+        onTap: () => setState(() => _selectedMethod = method.name),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: humLightPink,
+      appBar: AppBar(
+        title: const Text('My Wallet',
+            style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+        centerTitle: true,
+        backgroundColor: humLightPink,
+        elevation: 0,
+        iconTheme: const IconThemeData(color: humPink),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(22),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: [humPink, Color(0xFFE878AD)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Row(children: [
+                  Icon(Icons.account_balance_wallet,
+                      color: Colors.white, size: 27),
+                  SizedBox(width: 10),
+                  Text('HUM LIVE WALLET',
+                      style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 17)),
+                ]),
+                const SizedBox(height: 24),
+                const Text('Available Balance',
+                    style: TextStyle(color: Colors.white70, fontSize: 14)),
+                const SizedBox(height: 7),
+                Text(
+                  _walletBalance != null
+                      ? '${_walletBalance!.coinBalance} Coins'
+                      : _isLoadingBalance
+                          ? 'Loading...'
+                          : 'Not Connected',
+                  style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 25,
+                      fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 9),
+                Text(
+                  _walletBalance != null
+                      ? 'Verified balance from the HUM LIVE wallet server.'
+                      : _walletBalanceMessage ??
+                          'Balance appears when the secure wallet server is configured.',
+                  style: const TextStyle(color: Colors.white, fontSize: 12),
+                ),
+                if (_walletApi.isConfigured && _walletBalance == null)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      onPressed: _isLoadingBalance ? null : _loadWalletBalance,
+                      icon: const Icon(Icons.refresh, color: Colors.white),
+                      label: const Text('Retry',
+                          style: TextStyle(color: Colors.white)),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+          SegmentedButton<_WalletAction>(
+            segments: const [
+              ButtonSegment(
+                value: _WalletAction.recharge,
+                icon: Icon(Icons.add_circle_outline),
+                label: Text('Recharge'),
+              ),
+              ButtonSegment(
+                value: _WalletAction.withdrawal,
+                icon: Icon(Icons.payments_outlined),
+                label: Text('Withdraw'),
+              ),
+            ],
+            selected: {_action},
+            onSelectionChanged: (selection) => _changeAction(selection.first),
+            style: ButtonStyle(
+              foregroundColor: MaterialStateProperty.resolveWith(
+                (states) => states.contains(MaterialState.selected)
+                    ? Colors.white
+                    : humPink,
+              ),
+              backgroundColor: WidgetStateProperty.resolveWith(
+                (states) => states.contains(WidgetState.selected)
+                    ? humPink
+                    : Colors.white,
+              ),
+            ),
+          ),
+          _sectionTitle(_action == _WalletAction.recharge
+              ? 'Recharge Wallet'
+              : 'Withdraw Earnings'),
+          Text(
+            _action == _WalletAction.recharge
+                ? 'Enter the amount you want to add to your wallet.'
+                : 'Enter the amount you want to withdraw. Withdrawal requests will require Super Owner approval.',
+            style: const TextStyle(color: Colors.black54),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _amountController,
+            keyboardType: TextInputType.number,
+            inputFormatters: _action == _WalletAction.recharge
+                ? [FilteringTextInputFormatter.digitsOnly]
+                : const [],
+            maxLength: _action == _WalletAction.recharge ? 18 : null,
+            decoration: InputDecoration(
+              labelText: 'Amount (PKR)',
+              hintText: _action == _WalletAction.recharge
+                  ? 'e.g. 25000, 100000, 500000'
+                  : 'Enter amount',
+              prefixIcon: const Icon(Icons.currency_exchange, color: humPink),
+              filled: true,
+              fillColor: Colors.white,
+              border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(13),
+                  borderSide: BorderSide.none),
+            ),
+            onChanged: (_) {
+              if (_action == _WalletAction.recharge) setState(() {});
+            },
+          ),
+          if (_action == _WalletAction.recharge) ...[
+            const SizedBox(height: 14),
+            _coinPackagePresets(),
+            const SizedBox(height: 8),
+            if (_customRechargeCoins != null)
+              Text(
+                'Estimated coins: ${_customRechargeCoins!} · 1 PKR = 5 Coins',
+                style: const TextStyle(
+                  color: humPink,
+                  fontWeight: FontWeight.bold,
+                ),
+              )
+            else
+              const Text(
+                'Enter a whole amount in PKR to preview your coins.',
+                style: TextStyle(color: Colors.black54, fontSize: 12),
+              ),
+          ],
+          _sectionTitle('Select Payment Method'),
+          for (final method in _methods) _methodTile(method),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 52,
+            child: ElevatedButton(
+              onPressed: _continueTransaction,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: humPink,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(13)),
+              ),
+              child: Text(
+                _action == _WalletAction.recharge
+                    ? 'Continue to Recharge'
+                    : 'Submit Withdrawal Request',
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+          ),
+          const SizedBox(height: 18),
+          Container(
+            padding: const EdgeInsets.all(15),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(13),
+              border: Border.all(color: humPink.withOpacity(0.25)),
+            ),
+            child: const Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.lock_outline, color: humPink),
+                SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Privacy and security: HUM LIVE will not save your JazzCash, Easypaisa, bank or card details for future use. Payment destination details must be entered afresh for each transaction through a secure provider. Card numbers and CVV must never be stored by HUM LIVE. Payment processing is not enabled yet.',
+                    style: TextStyle(color: Colors.black54, fontSize: 12),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 24),
+          const Center(
+            child: Text('HUM LIVE WALLET',
+                style: TextStyle(
+                    color: humPink,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 17)),
+          ),
+          const SizedBox(height: 20),
+        ],
+      ),
+    );
+  }
+}
+
+class _PaymentMethod {
+  final String name;
+  final IconData icon;
+  final Color color;
+
+  const _PaymentMethod(this.name, this.icon, this.color);
+}

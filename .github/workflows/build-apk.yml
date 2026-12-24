@@ -1,0 +1,284 @@
+
+name: Build HUM LIVE APK
+
+on:
+  pull_request:
+    paths:
+      - 'lib/**'
+      - 'test/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - 'assets/**'
+      - 'android/**'
+      - 'google-services.json'
+      - 'firestore.rules'
+      - '.github/workflows/build-apk.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'lib/**'
+      - 'test/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - 'assets/**'
+      - 'android/**'
+      - 'google-services.json'
+      - 'firestore.rules'
+      - '.github/workflows/build-apk.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: hum-live-apk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install Worker dependencies
+        working-directory: cloudflare-worker
+        run: npm install --ignore-scripts
+
+      - name: Test secure finance policy
+        working-directory: cloudflare-worker
+        run: npm test
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.29.3'
+          channel: stable
+
+      - name: Create Android platform
+        run: flutter create --platforms=android .
+
+      - name: Add camera and microphone permissions
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          manifest = Path('android/app/src/main/AndroidManifest.xml')
+          if not manifest.exists():
+              raise SystemExit('AndroidManifest.xml was not generated')
+          text = manifest.read_text()
+          for permission in ['android.permission.CAMERA', 'android.permission.RECORD_AUDIO', 'android.permission.INTERNET']:
+              declaration = f'<uses-permission android:name="{permission}" />'
+              if declaration not in text:
+                  text = re.sub(r'(<manifest\b[^>]*>)', r'\1\n    ' + declaration, text, count=1)
+          manifest.write_text(text)
+          print('Camera, microphone and internet permissions configured.')
+          PY
+
+      - name: Restore Android Debug Keystore
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.config/.android/debug.keystore
+          key: hum-live-debug-keystore-v1
+
+      - name: Generate Debug Keystore if missing
+        run: |
+          mkdir -p "$HOME/.config/.android"
+          mkdir -p "$HOME/.android"
+
+          if [ ! -f "$HOME/.config/.android/debug.keystore" ]; then
+            echo "Generating Android Debug Keystore..."
+
+            keytool -genkeypair -v \
+              -keystore "$HOME/.config/.android/debug.keystore" \
+              -storepass android \
+              -alias AndroidDebugKey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          else
+            echo "Existing Debug Keystore restored."
+          fi
+
+          cp "$HOME/.config/.android/debug.keystore" \
+             "$HOME/.android/debug.keystore"
+
+      - name: Configure Firebase and Android
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          import json
+
+          app = Path("android/app/build.gradle.kts")
+          root = Path("android/build.gradle.kts")
+          firebase = Path("google-services.json")
+
+          if not firebase.exists():
+              raise Exception("google-services.json is missing")
+
+          if not app.exists():
+              raise Exception("build.gradle.kts is missing")
+
+          s = app.read_text()
+
+          if 'id("com.google.gms.google-services")' not in s:
+              s = re.sub(
+                  r'plugins\s*\{',
+                  'plugins {\n    id("com.google.gms.google-services")',
+                  s,
+                  count=1
+              )
+
+          s = re.sub(
+              r'namespace\s*=\s*"[^"]+"',
+              'namespace = "com.humlive.app"',
+              s
+          )
+
+          s = re.sub(
+              r'applicationId\s*=\s*"[^"]+"',
+              'applicationId = "com.humlive.app"',
+              s
+          )
+
+          if not re.search(r'ndkVersion\s*=', s):
+              s = s.replace(
+                  'android {',
+                  'android {\n    ndkVersion = "27.0.12077973"',
+                  1
+              )
+          else:
+              s = re.sub(
+                  r'ndkVersion\s*=.*',
+                  'ndkVersion = "27.0.12077973"',
+                  s
+              )
+
+          s = s.replace(
+              'minSdk = flutter.minSdkVersion',
+              'minSdk = 23'
+          )
+
+          if re.search(r'compileSdk\s*=\s*[^\n]+', s):
+              s = re.sub(r'compileSdk\s*=\s*[^\n]+', 'compileSdk = 36', s, count=1)
+          elif 'android {' in s:
+              s = s.replace('android {', 'android {\n    compileSdk = 36', 1)
+          else:
+              raise Exception('Could not configure Android compileSdk 36')
+          app.write_text(s)
+
+          root_text = root.read_text()
+
+          if 'com.google.gms.google-services' not in root_text:
+              root_text = (
+                  'plugins {\n'
+                  '    id("com.google.gms.google-services") '
+                  'version "4.4.2" apply false\n'
+                  '}\n\n'
+                  + root_text
+              )
+
+          root.write_text(root_text)
+
+          data = json.loads(firebase.read_text())
+          clients = data.get("client", [])
+
+          if not any(
+              c.get("client_info", {})
+               .get("android_client_info", {})
+               .get("package_name") == "com.humlive.app"
+              for c in clients
+          ):
+              raise Exception(
+                  "Firebase package name does not match com.humlive.app"
+              )
+
+          target = Path("android/app/google-services.json")
+          target.parent.mkdir(parents=True, exist_ok=True)
+          target.write_text(firebase.read_text())
+
+          files = list(
+              Path("android/app/src/main").rglob("MainActivity.kt")
+          )
+
+          if not files:
+              raise Exception("MainActivity.kt not found")
+
+          main = files[0]
+          content = main.read_text()
+
+          content = re.sub(
+              r'^package\s+.*\n',
+              '',
+              content,
+              count=1
+          )
+
+          target_main = Path(
+              "android/app/src/main/kotlin/com/humlive/app/MainActivity.kt"
+          )
+
+          target_main.parent.mkdir(parents=True, exist_ok=True)
+
+          target_main.write_text(
+              "package com.humlive.app\n\n" + content
+          )
+
+          if main != target_main:
+              main.unlink()
+
+          print("Firebase package: com.humlive.app")
+          print("Android NDK: 27.0.12077973")
+          print("Android configuration completed.")
+          PY
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Run HUM LIVE unit tests
+        run: flutter test
+
+      - name: Verify Android configuration
+        run: |
+          grep -E 'namespace|applicationId|ndkVersion|compileSdk' android/app/build.gradle.kts
+          grep -q 'compileSdk = 36' android/app/build.gradle.kts
+
+      - name: Get SHA fingerprints
+        run: |
+          cd android
+          chmod +x gradlew
+
+          echo "===== HUM LIVE SHA FINGERPRINTS ====="
+
+          ./gradlew :app:signingReport \
+            --console=plain --no-daemon
+
+          echo "===== SIGNING REPORT COMPLETED ====="
+
+      - name: Build HUM LIVE APK
+        run: flutter build apk --release --dart-define=HUM_LIVE_API_BASE_URL="https://hum-live-agora-token.ajk005949.workers.dev"
+
+      - name: Verify APK
+        run: |
+          ls -lh build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: HUM-LIVE-APK
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error

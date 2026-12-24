@@ -1,0 +1,422 @@
+import {
+  abortFirestoreTransaction,
+  batchGetFirestoreDocuments,
+  beginFirestoreTransaction,
+  commitFirestoreTransaction,
+  getFirestoreAccessToken,
+  getFirestoreDocument,
+} from "./firestore-admin.js";
+import {
+  APPLICATION_FUND_ACCOUNT_ID,
+  buildGiftRevenueLedgerEntries,
+  calculateRevenueAllocation,
+  validateGiftIntent,
+} from "./finance-policy.js";
+
+function documentName(projectId, collection, id) {
+  if (!/^[A-Za-z0-9_-]{1,150}$/.test(id)) {
+    throw new TypeError("Invalid Firestore document identifier.");
+  }
+  return `projects/${projectId}/databases/(default)/documents/${collection}/${id}`;
+}
+
+function decodeValue(value) {
+  if (!value || typeof value !== "object") return null;
+  if ("stringValue" in value) return value.stringValue;
+  if ("booleanValue" in value) return value.booleanValue;
+  if ("integerValue" in value) {
+    const number = Number(value.integerValue);
+    return Number.isSafeInteger(number) ? number : NaN;
+  }
+  if ("doubleValue" in value) return value.doubleValue;
+  if ("timestampValue" in value) return value.timestampValue;
+  if ("nullValue" in value) return null;
+  if ("mapValue" in value) {
+    return Object.fromEntries(
+      Object.entries(value.mapValue.fields || {}).map(([key, item]) => [key, decodeValue(item)]),
+    );
+  }
+  if ("arrayValue" in value) {
+    return (value.arrayValue.values || []).map(decodeValue);
+  }
+  return null;
+}
+
+function decodeDocument(document) {
+  if (!document) return null;
+  return Object.fromEntries(
+    Object.entries(document.fields || {}).map(([key, value]) => [key, decodeValue(value)]),
+  );
+}
+
+function encodeValue(value) {
+  if (value === null) return { nullValue: null };
+  if (typeof value === "string") return { stringValue: value };
+  if (typeof value === "boolean") return { booleanValue: value };
+  if (typeof value === "number" && Number.isSafeInteger(value)) {
+    return { integerValue: String(value) };
+  }
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return { doubleValue: value };
+  }
+  if (Array.isArray(value)) {
+    return { arrayValue: { values: value.map(encodeValue) } };
+  }
+  if (typeof value === "object") {
+    return {
+      mapValue: {
+        fields: Object.fromEntries(
+          Object.entries(value).map(([key, item]) => [key, encodeValue(item)]),
+        ),
+      },
+    };
+  }
+  throw new TypeError("Unsupported Firestore value.");
+}
+
+function encodeFields(fields) {
+  return Object.fromEntries(
+    Object.entries(fields).map(([key, value]) => [key, encodeValue(value)]),
+  );
+}
+
+function readBatchDocuments(responses) {
+  const documents = new Map();
+  for (const response of responses) {
+    if (response?.found?.name) {
+      documents.set(response.found.name, response.found);
+    } else if (response?.missing) {
+      documents.set(response.missing, null);
+    }
+  }
+  return documents;
+}
+
+async function getDocuments(env, accessToken, names, transaction) {
+  const response = await batchGetFirestoreDocuments(
+    env, accessToken, names, transaction,
+  );
+  return readBatchDocuments(response);
+}
+
+function updateWrite(name, fields, exists, fieldPaths = Object.keys(fields)) {
+  return {
+    update: { name, fields: encodeFields(fields) },
+    updateMask: { fieldPaths },
+    currentDocument: { exists },
+  };
+}
+
+function createWrite(name, fields) {
+  return {
+    update: { name, fields: encodeFields(fields) },
+    currentDocument: { exists: false },
+  };
+}
+
+async function sha256Hex(value) {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(value),
+  );
+  return Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+}
+
+function requiredUid(value, field) {
+  if (typeof value !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(value)) {
+    throw new TypeError(`${field} is invalid.`);
+  }
+  return value;
+}
+
+function storedResult(document) {
+  const fields = decodeDocument(document);
+  if (!fields || !fields.result || typeof fields.result !== "object") {
+    throw new Error("Stored idempotency record is invalid.");
+  }
+  return fields.result;
+}
+
+export async function getWalletBalance({ uid, env }) {
+  const userId = requiredUid(uid, "uid");
+  if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+    throw new Error("Wallet backend is not configured.");
+  }
+  const accessToken = await getFirestoreAccessToken(env);
+  const name = `wallet_accounts/${userId}`;
+  try {
+    const document = await getFirestoreDocument(env, accessToken, name);
+    const fields = decodeDocument(document);
+    const coinBalance = fields.coinBalance ?? 0;
+    const totalCoinsPurchased = fields.totalCoinsPurchased ?? 0;
+    const totalCoinsSpent = fields.totalCoinsSpent ?? 0;
+    if (![coinBalance, totalCoinsPurchased, totalCoinsSpent].every(
+      (value) => Number.isSafeInteger(value) && value >= 0,
+    )) {
+      throw new Error("Wallet account contains invalid balance data.");
+    }
+    return { coinBalance, totalCoinsPurchased, totalCoinsSpent };
+  } catch (error) {
+    if (error.status === 404) {
+      return { coinBalance: 0, totalCoinsPurchased: 0, totalCoinsSpent: 0 };
+    }
+    throw error;
+  }
+}
+
+export async function sendGiftTransaction({
+  uid,
+  roomId,
+  giftId,
+  idempotencyKey,
+  env,
+}) {
+  const senderUid = requiredUid(uid, "uid");
+  if (!env.FIREBASE_SERVICE_ACCOUNT_JSON || !env.SUPER_OWNER_UID) {
+    throw new Error("Gift transaction backend is not configured.");
+  }
+  const superOwnerUid = requiredUid(env.SUPER_OWNER_UID, "SUPER_OWNER_UID");
+  const roomKey = requiredUid(roomId, "roomId");
+  if (typeof giftId !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(giftId)) {
+    throw new TypeError("giftId is invalid.");
+  }
+  if (typeof idempotencyKey !== "string" ||
+      !/^[A-Za-z0-9_-]{16,128}$/.test(idempotencyKey)) {
+    throw new TypeError("idempotencyKey must contain 16 to 128 safe characters.");
+  }
+
+  const keyHash = await sha256Hex(`${senderUid}:${idempotencyKey}`);
+  // Bind an idempotency key to the original gift intent so accidental key
+  // reuse for a different room or gift cannot be mistaken for a successful retry.
+  const requestHash = await sha256Hex(JSON.stringify({ roomId: roomKey, giftId }));
+  const transactionId = `gift_${keyHash}`;
+  const projectId = env.FIREBASE_PROJECT_ID;
+  const roomName = documentName(projectId, "live_rooms", roomKey);
+  const senderWalletName = documentName(projectId, "wallet_accounts", senderUid);
+  const idempotencyName = documentName(projectId, "wallet_idempotency", keyHash);
+  const accessToken = await getFirestoreAccessToken(env);
+  const transaction = await beginFirestoreTransaction(env, accessToken);
+  const transactionToken = transaction?.transaction;
+  if (!transactionToken) {
+    throw new Error("Firestore did not start a transaction.");
+  }
+
+  try {
+    const initial = await getDocuments(
+      env,
+      accessToken,
+      [roomName, senderWalletName, idempotencyName],
+      transactionToken,
+    );
+    const prior = initial.get(idempotencyName);
+    if (prior) {
+      const priorFields = decodeDocument(prior);
+      if (priorFields.requestHash && priorFields.requestHash !== requestHash) {
+        throw Object.assign(
+          new Error("Idempotency key was already used for a different gift request."),
+          { status: 409 },
+        );
+      }
+      const result = storedResult(prior);
+      await abortFirestoreTransaction(env, accessToken, transactionToken).catch(() => {});
+      return { ...result, alreadyProcessed: true };
+    }
+
+    const roomDocument = initial.get(roomName);
+    const senderWalletDocument = initial.get(senderWalletName);
+    if (!roomDocument) throw Object.assign(new Error("Live room not found."), { status: 404 });
+    if (!senderWalletDocument) {
+      throw Object.assign(new Error("Wallet has no funded coin balance."), { status: 409 });
+    }
+
+    const room = decodeDocument(roomDocument);
+    if (room.roomId !== roomKey) {
+      throw Object.assign(new Error("Live room identity does not match its document."), { status: 404 });
+    }
+    let intent;
+    try {
+      intent = validateGiftIntent({
+        senderUid,
+        giftId,
+        idempotencyKey,
+        room,
+      });
+    } catch (error) {
+      const status = error.message?.includes("not active") ? 404 : 400;
+      throw Object.assign(error, { status });
+    }
+
+    const senderWallet = decodeDocument(senderWalletDocument);
+    const senderBalance = senderWallet.coinBalance;
+    const totalCoinsSpent = senderWallet.totalCoinsSpent ?? 0;
+    if (!Number.isSafeInteger(senderBalance) || senderBalance < 0 ||
+        !Number.isSafeInteger(totalCoinsSpent) || totalCoinsSpent < 0) {
+      throw new Error("Wallet account contains invalid balance data.");
+    }
+    if (senderBalance < intent.coinPrice) {
+      throw Object.assign(new Error("Insufficient coin balance."), { status: 409 });
+    }
+    if (!Number.isSafeInteger(totalCoinsSpent + intent.coinPrice)) {
+      throw new Error("Wallet spend total exceeds the safe integer limit.");
+    }
+
+    const membershipName = documentName(projectId, "agency_members", intent.receiverUid);
+    const membershipResults = await getDocuments(
+      env, accessToken, [membershipName], transactionToken,
+    );
+    const membershipDocument = membershipResults.get(membershipName);
+    let agencyId = null;
+    let agencyOwnerUid = null;
+    let membershipVersion = null;
+
+    if (membershipDocument) {
+      const membership = decodeDocument(membershipDocument);
+      if (membership.status === "approved") {
+        agencyId = requiredUid(membership.agencyId, "agency_members.agencyId");
+        membershipVersion = Number.isSafeInteger(membership.version) ? membership.version : 1;
+        const agencyName = documentName(projectId, "agencies", agencyId);
+        const agencyResults = await getDocuments(
+          env, accessToken, [agencyName], transactionToken,
+        );
+        const agencyDocument = agencyResults.get(agencyName);
+        if (!agencyDocument) {
+          throw new Error("Approved agency membership has no agency record.");
+        }
+        const agency = decodeDocument(agencyDocument);
+        agencyOwnerUid = requiredUid(agency.ownerUid, "agencies.ownerUid");
+      }
+    }
+
+    const allocation = calculateRevenueAllocation({
+      grossAmountMinor: intent.coinPrice * 20,
+      agencyOwnerUid,
+    });
+    const ledgerEntries = buildGiftRevenueLedgerEntries({
+      transactionId,
+      streamerUid: intent.receiverUid,
+      agencyOwnerUid,
+      superOwnerUid,
+      allocation,
+      currency: "PKR",
+    });
+
+    const accountTotals = new Map();
+    for (const entry of ledgerEntries) {
+      accountTotals.set(
+        entry.accountId,
+        (accountTotals.get(entry.accountId) || 0) + entry.amountMinor,
+      );
+    }
+    const revenueAccountNames = [...accountTotals.keys()].map((accountId) =>
+      documentName(projectId, "revenue_accounts", accountId),
+    );
+    const revenueDocuments = await getDocuments(
+      env, accessToken, revenueAccountNames, transactionToken,
+    );
+
+    const writes = [];
+    writes.push(updateWrite(
+      senderWalletName,
+      {
+        coinBalance: senderBalance - intent.coinPrice,
+        totalCoinsSpent: totalCoinsSpent + intent.coinPrice,
+        updatedAt: new Date().toISOString(),
+      },
+      true,
+      ["coinBalance", "totalCoinsSpent", "updatedAt"],
+    ));
+
+    for (const [accountId, creditMinor] of accountTotals) {
+      const accountName = documentName(projectId, "revenue_accounts", accountId);
+      const existing = revenueDocuments.get(accountName);
+      const existingFields = decodeDocument(existing);
+      const balanceMinor = existingFields?.balanceMinor ?? 0;
+      if (!Number.isSafeInteger(balanceMinor) || balanceMinor < 0 ||
+          !Number.isSafeInteger(balanceMinor + creditMinor)) {
+        throw new Error("Revenue account contains invalid balance data.");
+      }
+      const fields = {
+        balanceMinor: balanceMinor + creditMinor,
+        currency: "PKR",
+        updatedAt: new Date().toISOString(),
+      };
+      if (existing) {
+        writes.push(updateWrite(accountName, fields, true));
+      } else {
+        writes.push(createWrite(accountName, fields));
+      }
+    }
+
+    const createdAt = new Date().toISOString();
+    const result = {
+      transactionId,
+      giftId: intent.giftId,
+      giftName: intent.giftName,
+      coinPrice: intent.coinPrice,
+      senderUid,
+      receiverUid: intent.receiverUid,
+      roomId: intent.roomId,
+      remainingCoinBalance: senderBalance - intent.coinPrice,
+      grossAmountMinor: allocation.grossAmountMinor,
+      currency: "PKR",
+      status: "completed",
+    };
+
+    const walletTransactionName = documentName(projectId, "wallet_transactions", transactionId);
+    const giftTransactionName = documentName(projectId, "gift_transactions", transactionId);
+    const idempotencyRecordName = idempotencyName;
+
+    writes.push(createWrite(walletTransactionName, {
+      type: "gift",
+      status: "completed",
+      senderUid,
+      receiverUid: intent.receiverUid,
+      coinAmount: intent.coinPrice,
+      grossAmountMinor: allocation.grossAmountMinor,
+      currency: "PKR",
+      referenceId: transactionId,
+      createdAt,
+    }));
+    writes.push(createWrite(giftTransactionName, {
+      transactionId,
+      senderUid,
+      receiverUid: intent.receiverUid,
+      roomId: intent.roomId,
+      giftId: intent.giftId,
+      giftName: intent.giftName,
+      coinPrice: intent.coinPrice,
+      agencyId,
+      agencyOwnerUid,
+      membershipVersion,
+      revenueShareConfigVersion: allocation.configVersion,
+      revenueAllocation: allocation,
+      createdAt,
+    }));
+
+    for (const entry of ledgerEntries) {
+      const entryName = documentName(projectId, "revenue_ledger", entry.id);
+      writes.push(createWrite(entryName, {
+        ...entry,
+        createdAt,
+      }));
+    }
+
+    writes.push(createWrite(idempotencyRecordName, {
+      userId: senderUid,
+      operation: "gift",
+      keyHash,
+      requestHash,
+      transactionId,
+      result,
+      createdAt,
+    }));
+
+    await commitFirestoreTransaction(env, accessToken, transactionToken, writes);
+    return { ...result, alreadyProcessed: false };
+  } catch (error) {
+    await abortFirestoreTransaction(env, accessToken, transactionToken).catch(() => {});
+    throw error;
+  }
+}
