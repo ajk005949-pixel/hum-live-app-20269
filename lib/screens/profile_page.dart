@@ -9,6 +9,7 @@ import 'agency_dashboard_page.dart';
 import 'super_owner_dashboard_page.dart';
 import 'settings_page.dart';
 import 'privacy_security_page.dart';
+import '../features/profile/widgets/profile_feature_card.dart';
 
 const Color _profilePurple = Color(0xFF8B70C9);
 const Color _profileInk = Color(0xFF292536);
@@ -178,7 +179,7 @@ class ProfilePage extends StatelessWidget {
           ),
           const SizedBox(height: 18),
           _sectionLabel('YOUR ACCOUNT'),
-          _featureCard(
+          ProfileFeatureCard(
             icon: Icons.account_balance_wallet_rounded,
             title: 'My Wallet',
             subtitle: 'Coins, recharge, withdrawals and transactions',
@@ -186,7 +187,7 @@ class ProfilePage extends StatelessWidget {
             onTap: () => _open(context, const WalletPage()),
           ),
           if (displayRole == 'Super Owner')
-            _featureCard(
+            ProfileFeatureCard(
               icon: Icons.space_dashboard_rounded,
               title: 'My Dashboard',
               subtitle: 'Platform overview and permitted dashboards',
@@ -194,7 +195,7 @@ class ProfilePage extends StatelessWidget {
               onTap: () => _open(context, const SuperOwnerDashboardPage()),
             )
           else if (displayRole == 'Agency Owner')
-            _featureCard(
+            ProfileFeatureCard(
               icon: Icons.space_dashboard_rounded,
               title: 'My Dashboard',
               subtitle: 'Your agency and its streamer activity',
@@ -202,7 +203,7 @@ class ProfilePage extends StatelessWidget {
               onTap: () => _open(context, const AgencyDashboardPage()),
             )
           else if (displayRole == 'Streamer')
-            _featureCard(
+            ProfileFeatureCard(
               icon: Icons.space_dashboard_rounded,
               title: 'My Dashboard',
               subtitle: 'Your own streaming activity and live history',
@@ -210,7 +211,7 @@ class ProfilePage extends StatelessWidget {
               onTap: () => _open(context, const StreamerDashboardPage()),
             )
           else
-            _featureCard(
+            ProfileFeatureCard(
               icon: Icons.space_dashboard_rounded,
               title: 'My Dashboard',
               subtitle: 'Your account overview',
@@ -220,7 +221,7 @@ class ProfilePage extends StatelessWidget {
             ),
           const SizedBox(height: 12),
           _sectionLabel('ACTIVITY & REWARDS'),
-          _featureCard(
+          ProfileFeatureCard(
             icon: Icons.card_giftcard_rounded,
             title: 'Received Gifts',
             subtitle: 'Your received gift activity',
@@ -228,7 +229,7 @@ class ProfilePage extends StatelessWidget {
             onTap: () => _showInfo(context, 'Received Gifts',
                 'Gift history will be shown here from verified gift and wallet transaction records.'),
           ),
-          _featureCard(
+          ProfileFeatureCard(
             icon: Icons.history_rounded,
             title: 'Live History',
             subtitle: 'Sessions you hosted on HUM LIVE',
@@ -242,7 +243,7 @@ class ProfilePage extends StatelessWidget {
                 : () => _showInfo(context, 'Live History',
                     'Your hosted live-session history will appear here when you have hosted a live session.'),
           ),
-          _featureCard(
+          ProfileFeatureCard(
             icon: Icons.smart_display_outlined,
             title: 'Watched History',
             subtitle: 'Live streams you have watched',
@@ -250,7 +251,7 @@ class ProfilePage extends StatelessWidget {
             onTap: () => _showInfo(context, 'Watched History',
                 'Watched-session history will appear here after the watch-history service is connected.'),
           ),
-          _featureCard(
+          ProfileFeatureCard(
             icon: Icons.people_alt_outlined,
             title: 'Followers & Following',
             subtitle: 'Manage your HUM LIVE connections',
@@ -258,7 +259,7 @@ class ProfilePage extends StatelessWidget {
             onTap: () => _showInfo(context, 'Followers & Following',
                 'Your follower and following lists will open here when the social graph screens are connected.'),
           ),
-          _featureCard(
+          ProfileFeatureCard(
             icon: Icons.workspace_premium_rounded,
             title: 'VIP & Level',
             subtitle: 'VIP Level: $vipLevel',
@@ -266,7 +267,7 @@ class ProfilePage extends StatelessWidget {
             onTap: () => _showInfo(context, 'VIP & Level',
                 'Your current VIP level is $vipLevel. Verified level progress and benefits will be shown here.'),
           ),
-          _featureCard(
+          ProfileFeatureCard(
             icon: Icons.verified_user_outlined,
             title: 'Premium Membership',
             subtitle: 'Membership status and benefits',
@@ -274,7 +275,7 @@ class ProfilePage extends StatelessWidget {
             onTap: () => _showInfo(context, 'Premium Membership',
                 'Premium membership information will appear here. No purchase is enabled from this screen.'),
           ),
-          _featureCard(
+          ProfileFeatureCard(
             icon: Icons.verified_outlined,
             title: 'Verification',
             subtitle: 'Profile verification status',
@@ -282,7 +283,7 @@ class ProfilePage extends StatelessWidget {
             onTap: () => _showInfo(context, 'Verification',
                 'Verification status and application steps will appear here when enabled.'),
           ),
-          _featureCard(
+          ProfileFeatureCard(
             icon: Icons.emoji_events_outlined,
             title: 'Achievements',
             subtitle: 'Your milestones and badges',
@@ -292,14 +293,14 @@ class ProfilePage extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           _sectionLabel('PREFERENCES & SUPPORT'),
-          _featureCard(
+          ProfileFeatureCard(
             icon: Icons.settings_outlined,
             title: 'Settings',
             subtitle: 'Notifications, language and account preferences',
             accent: _profilePurple,
             onTap: () => _open(context, const SettingsPage()),
           ),
-          _featureCard(
+          ProfileFeatureCard(
             icon: Icons.shield_outlined,
             title: 'Privacy & Security',
             subtitle: 'Privacy controls and sign-in protection',
@@ -438,33 +439,6 @@ class ProfilePage extends StatelessWidget {
     child: Text(label, style: const TextStyle(fontSize: 11, letterSpacing: 1.2, fontWeight: FontWeight.w800, color: _profileMuted)),
   );
 
-  Widget _featureCard({
-    required IconData icon,
-    required String title,
-    required String subtitle,
-    required Color accent,
-    required VoidCallback onTap,
-  }) => Container(
-    margin: const EdgeInsets.only(bottom: 9),
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: const Color(0xFFEDE9F3)),
-      boxShadow: const [BoxShadow(color: Color(0x08000000), blurRadius: 9, offset: Offset(0, 3))],
-    ),
-    child: ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
-      leading: Container(
-        width: 43, height: 43,
-        decoration: BoxDecoration(color: accent.withOpacity(0.11), borderRadius: BorderRadius.circular(13)),
-        child: Icon(icon, color: accent, size: 23),
-      ),
-      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700, color: _profileInk, fontSize: 14)),
-      subtitle: Text(subtitle, style: const TextStyle(color: _profileMuted, fontSize: 11, height: 1.3)),
-      trailing: const Icon(Icons.chevron_right_rounded, color: _profileMuted, size: 22),
-      onTap: onTap,
-    ),
-  );
 
   static void _open(BuildContext context, Widget page) {
     Navigator.push(context, MaterialPageRoute(builder: (_) => page));
