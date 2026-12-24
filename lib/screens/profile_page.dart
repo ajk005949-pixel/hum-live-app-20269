@@ -1,13 +1,19 @@
-
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../main.dart';
+import 'wallet_page.dart';
 import 'streamer_dashboard_page.dart';
 import 'agency_dashboard_page.dart';
 import 'super_owner_dashboard_page.dart';
 import 'settings_page.dart';
 import 'privacy_security_page.dart';
+
+const Color _profilePurple = Color(0xFF8B70C9);
+const Color _profileInk = Color(0xFF292536);
+const Color _profileMuted = Color(0xFF817D8B);
+const Color _profileCanvas = Color(0xFFF8F7FB);
 
 class ProfilePage extends StatelessWidget {
   final String name;
@@ -26,16 +32,10 @@ class ProfilePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final user = FirebaseAuth.instance.currentUser;
-
-    if (user == null) {
-      return _buildProfile(context, {});
-    }
+    if (user == null) return _buildProfile(context, {});
 
     return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-      stream: FirebaseFirestore.instance
-          .collection('users')
-          .doc(user.uid)
-          .snapshots(),
+      stream: FirebaseFirestore.instance.collection('users').doc(user.uid).snapshots(),
       builder: (context, snapshot) {
         final data = snapshot.data?.data() ?? {};
         return _buildProfile(context, data);
@@ -43,15 +43,10 @@ class ProfilePage extends StatelessWidget {
     );
   }
 
-  Future<void> _showEditProfileDialog(
-    BuildContext context,
-    Map<String, dynamic> data,
-  ) async {
+  Future<void> _showEditProfileDialog(BuildContext context, Map<String, dynamic> data) async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please sign in to edit your profile.')),
-      );
+      _message(context, 'Please sign in to edit your profile.');
       return;
     }
 
@@ -64,23 +59,19 @@ class ProfilePage extends StatelessWidget {
       builder: (dialogContext) => AlertDialog(
         title: const Text('Edit Profile'),
         content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(controller: nameController, maxLength: 50,
-                textCapitalization: TextCapitalization.words,
-                decoration: const InputDecoration(labelText: 'Display name')),
-              TextField(controller: aboutController, maxLength: 160, maxLines: 3,
-                decoration: const InputDecoration(labelText: 'About me')),
-              TextField(controller: photoController, maxLength: 2048,
-                keyboardType: TextInputType.url,
-                decoration: const InputDecoration(labelText: 'Profile photo URL (HTTPS)')),
-            ],
-          ),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(controller: nameController, maxLength: 50,
+              textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(labelText: 'Display name')),
+            TextField(controller: aboutController, maxLength: 160, maxLines: 3,
+              decoration: const InputDecoration(labelText: 'About me')),
+            TextField(controller: photoController, maxLength: 2048,
+              keyboardType: TextInputType.url,
+              decoration: const InputDecoration(labelText: 'Profile photo URL (HTTPS)')),
+          ]),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
           ElevatedButton(
             onPressed: () async {
               final newName = nameController.text.trim();
@@ -89,14 +80,12 @@ class ProfilePage extends StatelessWidget {
               final photoUri = Uri.tryParse(newPhotoUrl);
 
               if (newName.isEmpty) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Display name is required.')));
+                _message(context, 'Display name is required.');
                 return;
               }
               if (newPhotoUrl.isNotEmpty &&
                   (photoUri == null || photoUri.scheme != 'https' || photoUri.host.isEmpty)) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Please enter a valid HTTPS photo URL.')));
+                _message(context, 'Please enter a valid HTTPS photo URL.');
                 return;
               }
 
@@ -118,22 +107,15 @@ class ProfilePage extends StatelessWidget {
                   'updatedAt': FieldValue.serverTimestamp(),
                 });
                 if (dialogContext.mounted) Navigator.pop(dialogContext);
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Profile updated successfully.')));
-                }
+                if (context.mounted) _message(context, 'Profile updated successfully.');
               } on FirebaseException catch (error) {
                 if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                    content: Text(error.code == 'permission-denied'
-                      ? 'Profile editing is blocked by Firestore security rules.'
-                      : 'Could not save profile: ${error.message ?? error.code}')));
+                  _message(context, error.code == 'permission-denied'
+                    ? 'Profile editing is blocked by Firestore security rules.'
+                    : 'Could not save profile: ${error.message ?? error.code}');
                 }
               } catch (_) {
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Could not save profile.')));
-                }
+                if (context.mounted) _message(context, 'Could not save profile.');
               }
             },
             child: const Text('Save'),
@@ -149,37 +131,27 @@ class ProfilePage extends StatelessWidget {
 
   Widget _buildProfile(BuildContext context, Map<String, dynamic> data) {
     final user = FirebaseAuth.instance.currentUser;
-
-    final displayName = (data['name'] ?? name).toString();
-    // Role is passed from HomePage after Firebase Custom Claims verification.
-    // Never trust the editable Firestore user profile for dashboard access.
+    final displayName = (data['name'] ?? name).toString().trim();
+    // The role comes from the authenticated HomePage claim, not editable profile data.
     final displayRole = role.trim().isEmpty ? 'User' : role.trim();
-    final displayCountry = (data['country'] ?? country).toString();
-    final displayCallingCode =
-        (data['callingCode'] ?? callingCode).toString();
-
-    final photoUrl = (data['photoUrl'] ?? '').toString();
-    final userId = user?.uid ?? 'Not Available';
-
+    final displayCountry = (data['country'] ?? country).toString().trim();
+    final photoUrl = (data['photoUrl'] ?? '').toString().trim();
+    final aboutMe = (data['aboutMe'] ?? '').toString().trim();
+    // Never expose Firebase Auth UID as the public numeric HUM LIVE ID.
+    final publicId = (data['numericUserId'] ?? data['publicUserId'] ?? data['userNumber'] ?? '').toString().trim();
     final followers = data['followersCount'] ?? 0;
     final following = data['followingCount'] ?? 0;
     final friends = data['friendsCount'] ?? 0;
     final vipLevel = data['vipLevel'] ?? 0;
 
     return Scaffold(
-      backgroundColor: humLightPink,
+      backgroundColor: _profileCanvas,
       appBar: AppBar(
-        title: const Text(
-          'My Profile',
-          style: TextStyle(
-            color: Colors.black,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
+        title: const Text('My Profile', style: TextStyle(color: _profileInk, fontWeight: FontWeight.w800)),
         centerTitle: true,
-        backgroundColor: humLightPink,
+        backgroundColor: Colors.white,
         elevation: 0,
-        iconTheme: const IconThemeData(color: humPink),
+        iconTheme: const IconThemeData(color: _profilePurple),
         actions: [
           IconButton(
             tooltip: 'Edit profile',
@@ -189,364 +161,327 @@ class ProfilePage extends StatelessWidget {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.fromLTRB(16, 18, 16, 28),
         children: [
+          _profileHeader(
+            displayName.isEmpty ? 'HUM LIVE User' : displayName,
+            displayRole,
+            photoUrl,
+            aboutMe,
+            displayCountry.isEmpty ? 'Country not available' : displayCountry,
+            publicId,
+            followers,
+            following,
+            friends,
+            user != null,
+            context,
+          ),
+          const SizedBox(height: 18),
+          _sectionLabel('YOUR ACCOUNT'),
+          _featureCard(
+            icon: Icons.account_balance_wallet_rounded,
+            title: 'My Wallet',
+            subtitle: 'Coins, recharge, withdrawals and transactions',
+            accent: humPink,
+            onTap: () => _open(context, const WalletPage()),
+          ),
+          if (displayRole == 'Super Owner')
+            _featureCard(
+              icon: Icons.space_dashboard_rounded,
+              title: 'My Dashboard',
+              subtitle: 'Platform overview and permitted dashboards',
+              accent: _profilePurple,
+              onTap: () => _open(context, const SuperOwnerDashboardPage()),
+            )
+          else if (displayRole == 'Agency Owner')
+            _featureCard(
+              icon: Icons.space_dashboard_rounded,
+              title: 'My Dashboard',
+              subtitle: 'Your agency and its streamer activity',
+              accent: _profilePurple,
+              onTap: () => _open(context, const AgencyDashboardPage()),
+            )
+          else if (displayRole == 'Streamer')
+            _featureCard(
+              icon: Icons.space_dashboard_rounded,
+              title: 'My Dashboard',
+              subtitle: 'Your own streaming activity and live history',
+              accent: _profilePurple,
+              onTap: () => _open(context, const StreamerDashboardPage()),
+            )
+          else
+            _featureCard(
+              icon: Icons.space_dashboard_rounded,
+              title: 'My Dashboard',
+              subtitle: 'Your account overview',
+              accent: _profilePurple,
+              onTap: () => _showInfo(context, 'Dashboard',
+                  'Your personal dashboard will appear here when the account analytics module is enabled.'),
+            ),
           const SizedBox(height: 12),
-
-          Center(
-            child: Container(
-              padding: const EdgeInsets.all(4),
-              decoration: const BoxDecoration(
-                shape: BoxShape.circle,
-                color: humPink,
-              ),
-              child: CircleAvatar(
-                radius: 55,
-                backgroundColor: Colors.white,
-                backgroundImage:
-                    photoUrl.isNotEmpty ? NetworkImage(photoUrl) : null,
-                child: photoUrl.isEmpty
-                    ? const Icon(
-                        Icons.person,
-                        size: 65,
-                        color: humPink,
-                      )
-                    : null,
-              ),
-            ),
+          _sectionLabel('ACTIVITY & REWARDS'),
+          _featureCard(
+            icon: Icons.card_giftcard_rounded,
+            title: 'Received Gifts',
+            subtitle: 'Your received gift activity',
+            accent: const Color(0xFFE6A23C),
+            onTap: () => _showInfo(context, 'Received Gifts',
+                'Gift history will be shown here from verified gift and wallet transaction records.'),
           ),
-
-          const SizedBox(height: 15),
-
-          Center(
-            child: Text(
-              displayName.isEmpty ? 'HUM LIVE User' : displayName,
-              style: const TextStyle(
-                fontSize: 24,
-                fontWeight: FontWeight.bold,
-                color: Colors.black,
-              ),
-            ),
+          _featureCard(
+            icon: Icons.history_rounded,
+            title: 'Live History',
+            subtitle: 'Sessions you hosted on HUM LIVE',
+            accent: _profilePurple,
+            onTap: displayRole == 'Streamer' || displayRole == 'Agency Owner' || displayRole == 'Super Owner'
+                ? () => _open(context, displayRole == 'Super Owner'
+                    ? const SuperOwnerDashboardPage()
+                    : displayRole == 'Agency Owner'
+                        ? const AgencyDashboardPage()
+                        : const StreamerDashboardPage())
+                : () => _showInfo(context, 'Live History',
+                    'Your hosted live-session history will appear here when you have hosted a live session.'),
           ),
-
-          const SizedBox(height: 5),
-
-          Center(
-            child: Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 14,
-                vertical: 6,
-              ),
-              decoration: BoxDecoration(
-                color: humPink.withOpacity(0.12),
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Text(
-                displayRole,
-                style: const TextStyle(
-                  color: humPink,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
+          _featureCard(
+            icon: Icons.smart_display_outlined,
+            title: 'Watched History',
+            subtitle: 'Live streams you have watched',
+            accent: const Color(0xFF5D9BCB),
+            onTap: () => _showInfo(context, 'Watched History',
+                'Watched-session history will appear here after the watch-history service is connected.'),
           ),
-
-          const SizedBox(height: 25),
-
-          Container(
-            padding: const EdgeInsets.symmetric(vertical: 18),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: _StatItem(
-                    title: 'Followers',
-                    value: '$followers',
-                  ),
-                ),
-                Expanded(
-                  child: _StatItem(
-                    title: 'Following',
-                    value: '$following',
-                  ),
-                ),
-                Expanded(
-                  child: _StatItem(
-                    title: 'Friends',
-                    value: '$friends',
-                  ),
-                ),
-              ],
-            ),
+          _featureCard(
+            icon: Icons.people_alt_outlined,
+            title: 'Followers & Following',
+            subtitle: 'Manage your HUM LIVE connections',
+            accent: const Color(0xFF61A78A),
+            onTap: () => _showInfo(context, 'Followers & Following',
+                'Your follower and following lists will open here when the social graph screens are connected.'),
           ),
-
-          const SizedBox(height: 22),
-
-          const Padding(
-            padding: EdgeInsets.only(bottom: 10),
-            child: Text(
-              'Account Information',
-              style: TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
+          _featureCard(
+            icon: Icons.workspace_premium_rounded,
+            title: 'VIP & Level',
+            subtitle: 'VIP Level: $vipLevel',
+            accent: const Color(0xFFD6A33A),
+            onTap: () => _showInfo(context, 'VIP & Level',
+                'Your current VIP level is $vipLevel. Verified level progress and benefits will be shown here.'),
           ),
-
-          _profileTile(
-            Icons.badge,
-            'User ID',
-            userId,
+          _featureCard(
+            icon: Icons.verified_user_outlined,
+            title: 'Premium Membership',
+            subtitle: 'Membership status and benefits',
+            accent: _profilePurple,
+            onTap: () => _showInfo(context, 'Premium Membership',
+                'Premium membership information will appear here. No purchase is enabled from this screen.'),
           ),
-
-          _profileTile(
-            Icons.flag,
-            'Country',
-            '$displayCountry ($displayCallingCode)',
+          _featureCard(
+            icon: Icons.verified_outlined,
+            title: 'Verification',
+            subtitle: 'Profile verification status',
+            accent: humPink,
+            onTap: () => _showInfo(context, 'Verification',
+                'Verification status and application steps will appear here when enabled.'),
           ),
-
-          const SizedBox(height: 15),
-
-          const Padding(
-            padding: EdgeInsets.only(bottom: 10),
-            child: Text(
-              'Account & Security',
-              style: TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
+          _featureCard(
+            icon: Icons.emoji_events_outlined,
+            title: 'Achievements',
+            subtitle: 'Your milestones and badges',
+            accent: const Color(0xFFD6A33A),
+            onTap: () => _showInfo(context, 'Achievements',
+                'Your HUM LIVE achievements and milestones will appear here when the rewards module is enabled.'),
           ),
-
-          _profileTile(
-            Icons.settings_outlined,
-            'Settings',
-            'Account preferences, language and privacy controls',
-            onTap: () => Navigator.push(context,
-                MaterialPageRoute(builder: (_) => const SettingsPage())),
+          const SizedBox(height: 12),
+          _sectionLabel('PREFERENCES & SUPPORT'),
+          _featureCard(
+            icon: Icons.settings_outlined,
+            title: 'Settings',
+            subtitle: 'Notifications, language and account preferences',
+            accent: _profilePurple,
+            onTap: () => _open(context, const SettingsPage()),
           ),
-
-          _profileTile(
-            Icons.security,
-            'Privacy & Security',
-            'Account security and sign-in protection',
-            onTap: () => Navigator.push(context,
-                MaterialPageRoute(builder: (_) => const PrivacySecurityPage())),
+          _featureCard(
+            icon: Icons.shield_outlined,
+            title: 'Privacy & Security',
+            subtitle: 'Privacy controls and sign-in protection',
+            accent: const Color(0xFF5D9BCB),
+            onTap: () => _open(context, const PrivacySecurityPage()),
           ),
-
-          const SizedBox(height: 15),
-
-          const Padding(
-            padding: EdgeInsets.only(bottom: 10),
-            child: Text(
-              'My HUM LIVE Features',
-              style: TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-
-          _profileTile(
-            Icons.verified,
-            'Premium Tick',
-            'Premium verification information',
-            onTap: () => _showFeatureInfo(context, 'Premium Tick',
-                'Premium verification is not available for purchase yet. No payment will be taken.'),
-          ),
-
-          _profileTile(
-            Icons.workspace_premium,
-            'VIP Badge',
-            'VIP Level: $vipLevel',
-            onTap: () => _showFeatureInfo(context, 'VIP Badge',
-                'Your current VIP level is $vipLevel. VIP benefits and upgrades will appear here when enabled.'),
-          ),
-
-          // Corrected icon: photo_frame is not available.
-          _profileTile(
-            Icons.photo,
-            'Profile Frame',
-            'Profile frame information',
-            onTap: () => _showFeatureInfo(context, 'Profile Frame',
-                'Profile frames are not available yet. No purchase is enabled.'),
-          ),
-
-          if (displayRole == 'Super Owner') ...[
-            _profileTile(
-              Icons.admin_panel_settings,
-              'Super Owner Dashboard',
-              'Platform-wide overview and controls',
-              onTap: () => Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => const SuperOwnerDashboardPage())),
-            ),
-            _profileTile(
-              Icons.business,
-              'Agency Owner Dashboard',
-              'Review agency dashboard access',
-              onTap: () => Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => const AgencyDashboardPage())),
-            ),
-            _profileTile(
-              Icons.video_camera_front,
-              'Streamer Dashboard',
-              'View streamer dashboard access',
-              onTap: () => Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => const StreamerDashboardPage())),
-            ),
-          ] else if (displayRole == 'Agency Owner') ...[
-            _profileTile(
-              Icons.business,
-              'Agency Owner Dashboard',
-              'View your agency dashboard',
-              onTap: () => Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => const AgencyDashboardPage())),
-            ),
-            _profileTile(
-              Icons.video_camera_front,
-              'Streamer Dashboard',
-              'View your own streamer dashboard',
-              onTap: () => Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => const StreamerDashboardPage())),
-            ),
-          ] else if (displayRole == 'Streamer')
-            _profileTile(
-              Icons.video_camera_front,
-              'Streamer Dashboard',
-              'View your own streaming activity',
-              onTap: () => Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => const StreamerDashboardPage())),
-            ),
-
-          _profileTile(
-            Icons.card_giftcard,
-            'Received Gifts',
-            'Gift history information',
-            onTap: () => _showFeatureInfo(context, 'Received Gifts',
-                'Gift transactions are recorded securely by the payment backend. A verified received-gifts history screen is not connected yet.'),
-          ),
-
-          _profileTile(
-            Icons.history,
-            'Live History',
-            'Completed live-session history is not connected yet',
-            onTap: () => _showFeatureInfo(context, 'Live History',
-                'Your completed live-session history will appear here when its secure history service is connected.'),
-          ),
-
-          _profileTile(
-            Icons.info_outline,
-            'About Me',
-            (data['aboutMe'] ?? 'HUM LIVE Member').toString(),
-            onTap: () => _showEditProfileDialog(context, data),
-          ),
-
-          const SizedBox(height: 20),
-
+          const SizedBox(height: 8),
           const Center(
-            child: Text(
-              'HUM LIVE',
-              style: TextStyle(
-                color: humPink,
-                fontWeight: FontWeight.bold,
-                fontSize: 16,
-              ),
-            ),
+            child: Text('HUM LIVE', style: TextStyle(color: _profilePurple, fontWeight: FontWeight.w800, letterSpacing: 1.5)),
           ),
-
-          const SizedBox(height: 15),
         ],
       ),
     );
   }
 
-  void _showFeatureInfo(BuildContext context, String title, String message) {
+  Widget _profileHeader(
+    String displayName,
+    String displayRole,
+    String photoUrl,
+    String aboutMe,
+    String displayCountry,
+    String publicId,
+    dynamic followers,
+    dynamic following,
+    dynamic friends,
+    bool signedIn,
+    BuildContext context,
+  ) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(18, 22, 18, 18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: const Color(0xFFECE7F4)),
+        boxShadow: const [BoxShadow(color: Color(0x0D30234A), blurRadius: 18, offset: Offset(0, 6))],
+      ),
+      child: Column(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(4),
+            decoration: const BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: LinearGradient(colors: [humPink, _profilePurple]),
+            ),
+            child: CircleAvatar(
+              radius: 48,
+              backgroundColor: _profileCanvas,
+              backgroundImage: photoUrl.isNotEmpty ? NetworkImage(photoUrl) : null,
+              child: photoUrl.isEmpty ? const Icon(Icons.person_rounded, size: 54, color: _profilePurple) : null,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text(displayName, textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: _profileInk)),
+          const SizedBox(height: 7),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 5),
+            decoration: BoxDecoration(color: humPink.withOpacity(0.10), borderRadius: BorderRadius.circular(30)),
+            child: Text(displayRole, style: const TextStyle(color: humPink, fontWeight: FontWeight.w700, fontSize: 12)),
+          ),
+          if (aboutMe.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(aboutMe, textAlign: TextAlign.center, style: const TextStyle(color: _profileMuted, height: 1.35)),
+          ],
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(child: _stat('Followers', followers)),
+              _statDivider(),
+              Expanded(child: _stat('Following', following)),
+              _statDivider(),
+              Expanded(child: _stat('Friends', friends)),
+            ],
+          ),
+          const SizedBox(height: 15),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+            decoration: BoxDecoration(color: _profileCanvas, borderRadius: BorderRadius.circular(13)),
+            child: Row(
+              children: [
+                const Icon(Icons.badge_outlined, color: _profilePurple, size: 19),
+                const SizedBox(width: 8),
+                const Text('User ID', style: TextStyle(color: _profileMuted, fontWeight: FontWeight.w600)),
+                const Spacer(),
+                Flexible(
+                  child: Text(
+                    publicId.isNotEmpty ? publicId : 'Not assigned yet',
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: _profileInk, fontWeight: FontWeight.w700),
+                  ),
+                ),
+                if (publicId.isNotEmpty)
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    constraints: const BoxConstraints(),
+                    padding: const EdgeInsets.only(left: 8),
+                    icon: const Icon(Icons.copy_rounded, size: 17, color: _profilePurple),
+                    onPressed: () {
+                      Clipboard.setData(ClipboardData(text: publicId));
+                      _message(context, 'User ID copied.');
+                    },
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 9),
+          Row(
+            children: [
+              const Icon(Icons.flag_rounded, color: _profilePurple, size: 18),
+              const SizedBox(width: 8),
+              const Text('Country', style: TextStyle(color: _profileMuted, fontWeight: FontWeight.w600)),
+              const Spacer(),
+              Flexible(child: Text(displayCountry, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: _profileInk, fontWeight: FontWeight.w700))),
+              const SizedBox(width: 3),
+              const Icon(Icons.lock_outline, color: _profileMuted, size: 15),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _stat(String label, dynamic value) => Column(
+    children: [
+      Text(value.toString(), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: _profileInk)),
+      const SizedBox(height: 3),
+      Text(label, style: const TextStyle(fontSize: 11, color: _profileMuted)),
+    ],
+  );
+
+  Widget _statDivider() => Container(width: 1, height: 30, color: const Color(0xFFECE7F4));
+
+  Widget _sectionLabel(String label) => Padding(
+    padding: const EdgeInsets.fromLTRB(3, 8, 3, 10),
+    child: Text(label, style: const TextStyle(fontSize: 11, letterSpacing: 1.2, fontWeight: FontWeight.w800, color: _profileMuted)),
+  );
+
+  Widget _featureCard({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required Color accent,
+    required VoidCallback onTap,
+  }) => Container(
+    margin: const EdgeInsets.only(bottom: 9),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: const Color(0xFFEDE9F3)),
+      boxShadow: const [BoxShadow(color: Color(0x08000000), blurRadius: 9, offset: Offset(0, 3))],
+    ),
+    child: ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+      leading: Container(
+        width: 43, height: 43,
+        decoration: BoxDecoration(color: accent.withOpacity(0.11), borderRadius: BorderRadius.circular(13)),
+        child: Icon(icon, color: accent, size: 23),
+      ),
+      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700, color: _profileInk, fontSize: 14)),
+      subtitle: Text(subtitle, style: const TextStyle(color: _profileMuted, fontSize: 11, height: 1.3)),
+      trailing: const Icon(Icons.chevron_right_rounded, color: _profileMuted, size: 22),
+      onTap: onTap,
+    ),
+  );
+
+  static void _open(BuildContext context, Widget page) {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+  }
+
+  static void _showInfo(BuildContext context, String title, String message) {
     showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(title),
         content: Text(message),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Close'),
-          ),
-        ],
+        actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Close'))],
       ),
     );
   }
 
-  static Widget _profileTile(
-    IconData icon,
-    String title,
-    String subtitle, {
-    VoidCallback? onTap,
-  }) {
-    return Card(
-      color: Colors.white,
-      elevation: 1,
-      margin: const EdgeInsets.only(bottom: 10),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: ListTile(
-        leading: Icon(
-          icon,
-          color: humPink,
-          size: 25,
-        ),
-        title: Text(
-          title,
-          style: const TextStyle(
-            fontWeight: FontWeight.w600,
-            color: Colors.black,
-          ),
-        ),
-        subtitle: Text(
-          subtitle,
-          style: const TextStyle(
-            color: Colors.black54,
-          ),
-        ),
-        trailing: const Icon(Icons.arrow_forward_ios, size: 14),
-        onTap: onTap,
-      ),
-    );
-  }
-}
-
-class _StatItem extends StatelessWidget {
-  final String title;
-  final String value;
-
-  const _StatItem({
-    required this.title,
-    required this.value,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Text(
-          value,
-          style: const TextStyle(
-            fontSize: 22,
-            fontWeight: FontWeight.bold,
-            color: humPink,
-          ),
-        ),
-        const SizedBox(height: 5),
-        Text(
-          title,
-          style: const TextStyle(
-            color: Colors.black87,
-          ),
-        ),
-      ],
-    );
+  static void _message(BuildContext context, String message) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 }
